@@ -10,12 +10,20 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
 
 router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
-  const { district, status } = req.query;
+  const { district, status, cursor, limit: limitRaw } = req.query;
+  const limit = parseLimit(limitRaw, 40, 100);
+  const cursorKey = decodeKeysetCursor(cursor);
   const clauses: string[] = [];
   const params: unknown[] = [];
 
@@ -28,12 +36,27 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
     clauses.push(`status = $${params.length}`);
   }
 
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
+  const where = clauses.length
+    ? `WHERE ${clauses.join(" AND ")}${keyset}`
+    : keyset
+      ? `WHERE TRUE${keyset}`
+      : "";
+  params.push(limit + 1);
   const rows = await query(
-    `SELECT * FROM civic_reports ${where} ORDER BY created_at DESC LIMIT 100`,
+    `SELECT * FROM civic_reports ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
     params,
   );
-  res.json({ reports: rows.rows.map((r) => mapCivic(r)) });
+  const page = pageResult(
+    rows.rows.map((r) => mapCivic(r)),
+    limit,
+    (r) => r.createdAt,
+  );
+  res.json({
+    reports: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const createSchema = z.object({

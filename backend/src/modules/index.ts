@@ -1,4 +1,5 @@
-import type { Express } from "express";
+import type { Express, Router } from "express";
+import { wrapRouterAsync } from "../shared/middleware/asyncHandler.js";
 import authRoutes from "./auth/auth.routes.js";
 import feedRoutes from "./feed/feed.routes.js";
 import circlesRoutes from "./circles/circles.routes.js";
@@ -16,22 +17,26 @@ import alertsRoutes from "./alerts/alerts.routes.js";
 import classifiedsRoutes from "./classifieds/classifieds.routes.js";
 import notificationsRoutes from "./notifications/notifications.routes.js";
 
+function mount(app: Express, base: string, router: Router) {
+  app.use(base, wrapRouterAsync(router));
+}
+
 /** Registers every feature module under /api/* */
 export function registerModules(app: Express): void {
-  app.use("/api/health", healthRoutes);
-  app.use("/api/webrtc/ice", iceRoutes);
-  app.use("/api/auth", authRoutes);
-  app.use("/api/posts", feedRoutes);
-  app.use("/api/circles", circlesRoutes);
-  app.use("/api/jobs", jobsRoutes);
-  app.use("/api/events", eventsRoutes);
-  app.use("/api/civic", civicRoutes);
-  app.use("/api/alerts", alertsRoutes);
-  app.use("/api/classifieds", classifiedsRoutes);
-  app.use("/api/notifications", notificationsRoutes);
-  app.use("/api/live", liveRoutes);
-  app.use("/api/chat", chatRoutes);
-  app.use("/api/radio", radioRoutes);
-  app.use("/api/admin", adminRoutes);
-  app.use("/api/uploads", uploadsRoutes);
+  mount(app, "/api/health", healthRoutes);
+  mount(app, "/api/webrtc/ice", iceRoutes);
+  mount(app, "/api/auth", authRoutes);
+  mount(app, "/api/posts", feedRoutes);
+  mount(app, "/api/circles", circlesRoutes);
+  mount(app, "/api/jobs", jobsRoutes);
+  mount(app, "/api/events", eventsRoutes);
+  mount(app, "/api/civic", civicRoutes);
+  mount(app, "/api/alerts", alertsRoutes);
+  mount(app, "/api/classifieds", classifiedsRoutes);
+  mount(app, "/api/notifications", notificationsRoutes);
+  mount(app, "/api/live", liveRoutes);
+  mount(app, "/api/chat", chatRoutes);
+  mount(app, "/api/radio", radioRoutes);
+  mount(app, "/api/admin", adminRoutes);
+  mount(app, "/api/uploads", uploadsRoutes);
 }

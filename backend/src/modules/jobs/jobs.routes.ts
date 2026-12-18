@@ -10,6 +10,12 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitJobPending } from "../../shared/realtime/socket.js";
 
@@ -19,7 +25,9 @@ router.use(publicReadRateLimit);
 const AUTO_APPROVE_ROLES = new Set(["admin", "super_admin"]);
 
 router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
-  const { district, q } = req.query;
+  const { district, q, cursor, limit: limitRaw } = req.query;
+  const limit = parseLimit(limitRaw, 40, 100);
+  const cursorKey = decodeKeysetCursor(cursor);
   const clauses: string[] = [`jobs.status = 'approved'`];
   const params: unknown[] = [];
 
@@ -34,12 +42,23 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
     );
   }
 
-  const where = `WHERE ${clauses.join(" AND ")}`;
+  const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
+  const where = `WHERE ${clauses.join(" AND ")}${keyset}`;
+  params.push(limit + 1);
   const rows = await query(
-    `SELECT * FROM jobs ${where} ORDER BY created_at DESC LIMIT 100`,
+    `SELECT * FROM jobs ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
     params,
   );
-  res.json({ jobs: rows.rows.map((r) => mapJob(r)) });
+  const page = pageResult(
+    rows.rows.map((r) => mapJob(r)),
+    limit,
+    (j) => j.createdAt,
+  );
+  res.json({
+    jobs: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const createSchema = z.object({

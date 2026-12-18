@@ -1,5 +1,11 @@
 import { Router } from "express";
 import { query } from "../../shared/database/postgres.js";
+import {
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
 
 const router = Router();
@@ -17,19 +23,31 @@ function mapNotification(row: Record<string, unknown>) {
 }
 
 router.get("/", requireAuth, async (req: AuthRequest, res) => {
+  const limit = parseLimit(req.query.limit, 40, 60);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [req.userId];
+  const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
+  params.push(limit + 1);
   const rows = await query(
     `SELECT * FROM notifications
-     WHERE user_id = $1
-     ORDER BY created_at DESC
-     LIMIT 60`,
-    [req.userId],
+     WHERE user_id = $1${keyset}
+     ORDER BY created_at DESC, id DESC
+     LIMIT $${params.length}`,
+    params,
   );
   const unread = await query(
     `SELECT COUNT(*)::int AS c FROM notifications WHERE user_id = $1 AND read_at IS NULL`,
     [req.userId],
   );
+  const page = pageResult(
+    rows.rows.map((r) => mapNotification(r)),
+    limit,
+    (n) => n.createdAt,
+  );
   res.json({
-    notifications: rows.rows.map((r) => mapNotification(r)),
+    notifications: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
     unreadCount: Number(unread.rows[0]?.c || 0),
   });
 });

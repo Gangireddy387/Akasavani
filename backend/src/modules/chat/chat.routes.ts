@@ -2,6 +2,11 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { query } from "../../shared/database/postgres.js";
 import { publicUserFromRow } from "../../shared/database/mappers.js";
+import {
+  decodeKeysetCursor,
+  encodeKeysetCursor,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
 import {
   emitChatMessage,
@@ -600,8 +605,14 @@ router.post("/requests/:id/reject", requireAuth, async (req: AuthRequest, res) =
 /** Create group chat */
 router.post("/conversations/group", requireAuth, async (req: AuthRequest, res) => {
   const title = String(req.body.title || "").trim();
-  const memberIdsIn = Array.isArray(req.body.memberIds)
-    ? [...new Set(req.body.memberIds.map((x: unknown) => String(x)).filter(Boolean))]
+  const memberIdsIn: string[] = Array.isArray(req.body.memberIds)
+    ? Array.from(
+        new Set(
+          (req.body.memberIds as unknown[])
+            .map((x) => String(x).trim())
+            .filter((id): id is string => id.length > 0),
+        ),
+      )
     : [];
   if (title.length < 2) return res.status(400).json({ error: "Group name required" });
   if (memberIdsIn.length < 1) {
@@ -663,6 +674,17 @@ router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, 
     return res.status(403).json({ error: "Not a member of this chat" });
   }
 
+  const limit = parseLimit(req.query.limit, 50, 100);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [id, viewerId];
+  let keyset = "";
+  if (cursorKey) {
+    // Load older messages than the cursor (DESC page, then reverse to ASC).
+    params.push(cursorKey.t, cursorKey.i);
+    keyset = ` AND (msg.created_at, msg.id) < ($${params.length - 1}::timestamptz, $${params.length})`;
+  }
+  params.push(limit + 1);
+
   const rows = await query(
     `SELECT msg.*, u.name AS sender_name, u.avatar AS sender_avatar,
             EXISTS (
@@ -683,9 +705,10 @@ router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, 
          SELECT 1 FROM message_hides h
          WHERE h.message_id = msg.id AND h.user_id = $2
        )
-     ORDER BY msg.created_at ASC
-     LIMIT 200`,
-    [id, viewerId],
+       ${keyset}
+     ORDER BY msg.created_at DESC, msg.id DESC
+     LIMIT $${params.length}`,
+    params,
   );
 
   const receiptsOn = await peersAllowReadReceipts(id, viewerId);
@@ -708,8 +731,18 @@ router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, 
     });
   }
 
+  const hasMore = rows.rows.length > limit;
+  const pageRows = hasMore ? rows.rows.slice(0, limit) : rows.rows;
+  // Chronological order for the client (oldest → newest within the page).
+  pageRows.reverse();
+  const oldest = pageRows[0];
+  const nextCursor =
+    hasMore && oldest
+      ? encodeKeysetCursor(String(oldest.created_at), String(oldest.id))
+      : null;
+
   res.json({
-    messages: rows.rows.map((r) => {
+    messages: pageRows.map((r) => {
       const isMine = String(r.sender_id) === viewerId;
       const opened = isMine
         ? Boolean(r.view_once_opened_by_peer)
@@ -728,6 +761,8 @@ router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, 
       }
       return mapped;
     }),
+    nextCursor,
+    hasMore: Boolean(nextCursor),
   });
 });
 

@@ -432,9 +432,13 @@ export const api = {
       body: JSON.stringify({ title, memberIds }),
     }),
 
-  chatMessages: (token: string, conversationId: string) =>
-    request<{ messages: ChatMessage[] }>(
-      `/chat/conversations/${conversationId}/messages`,
+  chatMessages: (token: string, conversationId: string, query = "") =>
+    request<{
+      messages: ChatMessage[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(
+      `/chat/conversations/${conversationId}/messages${query}`,
       { headers: authHeaders(token) },
     ),
 
@@ -503,7 +507,7 @@ export const api = {
     }),
 
   jobs: (token: string | null | undefined, query = "") =>
-    request<{ jobs: Job[] }>(`/jobs${query}`, {
+    request<{ jobs: Job[]; nextCursor?: string | null; hasMore?: boolean }>(`/jobs${query}`, {
       headers: authHeaders(token),
     }),
 
@@ -533,7 +537,11 @@ export const api = {
     if (opts?.mandal) params.set("mandal", opts.mandal);
     if (opts?.village) params.set("village", opts.village);
     const qs = params.toString();
-    return request<{ alerts: unknown[] }>(`/alerts${qs ? `?${qs}` : ""}`, {
+    return request<{
+      alerts: unknown[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/alerts${qs ? `?${qs}` : ""}`, {
       headers: authHeaders(token),
     });
   },
@@ -564,7 +572,11 @@ export const api = {
     if (opts?.q) params.set("q", opts.q);
     if (opts?.category) params.set("category", opts.category);
     const qs = params.toString();
-    return request<{ classifieds: unknown[] }>(`/classifieds${qs ? `?${qs}` : ""}`, {
+    return request<{
+      classifieds: unknown[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/classifieds${qs ? `?${qs}` : ""}`, {
       headers: authHeaders(token),
     });
   },
@@ -586,11 +598,13 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  notifications: (token: string) =>
-    request<{ notifications: NotificationItem[]; unreadCount: number }>(
-      "/notifications",
-      { headers: authHeaders(token) },
-    ),
+  notifications: (token: string, query = "") =>
+    request<{
+      notifications: NotificationItem[];
+      unreadCount: number;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/notifications${query}`, { headers: authHeaders(token) }),
 
   markNotificationRead: (token: string, id: string) =>
     request<{ ok: boolean }>(`/notifications/${id}/read`, {
@@ -605,7 +619,7 @@ export const api = {
     }),
 
   events: (token: string | null | undefined, query = "") =>
-    request<{ events: EventItem[] }>(`/events${query}`, {
+    request<{ events: EventItem[]; nextCursor?: string | null; hasMore?: boolean }>(`/events${query}`, {
       headers: authHeaders(token),
     }),
 
@@ -628,7 +642,11 @@ export const api = {
     }),
 
   civic: (token: string | null | undefined, query = "") =>
-    request<{ reports: CivicReport[] }>(`/civic${query}`, {
+    request<{
+      reports: CivicReport[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/civic${query}`, {
       headers: authHeaders(token),
     }),
 

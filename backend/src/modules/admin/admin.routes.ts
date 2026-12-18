@@ -2,24 +2,24 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { invalidateFeedCache } from "../../shared/cache/feedCache.js";
+import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { query } from "../../shared/database/postgres.js";
 import { mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
-import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
-import {
-  emitJobReviewed,
-  emitLiveReviewed,
-  emitPostDeleted,
-} from "../../shared/realtime/socket.js";
 import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
   requireAuth,
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
+import {
+  deletePost,
+  hidePost,
+  isManagerRole,
+  setJobStatus,
+  setLiveSessionStatus,
+} from "./admin.moderation.service.js";
 
 const router = Router();
 
-const MANAGER_ROLES = new Set(["super_admin", "admin"]);
 const ASSIGNABLE_ROLES = ["citizen", "reporter", "admin", "politician"] as const;
 
 async function loadActor(userId: string) {
@@ -34,7 +34,7 @@ async function requireManager(req: AuthRequest, res: import("express").Response)
     return null;
   }
   const actor = await loadActor(req.userId);
-  if (!actor || !MANAGER_ROLES.has(actor.role)) {
+  if (!actor || !isManagerRole(actor.role)) {
     res.status(403).json({ error: "Super admin access required" });
     return null;
   }
@@ -132,6 +132,13 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
     return res.status(400).json({ error: "Invalid requested role" });
   }
 
+  const before = {
+    role: target.role,
+    requestedRole: target.requested_role,
+    roleStatus: target.role_status,
+    verified: target.verified,
+  };
+
   if (parsed.data.action === "approve") {
     await query(
       `UPDATE users
@@ -155,7 +162,23 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
 
   await recalculateTrustScore(targetId).catch(() => undefined);
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
-  return res.json({ user: publicUser(updated.rows[0]) });
+  const user = publicUser(updated.rows[0]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action:
+      parsed.data.action === "approve" ? "user.role_request.approve" : "user.role_request.reject",
+    entityType: "user",
+    entityId: targetId,
+    before,
+    after: {
+      role: user.role,
+      requestedRole: null,
+      roleStatus: parsed.data.action === "approve" ? "approved" : "rejected",
+      verified: user.verified,
+    },
+    req,
+  });
+  return res.json({ user });
 });
 
 /** Recalculate trust score / sync verified badge from activity rules. */
@@ -183,6 +206,10 @@ router.patch("/users/:id/verified", requireAuth, async (req: AuthRequest, res) =
     return res.status(400).json({ error: "verified boolean required" });
   }
   const targetId = String(req.params.id);
+  const prior = await query(`SELECT verified, verified_locked FROM users WHERE id = $1`, [
+    targetId,
+  ]);
+  if (!prior.rowCount) return res.status(404).json({ error: "User not found" });
   const result = await query(
     `UPDATE users
      SET verified = $2, verified_locked = $3
@@ -195,7 +222,20 @@ router.patch("/users/:id/verified", requireAuth, async (req: AuthRequest, res) =
     await recalculateTrustScore(targetId).catch(() => undefined);
   }
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
-  return res.json({ user: publicUser(updated.rows[0]) });
+  const user = publicUser(updated.rows[0]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "user.verified.set",
+    entityType: "user",
+    entityId: targetId,
+    before: {
+      verified: prior.rows[0].verified,
+      verifiedLocked: prior.rows[0].verified_locked,
+    },
+    after: { verified: user.verified, verifiedLocked: parsed.data.locked },
+    req,
+  });
+  return res.json({ user });
 });
 
 const createReporterSchema = z.object({
@@ -272,7 +312,16 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
 
   await recalculateTrustScore(id).catch(() => undefined);
   const created = await query(`SELECT * FROM users WHERE id = $1`, [id]);
-  return res.status(201).json({ user: publicUser(created.rows[0]) });
+  const user = publicUser(created.rows[0]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "user.create",
+    entityType: "user",
+    entityId: id,
+    after: { role: user.role, email: user.email, district: user.location?.district },
+    req,
+  });
+  return res.status(201).json({ user });
 });
 
 const roleSchema = z.object({
@@ -335,17 +384,21 @@ router.post("/posts/:id/hide", requireAuth, async (req: AuthRequest, res) => {
   if (!actor) return;
   const postId = String(req.params.id);
   const hide = req.body?.hidden !== false;
-  const result = await query(
-    `UPDATE posts SET hidden = $2 WHERE id = $1 RETURNING id, hidden, title, district`,
-    [postId, hide],
-  );
-  if (!result.rowCount) return res.status(404).json({ error: "Post not found" });
-  await invalidateFeedCache(String(result.rows[0].district || ""));
+  const result = await hidePost(postId, hide);
+  if (!result) return res.status(404).json({ error: "Post not found" });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: hide ? "post.hide" : "post.unhide",
+    entityType: "post",
+    entityId: postId,
+    after: result,
+    req,
+  });
   return res.json({
     ok: true,
-    postId: String(result.rows[0].id),
-    hidden: Boolean(result.rows[0].hidden),
-    title: String(result.rows[0].title),
+    postId: result.postId,
+    hidden: result.hidden,
+    title: result.title,
   });
 });
 
@@ -353,13 +406,19 @@ router.delete("/posts/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const postId = String(req.params.id);
-  const result = await query(
-    `DELETE FROM posts WHERE id = $1 RETURNING id, district`,
-    [postId],
-  );
-  if (!result.rowCount) return res.status(404).json({ error: "Post not found" });
-  await invalidateFeedCache(String(result.rows[0].district || ""));
-  emitPostDeleted({ postId });
+  const result = await deletePost(postId);
+  if (!result) return res.status(404).json({ error: "Post not found" });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "post.delete",
+    entityType: "post",
+    entityId: postId,
+    before: {
+      title: result.title,
+      district: result.district,
+    },
+    req,
+  });
   return res.json({ ok: true, postId });
 });
 
@@ -393,6 +452,7 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
     parsed.data.role === "admin" ||
     parsed.data.role === "politician";
 
+  const before = { role: target.role, verified: target.verified };
   await query(
     `UPDATE users
      SET role = $2,
@@ -406,7 +466,17 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
 
   await recalculateTrustScore(targetId).catch(() => undefined);
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
-  return res.json({ user: publicUser(updated.rows[0]) });
+  const user = publicUser(updated.rows[0]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "user.role.set",
+    entityType: "user",
+    entityId: targetId,
+    before,
+    after: { role: user.role, verified: user.verified },
+    req,
+  });
+  return res.json({ user });
 });
 
 router.get("/jobs", requireAuth, async (req: AuthRequest, res) => {
@@ -455,26 +525,18 @@ router.patch("/jobs/:id/status", requireAuth, async (req: AuthRequest, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
   const id = String(req.params.id);
-  const result = await query(
-    `UPDATE jobs
-     SET status = $2, reviewed_by = $3, reviewed_at = NOW()
-     WHERE id = $1
-     RETURNING *`,
-    [id, parsed.data.status, actor.id],
-  );
-  if (!result.rowCount) return res.status(404).json({ error: "Job not found" });
-  const job = mapJob(result.rows[0]);
-  emitJobReviewed(job);
-  if (parsed.data.status === "approved") {
-    void enqueueDistrictDigest({
-      district: job.location.district,
-      kind: "job",
-      title: `${job.title} · ${job.company}`,
-      href: "/app/jobs",
-      refId: job.id,
-    }).catch(() => undefined);
-  }
-  return res.json({ job });
+  const result = await setJobStatus(id, parsed.data.status, actor.id);
+  if (!result) return res.status(404).json({ error: "Job not found" });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "job.status.set",
+    entityType: "job",
+    entityId: id,
+    before: { status: result.beforeStatus },
+    after: { status: result.job.status, title: result.job.title },
+    req,
+  });
+  return res.json({ job: result.job });
 });
 
 router.get("/live-sessions", requireAuth, async (req: AuthRequest, res) => {
@@ -518,41 +580,29 @@ router.patch("/live-sessions/:id/status", requireAuth, async (req: AuthRequest, 
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
   const id = String(req.params.id);
-  const existing = await query(`SELECT * FROM live_sessions WHERE id = $1`, [id]);
-  if (!existing.rowCount) return res.status(404).json({ error: "Session not found" });
-
-  const current = mapLiveSession(existing.rows[0]);
-  if (current.status === "live" || current.status === "ended") {
-    return res.status(400).json({ error: `Cannot change a session that is already ${current.status}` });
-  }
-
-  if (parsed.data.status === "approved") {
-    const lead = +new Date(current.scheduledAt) - Date.now();
-    if (lead < 0) {
-      return res.status(400).json({
-        error: "Scheduled time has already passed. Ask the host to reschedule.",
-      });
-    }
-  }
-
-  const result = await query(
-    `UPDATE live_sessions
-     SET status = $2, reviewed_by = $3, reviewed_at = NOW(), review_note = $4
-     WHERE id = $1
-     RETURNING *`,
-    [id, parsed.data.status, actor.id, parsed.data.reviewNote || null],
+  const result = await setLiveSessionStatus(
+    id,
+    parsed.data.status,
+    actor.id,
+    parsed.data.reviewNote,
   );
+  if (!result) return res.status(404).json({ error: "Session not found" });
+  if ("error" in result) return res.status(400).json({ error: result.error });
 
-  const liveRow = await query(
-    `SELECT s.*, u.name AS host_name, u.phone AS host_phone
-     FROM live_sessions s
-     LEFT JOIN users u ON u.id = s.host_id
-     WHERE s.id = $1`,
-    [id],
-  );
-  const session = mapLiveSession({ ...result.rows[0], ...liveRow.rows[0] });
-  emitLiveReviewed(session);
-  return res.json({ session });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "live_session.status.set",
+    entityType: "live_session",
+    entityId: id,
+    before: { status: result.beforeStatus },
+    after: {
+      status: result.session.status,
+      title: result.session.title,
+      reviewNote: parsed.data.reviewNote || null,
+    },
+    req,
+  });
+  return res.json({ session: result.session });
 });
 
 export default router;

@@ -3,8 +3,11 @@ import express from "express";
 import helmet from "helmet";
 import path from "path";
 import { fileURLToPath } from "url";
+import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { registerModules } from "./modules/index.js";
+import { HttpError } from "./shared/http/HttpError.js";
+import { logger, requestContextMiddleware } from "./shared/logging/logger.js";
 import { apiRateLimit } from "./shared/middleware/rateLimit.js";
 import { uploadGuard } from "./shared/middleware/uploadGuard.js";
 import { signJsonMediaPayload } from "./shared/security/signJsonMedia.js";
@@ -16,6 +19,7 @@ export function createApp() {
   const app = express();
 
   app.disable("x-powered-by");
+  app.use(requestContextMiddleware);
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
@@ -75,7 +79,13 @@ export function createApp() {
       if (err?.message?.startsWith("CORS blocked")) {
         return res.status(403).json({ error: "Origin not allowed" });
       }
-      console.error(err);
+      if (err instanceof HttpError) {
+        return res.status(err.status).json({ error: err.expose ? err.message : "Server error" });
+      }
+      if (err instanceof ZodError) {
+        return res.status(400).json({ error: "Invalid request", details: err.flatten() });
+      }
+      logger.error({ err }, "unhandled request error");
       return res.status(500).json({ error: "Server error" });
     },
   );

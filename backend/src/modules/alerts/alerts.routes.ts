@@ -9,6 +9,12 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socket.js";
 
@@ -51,6 +57,8 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const district = String(req.query.district || "").trim();
   const mandal = String(req.query.mandal || "").trim();
   const village = String(req.query.village || "").trim();
+  const limit = parseLimit(req.query.limit, 40, 80);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
   const clauses: string[] = [];
   const params: unknown[] = [];
 
@@ -67,17 +75,32 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
     clauses.push(`LOWER(a.village) = LOWER($${params.length})`);
   }
 
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
+  const where = clauses.length
+    ? `WHERE ${clauses.join(" AND ")}${keyset}`
+    : keyset
+      ? `WHERE TRUE${keyset}`
+      : "";
+  params.push(limit + 1);
   const rows = await query(
     `SELECT a.*, u.name AS author_name
      FROM local_alerts a
      LEFT JOIN users u ON u.id = a.author_id
      ${where}
-     ORDER BY a.created_at DESC
-     LIMIT 80`,
+     ORDER BY a.created_at DESC, a.id DESC
+     LIMIT $${params.length}`,
     params,
   );
-  res.json({ alerts: rows.rows.map((r) => mapAlert(r)) });
+  const page = pageResult(
+    rows.rows.map((r) => mapAlert(r)),
+    limit,
+    (a) => a.createdAt,
+  );
+  res.json({
+    alerts: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const createSchema = z.object({

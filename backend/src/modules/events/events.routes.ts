@@ -10,24 +10,47 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  appendKeysetAsc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
 
 router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
-  const { district } = req.query;
+  const { district, cursor, limit: limitRaw } = req.query;
+  const limit = parseLimit(limitRaw, 40, 100);
+  const cursorKey = decodeKeysetCursor(cursor);
   const params: unknown[] = [];
-  let where = "";
+  const clauses: string[] = [];
   if (typeof district === "string" && district.trim()) {
     params.push(district.trim());
-    where = `WHERE LOWER(district) = LOWER($1)`;
+    clauses.push(`LOWER(district) = LOWER($${params.length})`);
   }
-
+  const keyset = appendKeysetAsc("starts_at", "id", cursorKey, params);
+  const where = clauses.length
+    ? `WHERE ${clauses.join(" AND ")}${keyset}`
+    : keyset
+      ? `WHERE TRUE${keyset}`
+      : "";
+  params.push(limit + 1);
   const rows = await query(
-    `SELECT * FROM events ${where} ORDER BY starts_at ASC LIMIT 100`,
+    `SELECT * FROM events ${where} ORDER BY starts_at ASC, id ASC LIMIT $${params.length}`,
     params,
   );
-  res.json({ events: rows.rows.map((r) => mapEvent(r)) });
+  const page = pageResult(
+    rows.rows.map((r) => mapEvent(r)),
+    limit,
+    (e) => e.startsAt,
+  );
+  res.json({
+    events: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const createSchema = z.object({

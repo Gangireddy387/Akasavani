@@ -29,6 +29,11 @@ import {
   togglePostLike,
 } from "./engagementWrites.js";
 import {
+  encodeFeedCursor,
+  decodeFeedCursor,
+  parseFeedLimit,
+} from "./feed.cursor.js";
+import {
   recalculateAuthorTrust,
   recalculateTrustScore,
   shouldMarkVerifiedLocal,
@@ -75,36 +80,6 @@ type CommentRow = {
   created_at: string;
   author_name: string | null;
 };
-
-/** Opaque keyset cursor: created_at + id (DESC). */
-function encodeFeedCursor(createdAt: string | Date, id: string): string {
-  const t =
-    createdAt instanceof Date
-      ? createdAt.toISOString()
-      : new Date(String(createdAt)).toISOString();
-  return Buffer.from(JSON.stringify({ t, i: id }), "utf8").toString("base64url");
-}
-
-function decodeFeedCursor(raw: unknown): { t: string; i: string } | null {
-  if (typeof raw !== "string" || !raw.trim()) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as {
-      t?: unknown;
-      i?: unknown;
-    };
-    if (typeof parsed.t !== "string" || typeof parsed.i !== "string") return null;
-    if (Number.isNaN(Date.parse(parsed.t))) return null;
-    return { t: parsed.t, i: parsed.i };
-  } catch {
-    return null;
-  }
-}
-
-function parseFeedLimit(raw: unknown, fallback = 20): number {
-  const n = typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : fallback;
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(50, Math.max(1, Math.floor(n)));
-}
 
 type EnrichMode = "list" | "detail";
 

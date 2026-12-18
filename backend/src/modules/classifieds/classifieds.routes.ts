@@ -9,6 +9,12 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -59,6 +65,8 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
   const district = String(req.query.district || "").trim();
   const q = String(req.query.q || "").trim();
   const category = String(req.query.category || "").trim();
+  const limit = parseLimit(req.query.limit, 40, 100);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
   const clauses: string[] = [`c.status = 'approved'`];
   const params: unknown[] = [];
 
@@ -77,18 +85,29 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     );
   }
 
-  const where = `WHERE ${clauses.join(" AND ")}`;
+  const keyset = appendKeysetDesc("c.created_at", "c.id", cursorKey, params);
+  const where = `WHERE ${clauses.join(" AND ")}${keyset}`;
+  params.push(limit + 1);
   // Never expose poster phone on the public list (contact via in-app chat)
   const rows = await query(
     `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
      FROM classifieds c
      LEFT JOIN users u ON u.id = c.posted_by
      ${where}
-     ORDER BY c.created_at DESC
-     LIMIT 100`,
+     ORDER BY c.created_at DESC, c.id DESC
+     LIMIT $${params.length}`,
     params,
   );
-  res.json({ classifieds: rows.rows.map((r) => mapClassified(r)) });
+  const page = pageResult(
+    rows.rows.map((r) => mapClassified(r)),
+    limit,
+    (c) => c.createdAt,
+  );
+  res.json({
+    classifieds: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const createSchema = z.object({

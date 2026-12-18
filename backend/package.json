@@ -10,7 +10,10 @@
     "migrate": "tsx src/shared/database/migrate.ts",
     "seed": "tsx src/seed/seed-database.ts",
     "create-admin": "tsx src/seed/create-super-admin.ts",
-    "db:setup": "npm run migrate && npm run seed"
+    "db:setup": "npm run migrate && npm run seed",
+    "db:backup": "powershell -ExecutionPolicy Bypass -File ../docs/ops/scripts/backup-db.ps1",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",
@@ -25,6 +28,7 @@
     "multer": "^2.5.0",
     "nanoid": "^5.1.5",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
     "socket.io": "^4.8.4",
     "zod": "^3.24.2"
   },
@@ -36,7 +40,10 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
+    "@types/supertest": "^7.2.1",
+    "supertest": "^7.3.2",
     "tsx": "^4.19.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^2.1.9"
   }
 }

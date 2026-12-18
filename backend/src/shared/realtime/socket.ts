@@ -166,12 +166,13 @@ export function initSocket(httpServer: HttpServer) {
       socket.disconnect(true);
       return;
     }
+    const authedUserId: string = userId;
 
-    socket.join(`user:${userId}`);
+    socket.join(`user:${authedUserId}`);
     if (district) socket.join(districtRoom(district));
     socket.join("locals");
     if (ADMIN_ROLES.has(role)) socket.join("admins");
-    socket.emit("realtime:ready", { userId, role, district });
+    socket.emit("realtime:ready", { userId: authedUserId, role, district });
 
     async function registerPublisher(
       postId: string,
@@ -179,7 +180,7 @@ export function initSocket(httpServer: HttpServer) {
     ) {
       let name = "Live";
       try {
-        const u = await query(`SELECT name FROM users WHERE id = $1`, [userId]);
+        const u = await query(`SELECT name FROM users WHERE id = $1`, [authedUserId]);
         if (u.rowCount) name = String(u.rows[0].name || name);
       } catch {
         /* ignore */
@@ -189,7 +190,7 @@ export function initSocket(httpServer: HttpServer) {
           const ok = await query(
             `SELECT 1 FROM live_join_requests
              WHERE post_id = $1 AND requester_id = $2 AND status = 'approved'`,
-            [postId, userId],
+            [postId, authedUserId],
           );
           if (!ok.rowCount) {
             socket.emit("live:guest-denied", { postId, error: "Not approved to join" });
@@ -204,10 +205,10 @@ export function initSocket(httpServer: HttpServer) {
       socket.data.livePostId = postId;
       socket.data.livePubRole = pubRole;
       socket.join(`live:${postId}`);
-      const pub: LivePub = { socketId: socket.id, userId, name, role: pubRole };
+      const pub: LivePub = { socketId: socket.id, userId: authedUserId, name, role: pubRole };
       pubsFor(postId).set(socket.id, pub);
 
-      const publisher = { socketId: socket.id, userId, name, role: pubRole };
+      const publisher = { socketId: socket.id, userId: authedUserId, name, role: pubRole };
       const others = listPubs(postId).filter((p) => p.socketId !== socket.id);
       socket.emit("live:publishers", { postId, publishers: others });
       socket.to(`live:${postId}`).emit("live:publisher-joined", { postId, publisher });
