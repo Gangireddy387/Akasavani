@@ -72,6 +72,7 @@ export const dict = {
     mute: "Mute",
     filterReports: "Filter reports",
     clearFilters: "Clear filters",
+    queueAttention: "need attention",
   },
   te: {
     brand: "ఆకాశవాణి",
@@ -144,6 +145,7 @@ export const dict = {
     mute: "మ్యూట్",
     filterReports: "రిపోర్ట్లు ఫిల్టర్",
     clearFilters: "ఫిల్టర్లు క్లియర్",
+    queueAttention: "శ్రద్ధ అవసరం",
   },
   hi: {
     brand: "आकाशवाणी",
@@ -216,6 +218,7 @@ export const dict = {
     mute: "म्यूट",
     filterReports: "रिपोर्ट फ़िल्टर",
     clearFilters: "फ़िल्टर साफ़ करें",
+    queueAttention: "ध्यान दें",
   },
 } as const;
 
