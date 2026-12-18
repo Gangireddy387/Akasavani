@@ -1,3 +1,4 @@
+import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -20,6 +21,7 @@ export function createApp() {
 
   app.disable("x-powered-by");
   app.use(requestContextMiddleware);
+  app.use(compression());
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },

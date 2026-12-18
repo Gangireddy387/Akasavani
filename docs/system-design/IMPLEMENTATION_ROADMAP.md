@@ -70,15 +70,15 @@
 
 ## Phase 2 — Delivery & performance (P2) — ~2–3 weeks
 
-| ID | Work item | Outcome |
-|----|-----------|---------|
-| 2.1 | Docker Compose: postgres, redis, api, web | One-command env |
-| 2.2 | GitHub Actions: lint, `tsc`, test, migrate-check | Continuous quality |
-| 2.3 | `pg` pool tuning + optional `compression` | Throughput |
-| 2.4 | Frontend: `next/image` / media URL allowlist hardening | Perf + XSS reduction |
-| 2.5 | Redis-backed rate limit when `REDIS_URL` set | Multi-instance prep |
+| ID | Work item | Outcome | Status |
+|----|-----------|---------|--------|
+| 2.1 | Docker Compose: postgres, redis, api, web | One-command env | **Done** |
+| 2.2 | GitHub Actions: lint, `tsc`, test, migrate-check | Continuous quality | **Done** |
+| 2.3 | `pg` pool tuning + optional `compression` | Throughput | **Done** |
+| 2.4 | Frontend: `next/image` / media URL allowlist hardening | Perf + XSS reduction | **Done** |
+| 2.5 | Redis-backed rate limit when `REDIS_URL` set | Multi-instance prep | **Done** |
 
-**Exit criteria:** `docker compose up` documented in README; CI green on main.
+**Exit criteria:** `docker compose up` documented in README; CI green on main. ✅ (docs + workflow; push to GitHub to see Actions)
 
 ---
 

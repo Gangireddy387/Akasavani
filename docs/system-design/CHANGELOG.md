@@ -1,5 +1,32 @@
 # System design delivery changelog
 
+## 2026-12-18 — Phase 2 approved & shipped
+
+### 2.1 Docker Compose
+- Root `docker-compose.yml` — postgres, redis, api, web
+- `backend/Dockerfile`, `frontend/Dockerfile` + dockerignores
+
+### 2.2 CI
+- `.github/workflows/ci.yml` — backend `tsc` + vitest + migrate; frontend `tsc` + lint
+
+### 2.3 Performance
+- `pg` pool max/idle/connect timeouts (`DB_POOL_*`)
+- `compression` middleware on Express
+
+### 2.4 Media hardening
+- `resolveMediaUrl` / `isAllowedMediaUrl` host allowlist
+- `SafeImage` (`next/image` when sized) wired into media gallery
+- `next.config.ts` remotePatterns from API/CDN env
+
+### 2.5 Redis rate limits
+- Optional Redis store for auth/api/public-read/radio limiters when `REDIS_URL` set
+
+### Verification
+- Backend `tsc` + `npm test` (13) pass  
+- Frontend `tsc` pass  
+
+---
+
 ## 2026-12-18 — Phase 1 approved & shipped
 
 ### 1.1 Tests

@@ -79,6 +79,18 @@ Optional TURN (improves video calls / live behind strict NATs) — set matching 
 
 
 
+## Docker (Phase 2)
+
+```bash
+docker compose up --build
+```
+
+- Web: http://localhost:3000  
+- API: http://localhost:5000 (`/api/health`)  
+- Postgres: `localhost:5432` · Redis: `localhost:6379`  
+
+Change `JWT_SECRET` in `docker-compose.yml` before any real use.
+
 ## Production checklist
 
 ```bash
@@ -109,3 +121,6 @@ Before going live:
 | `npm run seed` | backend | Clears all users/content (no sample accounts) |
 | `npm run create-admin` | backend | Creates/updates super admin from `SUPER_ADMIN_*` in `.env` |
 | `npm run build` | frontend or backend | Production build |
+| `npm test` | backend | Vitest unit tests |
+| `npm run db:backup` | backend (Windows) | `pg_dump` via docs/ops scripts |
+| `docker compose up --build` | repo root | Postgres + Redis + API + Web |

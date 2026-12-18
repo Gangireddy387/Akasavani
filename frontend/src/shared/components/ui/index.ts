@@ -11,6 +11,7 @@ export { Chip } from "./Chip";
 export type { ChipTone } from "./Chip";
 export { Badge } from "./Badge";
 export { Spinner } from "./Spinner";
+export { SafeImage } from "./SafeImage";
 export { Skeleton } from "./Skeleton";
 export { EmptyState } from "./EmptyState";
 export {

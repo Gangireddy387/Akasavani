@@ -80,7 +80,7 @@ Akasavani/
 | Consistent hashing | **N/A** | Not needed yet |
 | CDN | **PARTIAL** | Optional `CDN_BASE_URL` / `NEXT_PUBLIC_CDN_URL` rewrite; not required |
 | Distributed caching | **PARTIAL** | Redis feed cache only |
-| Connection pooling | **PARTIAL** | `pg.Pool` default; no explicit max/idle/ssl tuning |
+| Connection pooling | **FULLY** | Phase 2: max/idle/connect timeouts via `DB_POOL_*` |
 
 ### C. Database
 
@@ -149,11 +149,11 @@ Akasavani/
 | Write-through / write-behind | **NOT** | |
 | Cache invalidation | **PARTIAL** | District invalidate on writes |
 | Rate limiting | **FULLY** | Global + auth + public-read + radio |
-| Token/leaky bucket | **PARTIAL** | `express-rate-limit` (memory store) |
+| Token/leaky bucket | **PARTIAL** | Phase 2: Redis store when `REDIS_URL` set; else memory |
 | Request batching | **PARTIAL** | Feed author enrichment batched |
 | Pagination | **PARTIAL** | Phase 1: feed + boards + notifications + chat keyset; UI load-more still optional |
 | Lazy loading | **PARTIAL** | Frontend route/code split via App Router; images not `next/image` |
-| Compression | **NOT** | No `compression` middleware verified |
+| Compression | **FULLY** | Phase 2: `compression()` in `app.ts` |
 | Async processing | **PARTIAL** | Digest interval; uploads sync |
 | DB query optimization | **PARTIAL** | Indexes good; N+1 reduced on feed; elsewhere uneven |
 
@@ -187,7 +187,7 @@ Akasavani/
 | Secrets management | **PARTIAL** | `.env`; prod JWT checks; no vault |
 | API security | **FULLY** | Auth + rate limit + Zod + helmet (CSP off) |
 | SQL injection prevention | **FULLY** | Parameterized `pg` queries |
-| XSS prevention | **PARTIAL** | React text safe; media URLs / JWT-in-storage risk |
+| XSS prevention | **PARTIAL** | Phase 2: media host allowlist + SafeImage; JWT-in-storage still open (ADR-011) |
 | CSRF protection | **PARTIAL** | Bearer-from-JS reduces classic CSRF; no cookie CSRF tokens |
 | Zero-trust | **PARTIAL** | Auth on APIs; client-only route gates |
 | Audit logs | **PARTIAL** | Phase 0: `audit_events` + admin mutation writers (2026-12-18) |
@@ -197,9 +197,9 @@ Akasavani/
 | Concept | Status | Evidence / notes |
 |---------|--------|------------------|
 | Linux deployment | **PARTIAL** | Runnable on Linux; no deploy manifests |
-| Docker / Compose | **NOT** | |
-| Kubernetes / Helm | **N/A** | Premature until containers + metrics exist |
-| CI/CD / GitHub Actions | **NOT** | |
+| Docker / Compose | **FULLY** | Phase 2: root `docker-compose.yml` + Dockerfiles |
+| Kubernetes / Helm | **N/A** | Premature until multi-instance + metrics |
+| CI/CD / GitHub Actions | **PARTIAL** | Phase 2: `.github/workflows/ci.yml` (no CD deploy yet) |
 | Terraform / IaC | **NOT** | |
 | Blue-green / canary / rolling | **NOT** | |
 

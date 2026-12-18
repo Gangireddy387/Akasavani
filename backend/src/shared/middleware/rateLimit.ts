@@ -2,6 +2,12 @@ import { rateLimit } from "express-rate-limit";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../../config/env.js";
 import type { AuthRequest } from "./auth.middleware.js";
+import { createRedisRateLimitStore } from "./redisRateLimitStore.js";
+
+function withOptionalRedisStore(prefix: string) {
+  const store = createRedisRateLimitStore(prefix);
+  return store ? { store } : {};
+}
 
 export const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -9,6 +15,7 @@ export const authRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many auth attempts — try again later" },
+  ...withOptionalRedisStore("auth"),
 });
 
 export const apiRateLimit = rateLimit({
@@ -17,6 +24,7 @@ export const apiRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests — slow down" },
+  ...withOptionalRedisStore("api"),
   // Monitors / LBs poll health often — never 429 them
   skip: (req) => {
     const raw = (req.originalUrl || req.url || "").split("?")[0];
@@ -39,6 +47,7 @@ const publicReadLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many list requests — slow down" },
+  ...withOptionalRedisStore("public-read"),
   keyGenerator: (req: Request) => {
     const userId = (req as AuthRequest).userId;
     const ip = req.ip || req.socket.remoteAddress || "unknown";
@@ -60,6 +69,7 @@ export const radioSearchRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many radio searches — slow down" },
+  ...withOptionalRedisStore("radio"),
   keyGenerator: (req: Request) => {
     const userId = (req as AuthRequest).userId;
     return userId ? `radio-search:${userId}` : `radio-search:${req.ip || "unknown"}`;

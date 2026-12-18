@@ -11,6 +11,7 @@ import {
 } from "react";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { Button } from "./Button";
+import { SafeImage } from "./SafeImage";
 
 export type MediaFit = "cover" | "contain";
 
@@ -71,8 +72,13 @@ export function MediaGallery({
     >
       {shown.map((url, i) => (
         <div key={`${url}-${i}`} className={`w2-media-cell w2-media-cell--${i}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={resolveMediaUrl(url)} alt="" />
+          <SafeImage
+            src={url}
+            alt=""
+            fill
+            className="object-cover"
+            sizes="(max-width:768px) 100vw, 33vw"
+          />
           {extra > 0 && i === shown.length - 1 && (
             <span className="w2-media-more">+{extra}</span>
           )}

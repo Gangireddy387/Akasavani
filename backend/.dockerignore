@@ -1,0 +1,9 @@
+node_modules
+dist
+data/uploads
+data/*.json
+.env
+.env.*
+*.log
+coverage
+.git
