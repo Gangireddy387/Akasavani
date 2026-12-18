@@ -65,4 +65,13 @@ export const env = {
       return Boolean(this.apiKey && this.fromEmail);
     },
   },
+
+  /**
+   * Optional Redis for district feed page cache.
+   * Example: redis://127.0.0.1:6379
+   * When unset or unreachable, feed works without cache.
+   */
+  redisUrl: (process.env.REDIS_URL || "").trim(),
+  /** Shared feed page TTL (seconds). Short = fresher likes; long = less DB. */
+  feedCacheTtlSec: Math.max(5, Number(process.env.FEED_CACHE_TTL_SEC) || 30),
 };

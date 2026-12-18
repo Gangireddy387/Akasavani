@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Post } from "@/shared/services/api-client";
 import { api } from "@/shared/services/api-client";
@@ -69,6 +69,7 @@ export function PostCard({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentText, setCommentText] = useState("");
+  const [commentsLoading, setCommentsLoading] = useState(false);
 
   const likeCount = post.likeCount ?? post.likes?.length ?? 0;
   const commentCount = post.commentCount ?? post.comments?.length ?? 0;
@@ -111,6 +112,46 @@ export function PostCard({
   const canDelete = Boolean(token && isRealPost && (isHost || isAdmin));
   const joiners = post.approvedJoiners || [];
   const myJoin = post.myJoinStatus;
+
+  useEffect(() => {
+    if (!commentOpen || !isRealPost) return;
+    const haveComments = (post.comments?.length || 0) > 0;
+    const needsFetch = !haveComments && (post.commentCount || 0) > 0;
+    if (!needsFetch && haveComments) return;
+    if (!needsFetch && (post.commentCount || 0) === 0) return;
+
+    let cancelled = false;
+    setCommentsLoading(true);
+    void api
+      .post(post.id, token)
+      .then((data) => {
+        if (cancelled || !data.post) return;
+        onChange?.({
+          ...post,
+          ...data.post,
+          likes: data.post.likes || [],
+          comments: data.post.comments || [],
+          likeCount: data.post.likeCount ?? data.post.likes?.length ?? post.likeCount,
+          commentCount:
+            data.post.commentCount ?? data.post.comments?.length ?? post.commentCount,
+        });
+      })
+      .catch(() => {
+        /* keep counts-only UI */
+      })
+      .finally(() => {
+        if (!cancelled) setCommentsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commentOpen, post.id]);
+
+  function toggleComments() {
+    setCommentOpen((v) => !v);
+  }
   const typeLabel =
     post.type === "press_meet"
       ? isOnAirLive
@@ -330,7 +371,7 @@ export function PostCard({
       <button
         type="button"
         className={`post-icon-btn ${commentOpen ? "is-active" : ""}`}
-        onClick={() => setCommentOpen((v) => !v)}
+        onClick={toggleComments}
         disabled={!token}
         aria-expanded={commentOpen}
         aria-label={t(locale, "comment")}
@@ -396,7 +437,7 @@ export function PostCard({
       <button
         type="button"
         className={`w2-live-float-btn is-comment ${commentOpen ? "is-on" : ""}`}
-        onClick={() => setCommentOpen((v) => !v)}
+        onClick={toggleComments}
         disabled={!token}
         aria-expanded={commentOpen}
         aria-label={t(locale, "comment")}
@@ -464,7 +505,10 @@ export function PostCard({
       </div>
 
       <div className="w2-comments-list">
-        {comments.length === 0 && (
+        {commentsLoading && (
+          <p className="w2-comments-empty">Loading comments…</p>
+        )}
+        {!commentsLoading && comments.length === 0 && (
           <p className="w2-comments-empty">Be the first to comment on this update.</p>
         )}
         {comments.map((c) => (

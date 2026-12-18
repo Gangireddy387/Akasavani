@@ -46,6 +46,9 @@ PORT=5000
 NODE_ENV=development
 JWT_SECRET=change-me-to-a-long-random-secret-at-least-32-chars
 CORS_ORIGIN=http://localhost:3000,http://localhost:3001
+# Optional — district feed page cache (omit to run without Redis)
+# REDIS_URL=redis://127.0.0.1:6379
+# FEED_CACHE_TTL_SEC=30
 ```
 
 ### Frontend (frontend/.env.local)

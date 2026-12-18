@@ -195,6 +195,12 @@ export const api = {
       { headers: authHeaders(token) },
     ),
 
+  /** Full likes/comments — feed list returns counts only. */
+  post: (id: string, token?: string | null) =>
+    request<{ post: Post }>(`/posts/${encodeURIComponent(id)}`, {
+      headers: authHeaders(token),
+    }),
+
   createPost: (
     token: string,
     body: {

@@ -1,6 +1,13 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import {
+  feedCacheKey,
+  getCachedFeed,
+  invalidateFeedCache,
+  setCachedFeed,
+  toPublicFeedPosts,
+} from "../../shared/cache/feedCache.js";
 import { query } from "../../shared/database/postgres.js";
 import {
   mapCivic,
@@ -88,8 +95,17 @@ function parseFeedLimit(raw: unknown, fallback = 20): number {
   return Math.min(50, Math.max(1, Math.floor(n)));
 }
 
-/** Batch enrich posts — fixed query count regardless of page size (no N+1). */
-async function enrichPostsBatch(postIds: string[], viewerId?: string) {
+type EnrichMode = "list" | "detail";
+
+/**
+ * Batch enrich posts — fixed query count regardless of page size (no N+1).
+ * `list` = counts + light meta (feed pages). `detail` = full likes/comments arrays.
+ */
+async function enrichPostsBatch(
+  postIds: string[],
+  viewerId?: string,
+  mode: EnrichMode = "list",
+) {
   if (!postIds.length) return [] as Record<string, unknown>[];
 
   const postsRes = await query(`SELECT * FROM posts WHERE id = ANY($1::text[])`, [postIds]);
@@ -110,36 +126,99 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
     authorsRes.rows.map((u) => [String(u.id), publicUserFromRow(u)]),
   );
 
-  const likesRes = await query<LikeRow>(
-    `SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name
-     FROM post_likes pl
-     JOIN users u ON u.id = pl.user_id
-     WHERE pl.post_id = ANY($1::text[])
-     ORDER BY pl.created_at DESC NULLS LAST`,
-    [postIds],
-  );
+  const likeCountByPost = new Map<string, number>();
   const likesByPost = new Map<string, LikeRow[]>();
-  for (const row of likesRes.rows) {
-    const pid = String(row.post_id);
-    const list = likesByPost.get(pid) || [];
-    list.push(row);
-    likesByPost.set(pid, list);
+  const recentByPost = new Map<string, LikeRow[]>();
+
+  if (mode === "detail") {
+    const likesRes = await query<LikeRow>(
+      `SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name
+       FROM post_likes pl
+       JOIN users u ON u.id = pl.user_id
+       WHERE pl.post_id = ANY($1::text[])
+       ORDER BY pl.created_at DESC NULLS LAST`,
+      [postIds],
+    );
+    for (const row of likesRes.rows) {
+      const pid = String(row.post_id);
+      const list = likesByPost.get(pid) || [];
+      list.push(row);
+      likesByPost.set(pid, list);
+    }
+    for (const [pid, list] of likesByPost) {
+      likeCountByPost.set(pid, list.length);
+      recentByPost.set(
+        pid,
+        list.filter((l) => l.location_label).slice(0, 3),
+      );
+    }
+  } else {
+    const counts = await query<{ post_id: string; c: number }>(
+      `SELECT post_id, COUNT(*)::int AS c
+       FROM post_likes
+       WHERE post_id = ANY($1::text[])
+       GROUP BY post_id`,
+      [postIds],
+    );
+    for (const row of counts.rows) {
+      likeCountByPost.set(String(row.post_id), Number(row.c || 0));
+    }
+    const recent = await query<LikeRow>(
+      `SELECT post_id, user_id, location_label, lat, lng, created_at, name FROM (
+         SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name,
+                ROW_NUMBER() OVER (
+                  PARTITION BY pl.post_id
+                  ORDER BY pl.created_at DESC NULLS LAST
+                ) AS rn
+         FROM post_likes pl
+         JOIN users u ON u.id = pl.user_id
+         WHERE pl.post_id = ANY($1::text[])
+           AND pl.location_label IS NOT NULL
+           AND BTRIM(pl.location_label) <> ''
+       ) x
+       WHERE rn <= 3`,
+      [postIds],
+    );
+    for (const row of recent.rows) {
+      const pid = String(row.post_id);
+      const list = recentByPost.get(pid) || [];
+      list.push(row);
+      recentByPost.set(pid, list);
+    }
   }
 
-  const commentsRes = await query<CommentRow>(
-    `SELECT c.post_id, c.id, c.author_id, c.body, c.created_at, u.name AS author_name
-     FROM post_comments c
-     LEFT JOIN users u ON u.id = c.author_id
-     WHERE c.post_id = ANY($1::text[])
-     ORDER BY c.created_at ASC`,
-    [postIds],
-  );
+  const commentCountByPost = new Map<string, number>();
   const commentsByPost = new Map<string, CommentRow[]>();
-  for (const row of commentsRes.rows) {
-    const pid = String(row.post_id);
-    const list = commentsByPost.get(pid) || [];
-    list.push(row);
-    commentsByPost.set(pid, list);
+
+  if (mode === "detail") {
+    const commentsRes = await query<CommentRow>(
+      `SELECT c.post_id, c.id, c.author_id, c.body, c.created_at, u.name AS author_name
+       FROM post_comments c
+       LEFT JOIN users u ON u.id = c.author_id
+       WHERE c.post_id = ANY($1::text[])
+       ORDER BY c.created_at ASC`,
+      [postIds],
+    );
+    for (const row of commentsRes.rows) {
+      const pid = String(row.post_id);
+      const list = commentsByPost.get(pid) || [];
+      list.push(row);
+      commentsByPost.set(pid, list);
+    }
+    for (const [pid, list] of commentsByPost) {
+      commentCountByPost.set(pid, list.length);
+    }
+  } else {
+    const counts = await query<{ post_id: string; c: number }>(
+      `SELECT post_id, COUNT(*)::int AS c
+       FROM post_comments
+       WHERE post_id = ANY($1::text[])
+       GROUP BY post_id`,
+      [postIds],
+    );
+    for (const row of counts.rows) {
+      commentCountByPost.set(String(row.post_id), Number(row.c || 0));
+    }
   }
 
   const reportsByPost = new Map<
@@ -151,6 +230,7 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
       createdAt?: string;
     }
   >();
+  const myLikeByPost = new Map<string, LikeRow>();
   if (viewerId) {
     const reports = await query(
       `SELECT post_id, location_label, lat, lng, created_at
@@ -165,6 +245,23 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
         lng: r.lng != null ? Number(r.lng) : null,
         createdAt: new Date(String(r.created_at)).toISOString(),
       });
+    }
+    if (mode === "detail") {
+      for (const [pid, list] of likesByPost) {
+        const mine = list.find((l) => l.user_id === viewerId);
+        if (mine) myLikeByPost.set(pid, mine);
+      }
+    } else {
+      const mine = await query<LikeRow>(
+        `SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name
+         FROM post_likes pl
+         JOIN users u ON u.id = pl.user_id
+         WHERE pl.user_id = $1 AND pl.post_id = ANY($2::text[])`,
+        [viewerId, postIds],
+      );
+      for (const row of mine.rows) {
+        myLikeByPost.set(String(row.post_id), row);
+      }
     }
   }
 
@@ -230,19 +327,23 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
     const postId = String(row.id);
     const likes = likesByPost.get(postId) || [];
     const comments = commentsByPost.get(postId) || [];
-    const likeIds = likes.map((l) => l.user_id);
-    const myLike = viewerId ? likes.find((l) => l.user_id === viewerId) : undefined;
+    const likeIds = mode === "detail" ? likes.map((l) => l.user_id) : [];
+    const myLike = myLikeByPost.get(postId);
     const reportedFrom = reportsByPost.get(postId) || null;
+    const recent = recentByPost.get(postId) || [];
 
     const post = mapPost(row, {
       likes: likeIds,
-      comments: comments.map((c) => ({
-        id: String(c.id),
-        authorId: String(c.author_id),
-        body: String(c.body),
-        createdAt: new Date(String(c.created_at)).toISOString(),
-        author: c.author_name ? { name: String(c.author_name) } : null,
-      })),
+      comments:
+        mode === "detail"
+          ? comments.map((c) => ({
+              id: String(c.id),
+              authorId: String(c.author_id),
+              body: String(c.body),
+              createdAt: new Date(String(c.created_at)).toISOString(),
+              author: c.author_name ? { name: String(c.author_name) } : null,
+            }))
+          : [],
     });
 
     const postType = String(row.type || "");
@@ -252,8 +353,8 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
     return {
       ...post,
       author: authors.get(String(row.author_id)) || null,
-      likeCount: likeIds.length,
-      commentCount: comments.length,
+      likeCount: likeCountByPost.get(postId) || 0,
+      commentCount: commentCountByPost.get(postId) || 0,
       likedByMe: Boolean(myLike),
       likedFrom: myLike?.location_label
         ? {
@@ -265,18 +366,15 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
               : undefined,
           }
         : null,
-      recentAppreciations: likes
-        .filter((l) => l.location_label)
-        .slice(0, 3)
-        .map((l) => ({
-          label: String(l.location_label),
-          lat: l.lat != null ? Number(l.lat) : null,
-          lng: l.lng != null ? Number(l.lng) : null,
-          userName: l.name,
-          createdAt: l.created_at
-            ? new Date(String(l.created_at)).toISOString()
-            : undefined,
-        })),
+      recentAppreciations: recent.map((l) => ({
+        label: String(l.location_label),
+        lat: l.lat != null ? Number(l.lat) : null,
+        lng: l.lng != null ? Number(l.lng) : null,
+        userName: l.name,
+        createdAt: l.created_at
+          ? new Date(String(l.created_at)).toISOString()
+          : undefined,
+      })),
       reportedByMe: Boolean(reportedFrom),
       reportedFrom,
       isOnAir,
@@ -288,7 +386,7 @@ async function enrichPostsBatch(postIds: string[], viewerId?: string) {
 }
 
 async function enrichPost(postId: string, viewerId?: string) {
-  const [post] = await enrichPostsBatch([postId], viewerId);
+  const [post] = await enrichPostsBatch([postId], viewerId, "detail");
   return post || null;
 }
 
@@ -354,9 +452,126 @@ function locationClauses(
   };
 }
 
+/** Apply likedByMe / reportedByMe / join status on a shared cached page. */
+async function overlayViewerFeedState(
+  posts: Record<string, unknown>[],
+  viewerId: string,
+): Promise<Record<string, unknown>[]> {
+  const postIds = posts
+    .map((p) => String(p.id || ""))
+    .filter((id) => id && !id.includes(":"));
+  if (!postIds.length) return posts;
+
+  const likeMap = new Map<
+    string,
+    { label: string | null; lat: number | null; lng: number | null; createdAt?: string }
+  >();
+  const likes = await query<{
+    post_id: string;
+    location_label: string | null;
+    lat: number | null;
+    lng: number | null;
+    created_at: string;
+  }>(
+    `SELECT post_id, location_label, lat, lng, created_at
+     FROM post_likes
+     WHERE user_id = $1 AND post_id = ANY($2::text[])`,
+    [viewerId, postIds],
+  );
+  for (const row of likes.rows) {
+    likeMap.set(String(row.post_id), {
+      label: row.location_label ? String(row.location_label) : null,
+      lat: row.lat != null ? Number(row.lat) : null,
+      lng: row.lng != null ? Number(row.lng) : null,
+      createdAt: row.created_at
+        ? new Date(String(row.created_at)).toISOString()
+        : undefined,
+    });
+  }
+
+  const reportMap = new Map<
+    string,
+    { label: string; lat?: number | null; lng?: number | null; createdAt?: string }
+  >();
+  const reports = await query(
+    `SELECT post_id, location_label, lat, lng, created_at
+     FROM post_reports
+     WHERE user_id = $1 AND post_id = ANY($2::text[])`,
+    [viewerId, postIds],
+  );
+  for (const row of reports.rows) {
+    reportMap.set(String(row.post_id), {
+      label: String(row.location_label || "Unknown location"),
+      lat: row.lat != null ? Number(row.lat) : null,
+      lng: row.lng != null ? Number(row.lng) : null,
+      createdAt: new Date(String(row.created_at)).toISOString(),
+    });
+  }
+
+  const joinMap = new Map<string, string>();
+  try {
+    const joins = await query(
+      `SELECT post_id, status FROM live_join_requests
+       WHERE requester_id = $1 AND post_id = ANY($2::text[])`,
+      [viewerId, postIds],
+    );
+    for (const row of joins.rows) {
+      joinMap.set(String(row.post_id), String(row.status));
+    }
+  } catch {
+    /* table may be missing */
+  }
+
+  return posts.map((post) => {
+    const id = String(post.id || "");
+    if (!id || id.includes(":")) return post;
+    const like = likeMap.get(id);
+    const report = reportMap.get(id);
+    return {
+      ...post,
+      likedByMe: Boolean(like),
+      likedFrom: like?.label
+        ? {
+            label: like.label,
+            lat: like.lat,
+            lng: like.lng,
+            createdAt: like.createdAt,
+          }
+        : null,
+      reportedByMe: Boolean(report),
+      reportedFrom: report || null,
+      myJoinStatus: joinMap.get(id) || null,
+    };
+  });
+}
+
 router.get("/", optionalAuth, async (req: AuthRequest, res) => {
   const { district, mandal, type, q, circleId, cursor, limit: limitRaw } = req.query;
   const limit = parseFeedLimit(limitRaw, 20);
+  const cacheKey = feedCacheKey({
+    district,
+    mandal,
+    type,
+    circleId,
+    q,
+    cursor,
+    limit,
+  });
+
+  const cached = await getCachedFeed(cacheKey);
+  if (cached) {
+    const posts = req.userId
+      ? await overlayViewerFeedState(cached.posts, req.userId)
+      : cached.posts;
+    res.setHeader("X-Feed-Cache", "HIT");
+    res.json({
+      posts,
+      nextCursor: cached.nextCursor,
+      hasMore: cached.hasMore,
+    });
+    return;
+  }
+
   const cursorKey = decodeFeedCursor(cursor);
   const isFirstPage = !cursorKey;
   const clauses: string[] = [];
@@ -421,9 +636,11 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
   const posts: Record<string, unknown>[] = [];
 
   if (includePosts && pageRows.length) {
+    // Build shared/public enrich (no viewer) so the page can be cached for the district.
     const enriched = await enrichPostsBatch(
       pageRows.map((r) => String(r.id)),
-      req.userId,
+      undefined,
+      "list",
     );
     for (const item of enriched) {
       posts.push({
@@ -780,11 +997,38 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
       +new Date(String(b.createdAt || 0)) - +new Date(String(a.createdAt || 0)),
   );
 
-  res.json({
-    posts,
+  const publicPayload = {
+    posts: toPublicFeedPosts(posts),
     nextCursor,
     hasMore: Boolean(nextCursor),
+  };
+  await setCachedFeed(cacheKey, publicPayload);
+
+  const outPosts = req.userId
+    ? await overlayViewerFeedState(publicPayload.posts, req.userId)
+    : publicPayload.posts;
+
+  res.setHeader("X-Feed-Cache", "MISS");
+  res.json({
+    posts: outPosts,
+    nextCursor: publicPayload.nextCursor,
+    hasMore: publicPayload.hasMore,
   });
+});
+
+/** Full post detail — likes + comments arrays (feed list returns counts only). */
+router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
+  const postId = String(req.params.id || "");
+  if (!postId || postId.includes(":")) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+  const row = await query(`SELECT id, hidden FROM posts WHERE id = $1`, [postId]);
+  if (!row.rowCount || Boolean(row.rows[0].hidden)) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+  const post = await enrichPost(postId, req.userId);
+  if (!post) return res.status(404).json({ error: "Post not found" });
+  res.json({ post: { ...post, sourceModule: "post" } });
 });
 
 const mediaPath = z
@@ -872,6 +1116,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   );
 
   const post = await enrichPost(id, req.userId);
+  await invalidateFeedCache(String(user.district || ""));
 
   if (post) {
     emitPostCreated(post);
@@ -943,6 +1188,7 @@ router.patch("/:id/media", requireAuth, async (req: AuthRequest, res) => {
   );
 
   const post = await enrichPost(postId, req.userId);
+  await invalidateFeedCache(String(row.district || ""));
   if (isLiveType && !row.live_ended) {
     await closeLiveJoinRequests(postId);
     emitLiveEnded({
@@ -983,6 +1229,7 @@ router.post("/:id/end-live", requireAuth, async (req: AuthRequest, res) => {
   }
 
   const post = await enrichPost(postId, req.userId);
+  await invalidateFeedCache(String(row.district || ""));
   if (post) emitPostUpdated(post);
   res.json({ post, message: "Live ended" });
 });
@@ -1020,6 +1267,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   }
 
   await query(`DELETE FROM posts WHERE id = $1`, [postId]);
+  await invalidateFeedCache(String(row.district || ""));
   emitPostDeleted({ postId });
   res.json({ ok: true, postId });
 });

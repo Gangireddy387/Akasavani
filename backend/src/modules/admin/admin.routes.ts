@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { invalidateFeedCache } from "../../shared/cache/feedCache.js";
 import { query } from "../../shared/database/postgres.js";
 import { mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
 import {
@@ -290,10 +291,11 @@ router.post("/posts/:id/hide", requireAuth, async (req: AuthRequest, res) => {
   const postId = String(req.params.id);
   const hide = req.body?.hidden !== false;
   const result = await query(
-    `UPDATE posts SET hidden = $2 WHERE id = $1 RETURNING id, hidden, title`,
+    `UPDATE posts SET hidden = $2 WHERE id = $1 RETURNING id, hidden, title, district`,
     [postId, hide],
   );
   if (!result.rowCount) return res.status(404).json({ error: "Post not found" });
+  await invalidateFeedCache(String(result.rows[0].district || ""));
   return res.json({
     ok: true,
     postId: String(result.rows[0].id),
@@ -306,8 +308,12 @@ router.delete("/posts/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const postId = String(req.params.id);
-  const result = await query(`DELETE FROM posts WHERE id = $1 RETURNING id`, [postId]);
+  const result = await query(
+    `DELETE FROM posts WHERE id = $1 RETURNING id, district`,
+    [postId],
+  );
   if (!result.rowCount) return res.status(404).json({ error: "Post not found" });
+  await invalidateFeedCache(String(result.rows[0].district || ""));
   emitPostDeleted({ postId });
   return res.json({ ok: true, postId });
 });
