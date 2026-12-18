@@ -5,7 +5,4 @@ export {
   encodeKeysetCursor as encodeFeedCursor,
   decodeKeysetCursor as decodeFeedCursor,
   parseLimit as parseFeedLimit,
-  appendKeysetDesc,
-  pageResult,
-  type KeysetCursor,
 } from "../../shared/http/keysetCursor.js";

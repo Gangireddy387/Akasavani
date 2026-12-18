@@ -86,8 +86,6 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 /** Central HTTP client — used by every feature module */
 export const api = {
-  health: () => request<{ ok: boolean }>("/health"),
-
   radioSearch: (token: string, q: string) =>
     request<{
       hits: Array<{
@@ -794,11 +792,6 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
 
-  liveSessions: (token: string | null | undefined, query = "?status=upcoming") =>
-    request<{ sessions: LiveSession[] }>(`/live${query}`, {
-      headers: authHeaders(token),
-    }),
-
   myLiveSessions: (token: string) =>
     request<{ sessions: LiveSession[] }>("/live/mine", {
       headers: authHeaders(token),
@@ -828,13 +821,6 @@ export const api = {
 
   endLiveSession: (token: string, id: string) =>
     request<{ session: LiveSession }>(`/live/${id}/end`, {
-      method: "POST",
-      headers: authHeaders(token),
-      body: JSON.stringify({}),
-    }),
-
-  cancelLiveSession: (token: string, id: string) =>
-    request<{ session: LiveSession }>(`/live/${id}/cancel`, {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify({}),

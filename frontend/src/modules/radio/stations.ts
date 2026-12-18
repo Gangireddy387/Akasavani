@@ -475,11 +475,6 @@ export const SOUTH_RADIO_CITIES = [
   { label: "Thrissur", query: "Thrissur", state: "Kerala" },
 ] as const;
 
-/** @deprecated use SOUTH_RADIO_PICKS */
-export const INDIA_RADIO_PICKS = SOUTH_RADIO_PICKS;
-/** @deprecated use SOUTH_RADIO_CITIES */
-export const INDIA_RADIO_CITIES = SOUTH_RADIO_CITIES;
-
 export function gardenListenUrl(channelId: string) {
   return `https://radio.garden/api/ara/content/listen/${encodeURIComponent(channelId)}/channel.mp3`;
 }

@@ -149,13 +149,6 @@ export function startLivePublisher(
   };
 }
 
-/** @deprecated alias */
-export const startLiveHost = (
-  socket: Socket,
-  postId: string,
-  stream: MediaStream,
-) => startLivePublisher(socket, postId, stream, "host");
-
 type RemoteHandlers = {
   onStream: (publisher: LivePublisherInfo, stream: MediaStream) => void;
   onGone: (socketId: string) => void;
@@ -346,24 +339,4 @@ export function startLiveRoom(socket: Socket, postId: string, handlers: RemoteHa
     socket.emit("live:unwatch", { postId });
     for (const id of [...peers.keys()]) cleanupPeer(id);
   };
-}
-
-/** @deprecated — use startLiveRoom */
-export function startLiveViewer(
-  socket: Socket,
-  postId: string,
-  videoEl: HTMLVideoElement,
-  onStatus?: (status: "connecting" | "live" | "waiting" | "ended") => void,
-) {
-  return startLiveRoom(socket, postId, {
-    onStatus,
-    onStream: (_pub, stream) => {
-      videoEl.srcObject = stream;
-      videoEl.muted = true;
-      void videoEl.play().catch(() => undefined);
-    },
-    onGone: () => {
-      videoEl.srcObject = null;
-    },
-  });
 }

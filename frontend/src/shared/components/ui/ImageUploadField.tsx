@@ -9,11 +9,10 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { Button } from "./Button";
 import { SafeImage } from "./SafeImage";
 
-export type MediaFit = "cover" | "contain";
+type MediaFit = "cover" | "contain";
 
 type DraftImage = {
   id: string;
@@ -23,31 +22,6 @@ type DraftImage = {
   posX: number;
   posY: number;
 };
-
-export function MediaCover({
-  src,
-  alt = "",
-  className = "",
-  fit = "cover",
-  position = "50% 50%",
-}: {
-  src: string;
-  alt?: string;
-  className?: string;
-  fit?: MediaFit;
-  position?: string;
-}) {
-  return (
-    <div className={`media-cover ${className}`}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={resolveMediaUrl(src)}
-        alt={alt}
-        style={{ objectFit: fit, objectPosition: position }}
-      />
-    </div>
-  );
-}
 
 /** Way2News-style mosaic: 1 hero, 2 split, 3 left+stack, 4 grid, 5+ with +N */
 export function MediaGallery({

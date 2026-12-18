@@ -20,9 +20,6 @@ export function BrandWordmark({
   locale?: Locale;
   /** Show the sky-wave logo mark beside the name */
   showMark?: boolean;
-  /** @deprecated Language is set in Profile; hint no longer cycles. */
-  showLangHint?: boolean;
-  intervalMs?: number;
 }) {
   const label = BRANDS[locale] || BRANDS.en;
 
@@ -34,6 +31,5 @@ export function BrandWordmark({
   );
 }
 
-/** Kept for callers that still import the old cycle timing constants. */
+/** Timing used by login splash / brand presentation. */
 export const BRAND_CYCLE_MS = 4200;
-export const BRAND_FADE_MS = 560;

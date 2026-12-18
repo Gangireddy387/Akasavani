@@ -105,10 +105,3 @@ export function isColorScheme(v: string | null | undefined): v is ColorScheme {
 export function appearanceToChatTheme(id: AppearanceId): string {
   return APPEARANCES.find((t) => t.id === id)?.chatTheme || "leaf";
 }
-
-export function chatThemeToAppearance(chatTheme?: string | null): AppearanceId | null {
-  const id = String(chatTheme || "");
-  const mapped = id === "default" ? "leaf" : id;
-  const match = APPEARANCES.find((t) => t.chatTheme === mapped || t.id === mapped);
-  return match?.id || null;
-}

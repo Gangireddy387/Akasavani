@@ -30,35 +30,6 @@ function Svg({
   );
 }
 
-export function IconFeed(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4 6h16M4 12h16M4 18h10" />
-    </Svg>
-  );
-}
-
-export function IconCircles(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="9" cy="10" r="3.2" />
-      <circle cx="16" cy="10" r="3.2" />
-      <path d="M3.5 19c.8-2.4 2.8-3.6 5.5-3.6s4.7 1.2 5.5 3.6" />
-      <path d="M12.2 19c.5-1.6 1.7-2.5 3.8-2.5 2.2 0 3.6 1 4.3 2.5" />
-    </Svg>
-  );
-}
-
-/** Messages / chat */
-export function IconMessages(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4.5 6.5h15v9.5H9.2L4.5 20V6.5Z" />
-      <path d="M8 10.2h8M8 13.2h5.5" />
-    </Svg>
-  );
-}
-
 /** 1:1 video call */
 export function IconVideoCall(props: IconProps) {
   return (
@@ -114,16 +85,6 @@ export function IconSend(props: IconProps) {
   );
 }
 
-export function IconGroupAdd(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="9" cy="9.5" r="2.8" />
-      <path d="M3.8 18c.7-2.2 2.5-3.3 5.2-3.3s4.5 1.1 5.2 3.3" />
-      <path d="M17 8v5M14.5 10.5H19.5" />
-    </Svg>
-  );
-}
-
 export function IconChevronLeft(props: IconProps) {
   return (
     <Svg {...props}>
@@ -142,26 +103,6 @@ export function IconMoreVert(props: IconProps) {
   );
 }
 
-export function IconStudio(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4" y="5" width="16" height="14" rx="2.5" />
-      <circle cx="9.5" cy="11" r="2.2" />
-      <path d="M4 16.5l4.2-3.2 3.1 2.4 3.4-4.2L20 15.2" />
-    </Svg>
-  );
-}
-
-export function IconJobs(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="3.5" y="8" width="17" height="11.5" rx="2.2" />
-      <path d="M9 8V6.8A1.8 1.8 0 0 1 10.8 5h2.4A1.8 1.8 0 0 1 15 6.8V8" />
-      <path d="M3.5 13h17" />
-    </Svg>
-  );
-}
-
 /** Live radio / Radio Garden */
 export function IconRadio(props: IconProps) {
   return (
@@ -171,46 +112,6 @@ export function IconRadio(props: IconProps) {
       <path d="M3.2 13.5a8.8 8.8 0 0 1 17.6 0" />
       <path d="M12 5.2v3.2" />
       <circle cx="12" cy="4.4" r="1" fill="currentColor" stroke="none" />
-    </Svg>
-  );
-}
-
-export function IconEvents(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <rect x="4" y="5.5" width="16" height="14" rx="2.2" />
-      <path d="M8 3.8v3.2M16 3.8v3.2M4 10.5h16" />
-      <path d="M9 14.5h2M13 14.5h2M9 17.2h6" />
-    </Svg>
-  );
-}
-
-export function IconCivic(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M4 19.5h16" />
-      <path d="M6.5 19.5V10l5.5-4.5L17.5 10v9.5" />
-      <path d="M10 19.5v-4h4v4" />
-      <path d="M10.5 12h3" />
-    </Svg>
-  );
-}
-
-export function IconProfile(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="9" r="3.4" />
-      <path d="M5 19.2c1.2-3 3.5-4.5 7-4.5s5.8 1.5 7 4.5" />
-    </Svg>
-  );
-}
-
-/** Shield / admin */
-export function IconAdmin(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 3.5 19 6.2v5.3c0 4.4-2.9 7.4-7 8.8-4.1-1.4-7-4.4-7-8.8V6.2L12 3.5z" />
-      <path d="M9.2 12.1 11 13.9l3.8-3.8" />
     </Svg>
   );
 }
