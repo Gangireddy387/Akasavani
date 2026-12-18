@@ -4,19 +4,40 @@ import { usePathname } from "next/navigation";
 import * as React from "react";
 import type { ReactNode } from "react";
 
-type ViewTransitionComponent = typeof React.ViewTransition;
+type ViewTransitionProps = {
+  children?: ReactNode;
+  name?: string;
+  share?: string;
+  enter?: string;
+  exit?: string;
+  default?: string;
+};
 
-/** Next 15 experimental channel still ships `unstable_ViewTransition`. */
-const ViewTransition = (
-  (React as { unstable_ViewTransition?: ViewTransitionComponent })
-    .unstable_ViewTransition ?? React.ViewTransition
-) as ViewTransitionComponent;
+type ViewTransitionComponent = React.ComponentType<ViewTransitionProps>;
+
+function resolveViewTransition(): ViewTransitionComponent | undefined {
+  const reactExports = React as unknown as Record<
+    string,
+    ViewTransitionComponent | undefined
+  >;
+  return reactExports.ViewTransition ?? reactExports.unstable_ViewTransition;
+}
 
 /**
  * Short crossfade on route change — kept snappy so Local Services feels instant.
+ * Renders children directly when View Transitions are unavailable.
  */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const ViewTransition = resolveViewTransition();
+
+  const body = (
+    <div className="page-transition" data-route={pathname}>
+      {children}
+    </div>
+  );
+
+  if (!ViewTransition) return body;
 
   return (
     <ViewTransition
@@ -27,9 +48,7 @@ export function PageTransition({ children }: { children: ReactNode }) {
       exit="page-crossfade"
       default="none"
     >
-      <div className="page-transition" data-route={pathname}>
-        {children}
-      </div>
+      {body}
     </ViewTransition>
   );
 }

@@ -1,10 +1,27 @@
 "use client";
 
+import "@/styles/05-feed.css";
+
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { PostCard } from "../components/PostCard";
+import { FeedComposeSheet } from "../components/FeedComposeSheet";
+import { FeedLiveSheet, type LivePhase } from "../components/FeedLiveSheet";
+import { useFeedRealtimeEvents } from "../hooks/useFeedRealtimeEvents";
+import { useFeedSwipe } from "../hooks/useFeedSwipe";
+import {
+  type ComposeMode,
+  type FeedScope,
+  FEED_PREFETCH_REMAINING,
+  FEED_SCOPE_KEY,
+  LIVE_MAX_MS,
+  dedupePostsById,
+  defaultScheduleLocal,
+  filterFeedPosts,
+  isHorizontalFeed,
+  readFeedScope,
+} from "../utils/feedHelpers";
 import { api, type LiveJoinRequest, type LiveSession, type Post } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t } from "@/shared/i18n/translations";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import {
   canInstantLive,
@@ -12,16 +29,7 @@ import {
   canScheduleBroadcast,
   isPolitician,
 } from "@/shared/utils/roles";
-import {
-  Banner,
-  Button,
-  EmptyState,
-  ImageUploadField,
-  Select,
-  Skeleton,
-  TextArea,
-  TextField,
-} from "@/shared/components/ui";
+import { Banner, Button, EmptyState, Skeleton } from "@/shared/components/ui";
 import {
   readFeedContentPrefs,
   type FeedContentPrefs,
@@ -29,84 +37,6 @@ import {
 import { getRealtime } from "@/shared/realtime/socket";
 import { startLivePublisher, startLiveRoom } from "@/shared/realtime/liveWebRtc";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
-
-/** Start background page fetch when this many slides remain (incl. current). */
-const FEED_PREFETCH_REMAINING = 8;
-
-const postTypes = [
-  { value: "news", label: "News" },
-  { value: "incident", label: "Incident" },
-  { value: "general", label: "General" },
-  { value: "civic", label: "Civic" },
-];
-
-type Scope = "district" | "mandal" | "all";
-type ComposeMode = "update" | "photo" | "video" | "live" | "press_meet";
-
-const FEED_SCOPE_KEY = "akasavani_feed_scope";
-const LIVE_MAX_MS = 10 * 60_000;
-
-function readFeedScope(): Scope {
-  if (typeof window === "undefined") return "district";
-  const saved = localStorage.getItem(FEED_SCOPE_KEY);
-  if (saved === "district" || saved === "mandal" || saved === "all") return saved;
-  return "district";
-}
-
-function dedupePostsById(posts: Post[]) {
-  const seen = new Set<string>();
-  const out: Post[] = [];
-  for (const post of posts) {
-    if (!post?.id || seen.has(post.id)) continue;
-    seen.add(post.id);
-    out.push(post);
-  }
-  return out;
-}
-
-function filterFeedPosts(posts: Post[], prefs: FeedContentPrefs) {
-  return dedupePostsById(posts).filter((post) => {
-    const mod = post.sourceModule || "post";
-    if (mod === "job") return prefs.jobs;
-    if (mod === "event") return prefs.events;
-    if (mod === "civic") return prefs.civic;
-    // Reporter live / press meet posts (and scheduled live mix-ins)
-    if (
-      mod === "live" ||
-      post.type === "live" ||
-      post.type === "press_meet"
-    ) {
-      return prefs.live !== false;
-    }
-    return prefs.posts;
-  });
-}
-
-function toLocalInputValue(date: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-function defaultScheduleLocal() {
-  return toLocalInputValue(new Date(Date.now() + 10 * 60 * 1000));
-}
-
-function HostGuestTile({ name, stream }: { name: string; stream: MediaStream }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.srcObject = stream;
-    el.muted = true;
-    void el.play().catch(() => undefined);
-  }, [stream]);
-  return (
-    <div className="w2-live-guest-tile">
-      <video ref={ref} className="w2-live-guest-video" playsInline autoPlay muted />
-      <span className="w2-live-guest-name">{name}</span>
-    </div>
-  );
-}
 
 export default function FeedPage() {
   const { token, user, locale } = useAuth();
@@ -120,23 +50,21 @@ export default function FeedPage() {
   const [mediaPreview, setMediaPreview] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [photoUploadReset, setPhotoUploadReset] = useState(0);
-  const [scope, setScope] = useState<Scope>("district");
+  const [scope, setScope] = useState<FeedScope>("district");
   const [composeOpen, setComposeOpen] = useState(false);
   const [liveSheetOpen, setLiveSheetOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const loadingMoreRef = useRef(false);
   const nextCursorRef = useRef<string | null>(null);
   const hasMoreRef = useRef(false);
   /** Bumped on full reload so in-flight prefetch responses are ignored. */
   const feedGenRef = useRef(0);
-  const [livePhase, setLivePhase] = useState<
-    "idle" | "preview" | "onair" | "ending" | "review"
-  >("idle");
+  const [livePhase, setLivePhase] = useState<LivePhase>("idle");
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [scheduledAt, setScheduledAt] = useState(defaultScheduleLocal);
   const [mySessions, setMySessions] = useState<LiveSession[]>([]);
@@ -153,8 +81,6 @@ export default function FeedPage() {
     { socketId: string; name: string; stream: MediaStream }[]
   >([]);
   const feedRef = useRef<HTMLDivElement>(null);
-  const [feedIndex, setFeedIndex] = useState(0);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const liveVideoRef = useRef<HTMLVideoElement>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -166,6 +92,13 @@ export default function FeedPage() {
     () => filterFeedPosts(posts, contentPrefs),
     [posts, contentPrefs],
   );
+
+  const { feedIndex, setFeedIndex, goSlide, scrollFeedToStart } = useFeedSwipe({
+    feedRef,
+    composeOpen,
+    liveSheetOpen,
+    visibleCount: visiblePosts.length,
+  });
 
   const placeLine = useMemo(() => {
     if (!user) return "";
@@ -205,7 +138,7 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function buildFeedQuery(nextScope: Scope, cursor?: string | null) {
+  function buildFeedQuery(nextScope: FeedScope, cursor?: string | null) {
     const query = new URLSearchParams();
     query.set("limit", "20");
     if (nextScope === "district" && user?.location.district) {
@@ -342,75 +275,6 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, loading]);
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (composeOpen || liveSheetOpen) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === "ArrowRight") {
-        e.preventDefault();
-        goSlide(1);
-      } else if (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        goSlide(-1);
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [composeOpen, liveSheetOpen, visiblePosts.length]);
-
-  useEffect(() => {
-    const el = feedRef.current;
-    if (!el) return;
-    let wheelLock = 0;
-    function onWheel(e: WheelEvent) {
-      if (!isHorizontalFeed()) return;
-      if (composeOpen || liveSheetOpen) return;
-      if (Math.abs(e.deltaY) < 8 && Math.abs(e.deltaX) < 8) return;
-      e.preventDefault();
-      const now = Date.now();
-      if (now - wheelLock < 420) return;
-      wheelLock = now;
-      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      goSlide(delta > 0 ? 1 : -1);
-    }
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [composeOpen, liveSheetOpen, visiblePosts.length]);
-
-  useEffect(() => {
-    const el = feedRef.current;
-    if (!el) return;
-    function syncFeedIndex() {
-      const feed = feedRef.current;
-      if (!feed) return;
-      const total = Math.max(1, visiblePosts.length);
-      const horizontal = isHorizontalFeed();
-      const size = horizontal ? feed.clientWidth : feed.clientHeight;
-      const offset = horizontal ? feed.scrollLeft : feed.scrollTop;
-      if (size <= 0) {
-        setFeedIndex(0);
-        return;
-      }
-      const next = Math.min(total - 1, Math.max(0, Math.round(offset / size)));
-      setFeedIndex(next);
-    }
-    syncFeedIndex();
-    el.addEventListener("scroll", syncFeedIndex, { passive: true });
-    window.addEventListener("resize", syncFeedIndex);
-    return () => {
-      el.removeEventListener("scroll", syncFeedIndex);
-      window.removeEventListener("resize", syncFeedIndex);
-    };
-  }, [visiblePosts.length]);
-
-  useEffect(() => {
-    setFeedIndex((prev) => {
-      if (!visiblePosts.length) return 0;
-      return Math.min(prev, visiblePosts.length - 1);
-    });
-  }, [visiblePosts.length]);
-
   // Prefetch next feed page in the background while the user is still swiping
   useEffect(() => {
     if (loading || !hasMoreRef.current || !nextCursorRef.current) return;
@@ -491,26 +355,6 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  function isHorizontalFeed() {
-    return typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
-  }
-
-  function goSlide(dir: -1 | 1) {
-    const el = feedRef.current;
-    if (!el) return;
-    if (isHorizontalFeed()) {
-      el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
-      return;
-    }
-    el.scrollBy({ top: dir * el.clientHeight, behavior: "smooth" });
-  }
-
-  function scrollFeedToStart() {
-    const el = feedRef.current;
-    if (!el) return;
-    el.scrollTo({ left: 0, top: 0, behavior: "smooth" });
-  }
-
   const canPost = canPublishFeed(user);
   const politician = isPolitician(user);
   /** Politicians must request Live / Press meet; reporters get instant Live only */
@@ -541,185 +385,15 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composeOpen, token, user?.role]);
 
-  useEffect(() => {
-    function onLiveStatus(e: Event) {
-      const session = (e as CustomEvent<LiveSession>).detail;
-      if (!session?.id) return;
-      setMySessions((prev) => {
-        const next = [session, ...prev.filter((s) => s.id !== session.id)];
-        return next.sort((a, b) => +new Date(b.scheduledAt) - +new Date(a.scheduledAt));
-      });
-      if (session.status === "approved") {
-        setScheduleStatus(`${session.kind === "press_meet" ? "Press meet" : "Live"} approved — you can go live near the scheduled time.`);
-      }
-    }
-    function onJoinRequest(e: Event) {
-      const request = (e as CustomEvent<LiveJoinRequest>).detail;
-      if (!request?.id) return;
-      if (onAirPostIdRef.current && request.postId !== onAirPostIdRef.current) return;
-      setJoinRequests((prev) => [request, ...prev.filter((r) => r.id !== request.id)]);
-    }
-    function onJoinUpdated(e: Event) {
-      const request = (e as CustomEvent<LiveJoinRequest>).detail;
-      if (!request?.id) return;
-      setJoinRequests((prev) => prev.map((r) => (r.id === request.id ? request : r)));
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== request.postId) return p;
-          const joiners = p.approvedJoiners || [];
-          const already = joiners.some((j) => j.id === request.requesterId);
-          return {
-            ...p,
-            myJoinStatus:
-              user?.id === request.requesterId ? request.status : p.myJoinStatus,
-            joinPendingCount:
-              request.status === "pending"
-                ? p.joinPendingCount
-                : Math.max(0, (p.joinPendingCount || 1) - 1),
-            approvedJoiners:
-              request.status === "approved" && !already
-                ? [...joiners, { id: request.requesterId, name: request.requesterName || "Guest" }]
-                : joiners,
-          };
-        }),
-      );
-    }
-    function onLiveStarted(e: Event) {
-      const live = (e as CustomEvent<{ postId: string }>).detail;
-      if (!live?.postId) return;
-      setPosts((prev) =>
-        prev.map((p) => (p.id === live.postId ? { ...p, isOnAir: true } : p)),
-      );
-      scrollFeedToStart();
-    }
-    function onLiveEnded(e: Event) {
-      const live = (e as CustomEvent<{ postId: string }>).detail;
-      if (!live?.postId) return;
-      setPosts((prev) =>
-        prev.map((p) =>
-          p.id === live.postId
-            ? { ...p, isOnAir: false, joinPendingCount: 0 }
-            : p,
-        ),
-      );
-      setJoinRequests((prev) =>
-        prev.map((r) =>
-          r.postId === live.postId && r.status === "pending"
-            ? { ...r, status: "rejected" as const }
-            : r,
-        ),
-      );
-    }
-    function onPostCreated(e: Event) {
-      const post = (e as CustomEvent<Post>).detail;
-      if (!post?.id) return;
-      setPosts((prev) => dedupePostsById([{ ...post, sourceModule: post.sourceModule || "post" }, ...prev]));
-      if (post.type === "live" || post.type === "press_meet") {
-        scrollFeedToStart();
-      }
-    }
-    function onPostUpdated(e: Event) {
-      const post = (e as CustomEvent<Post>).detail;
-      if (!post?.id) return;
-      setPosts((prev) => {
-        const exists = prev.some((p) => p.id === post.id);
-        if (!exists) return dedupePostsById([post, ...prev]);
-        return prev.map((p) => (p.id === post.id ? { ...p, ...post } : p));
-      });
-    }
-    function onPostDeleted(e: Event) {
-      const detail = (e as CustomEvent<{ postId: string }>).detail;
-      if (!detail?.postId) return;
-      setPosts((prev) => prev.filter((p) => p.id !== detail.postId));
-    }
-    function onPostLiked(e: Event) {
-      const detail = (
-        e as CustomEvent<{
-          postId: string;
-          userId: string;
-          liked: boolean;
-          likeCount: number;
-          recentAppreciations?: Post["recentAppreciations"];
-        }>
-      ).detail;
-      if (!detail?.postId) return;
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== detail.postId) return p;
-          const likes = new Set(p.likes || []);
-          if (detail.liked) likes.add(detail.userId);
-          else likes.delete(detail.userId);
-          return {
-            ...p,
-            likes: [...likes],
-            likeCount: detail.likeCount,
-            likedByMe:
-              String(user?.id) === String(detail.userId) ? detail.liked : p.likedByMe,
-            recentAppreciations: detail.recentAppreciations ?? p.recentAppreciations,
-          };
-        }),
-      );
-    }
-    function onPostCommented(e: Event) {
-      const detail = (
-        e as CustomEvent<{
-          postId: string;
-          comment: { id: string; authorId: string; body: string; createdAt: string };
-          commentCount: number;
-        }>
-      ).detail;
-      if (!detail?.postId || !detail.comment) return;
-      setPosts((prev) =>
-        prev.map((p) => {
-          if (p.id !== detail.postId) return p;
-          const comments = p.comments || [];
-          if (comments.some((c) => c.id === detail.comment.id)) {
-            return { ...p, commentCount: detail.commentCount };
-          }
-          return {
-            ...p,
-            comments: [...comments, detail.comment],
-            commentCount: detail.commentCount,
-          };
-        }),
-      );
-    }
-    function onPostReported(e: Event) {
-      const detail = (e as CustomEvent<{ postId: string; reportCount: number }>).detail;
-      if (!detail?.postId) return;
-      setPosts((prev) =>
-        prev.map((p) =>
-          p.id === detail.postId ? { ...p, reportCount: detail.reportCount } : p,
-        ),
-      );
-    }
-    window.addEventListener("akasavani-live-status", onLiveStatus);
-    window.addEventListener("akasavani-live-join-request", onJoinRequest);
-    window.addEventListener("akasavani-live-join-updated", onJoinUpdated);
-    window.addEventListener("akasavani-live-join-status", onJoinUpdated);
-    window.addEventListener("akasavani-live-started", onLiveStarted);
-    window.addEventListener("akasavani-live-ended", onLiveEnded);
-    window.addEventListener("akasavani-post-created", onPostCreated);
-    window.addEventListener("akasavani-post-updated", onPostUpdated);
-    window.addEventListener("akasavani-post-deleted", onPostDeleted);
-    window.addEventListener("akasavani-post-liked", onPostLiked);
-    window.addEventListener("akasavani-post-commented", onPostCommented);
-    window.addEventListener("akasavani-post-reported", onPostReported);
-    return () => {
-      window.removeEventListener("akasavani-live-status", onLiveStatus);
-      window.removeEventListener("akasavani-live-join-request", onJoinRequest);
-      window.removeEventListener("akasavani-live-join-updated", onJoinUpdated);
-      window.removeEventListener("akasavani-live-join-status", onJoinUpdated);
-      window.removeEventListener("akasavani-live-started", onLiveStarted);
-      window.removeEventListener("akasavani-live-ended", onLiveEnded);
-      window.removeEventListener("akasavani-post-created", onPostCreated);
-      window.removeEventListener("akasavani-post-updated", onPostUpdated);
-      window.removeEventListener("akasavani-post-deleted", onPostDeleted);
-      window.removeEventListener("akasavani-post-liked", onPostLiked);
-      window.removeEventListener("akasavani-post-commented", onPostCommented);
-      window.removeEventListener("akasavani-post-reported", onPostReported);
-    };
-  }, [user?.id, token]);
+  useFeedRealtimeEvents({
+    userId: user?.id,
+    onAirPostIdRef,
+    setPosts,
+    setJoinRequests,
+    setMySessions,
+    setScheduleStatus,
+    scrollFeedToStart,
+  });
 
   async function loadJoinRequests(postId: string) {
     if (!token) return;
@@ -1415,428 +1089,64 @@ export default function FeedPage() {
       </button>
 
       {liveSheetOpen && canPost && (
-        <div className="compose-sheet live-sheet" role="dialog" aria-modal="true" aria-label="Go live">
-          <button
-            type="button"
-            className="compose-backdrop"
-            aria-label="Close"
-            onClick={() => {
-              if (livePhase === "onair" || livePhase === "ending" || livePhase === "review") return;
-              closeLiveSheet();
-            }}
-          />
-          <div className="compose-panel glass live-sheet-panel">
-            <div className="panel-head">
-              <h2 className="section-label">
-                {livePhase === "review" ? "Share live clip?" : "● Go live"}
-              </h2>
-              <button
-                type="button"
-                className="nav-back"
-                onClick={() => {
-                  if (livePhase === "onair" || livePhase === "ending" || livePhase === "review")
-                    return;
-                  closeLiveSheet();
-                }}
-                disabled={
-                  livePhase === "onair" || livePhase === "ending" || livePhase === "review"
-                }
-              >
-                ✕
-              </button>
-            </div>
-            <p className="meta !mt-0">
-              {livePhase === "onair"
-                ? `On the feed now · ${placeLine || "your district"}`
-                : livePhase === "ending"
-                  ? "Ending live for viewers…"
-                  : livePhase === "review"
-                    ? "Live has ended. Share the clip on Local feed, or discard it."
-                    : `Goes to Local feed for ${placeLine || "your district"} as soon as you go live.`}
-            </p>
-
-            <div className="compose-live mt-3">
-              {(livePhase === "preview" ||
-                livePhase === "onair" ||
-                livePhase === "idle" ||
-                livePhase === "ending") && (
-                <div className="compose-live-stage">
-                  <video
-                    ref={liveVideoRef}
-                    className="compose-media-preview live-sheet-video is-mirror"
-                    muted
-                    playsInline
-                    autoPlay
-                  />
-                  {livePhase === "idle" && (
-                    <div className="live-sheet-idle-overlay">
-                      <p className="meta !text-white">Starting camera…</p>
-                    </div>
-                  )}
-                  {(livePhase === "onair" || livePhase === "ending") && (
-                    <span className="compose-live-badge">
-                      ● LIVE {String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:
-                      {String(liveSeconds % 60).padStart(2, "0")}
-                    </span>
-                  )}
-                  {livePhase === "onair" && guestTiles.length > 0 && (
-                    <div className="w2-live-guests is-sheet">
-                      {guestTiles.map((g) => (
-                        <HostGuestTile key={g.socketId} name={g.name} stream={g.stream} />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {livePhase === "review" && (
-                <div className="compose-live-stage">
-                  {clipPreview ? (
-                    <video
-                      className="compose-media-preview live-sheet-video"
-                      src={clipPreview}
-                      controls
-                      playsInline
-                    />
-                  ) : (
-                    <div className="live-sheet-idle-overlay">
-                      <p className="meta !text-white">No clip was recorded.</p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {(livePhase === "preview" || livePhase === "idle" || livePhase === "review") && (
-                <TextField
-                  size="sm"
-                  label="Headline (optional)"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="What’s happening live?"
-                />
-              )}
-
-              <div className="action-row">
-                {livePhase === "idle" && (
-                  <Button type="button" size="sm" variant="tonal" onClick={() => void startLivePreview()}>
-                    Open camera
-                  </Button>
-                )}
-                {livePhase === "preview" && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    disabled={busy}
-                    onClick={() => void goLiveOnFeed()}
-                  >
-                    {busy ? "Going live…" : "Go live on feed"}
-                  </Button>
-                )}
-                {livePhase === "onair" && (
-                  <Button type="button" size="sm" variant="tonal" onClick={() => endLiveOnFeed()}>
-                    End live
-                  </Button>
-                )}
-                {livePhase === "ending" && (
-                  <Button type="button" size="sm" variant="primary" disabled>
-                    Ending…
-                  </Button>
-                )}
-                {livePhase === "review" && (
-                  <>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="primary"
-                      disabled={busy || !clipFile}
-                      onClick={() => void shareLiveClip()}
-                    >
-                      {busy ? "Sharing…" : "Share on feed"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void discardLiveClip()}
-                    >
-                      Discard
-                    </Button>
-                  </>
-                )}
-              </div>
-
-              {livePhase === "onair" && (
-                <div className="live-join-panel">
-                  <p className="meta !mt-2 !mb-0">
-                    Join requests
-                    {joinRequests.filter((r) => r.status === "pending").length
-                      ? ` · ${joinRequests.filter((r) => r.status === "pending").length} pending`
-                      : ""}
-                  </p>
-                  {joinRequests.filter((r) => r.status === "pending").length === 0 ? (
-                    <p className="meta !mt-1">No one has asked to join yet.</p>
-                  ) : (
-                    <div className="live-join-list">
-                      {joinRequests
-                        .filter((r) => r.status === "pending")
-                        .map((r) => (
-                          <div key={r.id} className="live-join-row">
-                            <p className="live-join-name">{r.requesterName || "Viewer"}</p>
-                            <div className="action-row">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="primary"
-                                onClick={() => void reviewJoin(r.id, "approved")}
-                              >
-                                Approve
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => void reviewJoin(r.id, "rejected")}
-                              >
-                                Decline
-                              </Button>
-                            </div>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                  {joinRequests.some((r) => r.status === "approved") && (
-                    <p className="meta !mt-2">
-                      Joined ·{" "}
-                      {joinRequests
-                        .filter((r) => r.status === "approved")
-                        .map((r) => r.requesterName || "Guest")
-                        .join(", ")}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {error && (
-              <Banner tone="danger" size="sm" className="mt-3" title="Live">
-                {error}
-              </Banner>
-            )}
-          </div>
-        </div>
+        <FeedLiveSheet
+          placeLine={placeLine}
+          livePhase={livePhase}
+          liveSeconds={liveSeconds}
+          title={title}
+          onTitleChange={setTitle}
+          busy={busy}
+          error={error}
+          clipPreview={clipPreview}
+          joinRequests={joinRequests}
+          guestTiles={guestTiles}
+          liveVideoRef={liveVideoRef}
+          onClose={closeLiveSheet}
+          onStartPreview={() => void startLivePreview()}
+          onGoLive={() => void goLiveOnFeed()}
+          onEndLive={() => endLiveOnFeed()}
+          onShareClip={() => void shareLiveClip()}
+          onDiscardClip={() => void discardLiveClip()}
+          onReviewJoin={(id, status) => void reviewJoin(id, status)}
+          clipFile={clipFile}
+        />
       )}
 
       {composeOpen && canPost && (
-        <div className="compose-sheet" role="dialog" aria-modal="true">
-          <button
-            type="button"
-            className="compose-backdrop"
-            aria-label="Close"
-            onClick={closeCompose}
-          />
-          <form className="compose-panel glass" onSubmit={createPost}>
-            <div className="panel-head">
-              <div className="min-w-0">
-                <h2 className="section-label">{t(locale, "compose")}</h2>
-                <p className="meta !mt-1">
-                  Posts as {user?.name} · tagged to {placeLine}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="nav-back"
-                aria-label="Close"
-                onClick={closeCompose}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="compose-body">
-              <div className="compose-modes" role="tablist" aria-label="Post format">
-                {composeModes.map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === id}
-                    className={`compose-mode ${mode === id ? "is-active" : ""} ${id === "live" || id === "press_meet" ? "is-live" : ""}`}
-                    onClick={() => pickMode(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              {canScheduleBroadcast(user) && mySessions.length > 0 && (
-                <div className="compose-sessions">
-                  <p className="meta !mt-0 !mb-1">Your Live &amp; Press meet requests</p>
-                  <div className="compose-session-list">
-                    {mySessions.slice(0, 5).map((s) => {
-                      const canGo =
-                        (s.status === "approved" || s.status === "live") &&
-                        +new Date(s.scheduledAt) - Date.now() <= 10 * 60 * 1000 &&
-                        +new Date(s.scheduledAt) + 3 * 60 * 60 * 1000 >= Date.now();
-                      return (
-                        <div key={s.id} className="compose-session-row">
-                          <div className="min-w-0">
-                            <p className="compose-session-title">
-                              {s.kind === "press_meet" ? "Press meet" : "Live"} · {s.title}
-                            </p>
-                            <p className="meta !mt-0">
-                              {new Date(s.scheduledAt).toLocaleString()} · {s.status}
-                            </p>
-                          </div>
-                          {canGo && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="primary"
-                              onClick={() => beginApprovedSession(s)}
-                            >
-                              Go live
-                            </Button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="ui-stack">
-                <TextField
-                  label="Headline"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    mode === "live"
-                      ? "What’s happening live?"
-                      : mode === "video"
-                        ? "Video headline"
-                        : "What is the update?"
-                  }
-                  required={mode === "update" || mode === "photo"}
-                />
-                <TextArea
-                  label="Details"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  rows={4}
-                  placeholder={
-                    mode === "live"
-                      ? "Short context for viewers"
-                      : mode === "video"
-                        ? "What does this video show?"
-                        : "What happened nearby?"
-                  }
-                  required={mode === "update" || mode === "photo"}
-                />
-
-                {mode === "update" && (
-                  <Select
-                    className="min-w-[9rem]"
-                    label="Type"
-                    options={postTypes}
-                    value={type}
-                    onChange={(e) => setType(e.target.value)}
-                  />
-                )}
-
-                {mode === "photo" && (
-                  <ImageUploadField
-                    label="Photos (up to 6)"
-                    maxImages={6}
-                    resetKey={photoUploadReset}
-                    onFramedUrlsChange={setPhotoUrls}
-                    removeLabel="Remove photo"
-                  />
-                )}
-
-                {mode === "video" && (
-                  <div className="compose-media">
-                    <input
-                      ref={videoInputRef}
-                      type="file"
-                      accept="video/mp4,video/webm,video/*"
-                      capture="environment"
-                      className="sr-only"
-                      onChange={(e) => onPickFile(e.target.files?.[0] || null, "video")}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="tonal"
-                      onClick={() => videoInputRef.current?.click()}
-                    >
-                      {mediaFile ? "Change video" : "Add or record video"}
-                    </Button>
-                    {mediaPreview && (
-                      <video
-                        src={mediaPreview}
-                        className="compose-media-preview"
-                        controls
-                        playsInline
-                      />
-                    )}
-                  </div>
-                )}
-
-                {(mode === "live" || mode === "press_meet") && needsSchedule && !activeSessionId && (
-                  <div className="compose-live">
-                    <TextField
-                      type="datetime-local"
-                      label="Scheduled start (min. +5 minutes)"
-                      value={scheduledAt}
-                      onChange={(e) => setScheduledAt(e.target.value)}
-                      required
-                    />
-                    <p className="meta !mt-0">
-                      Request goes to admin first. After approval, use <strong>Go live</strong> near
-                      the scheduled time.
-                    </p>
-                  </div>
-                )}
-
-                {politician && activeSessionId && (
-                  <p className="meta !mt-0">
-                    Approved session ready — use <strong>● Live</strong> on the feed to record and
-                    publish.
-                  </p>
-                )}
-              </div>
-
-              {scheduleStatus && (
-                <Banner tone="success" size="sm" title="Broadcast">
-                  {scheduleStatus}
-                </Banner>
-              )}
-              {error && (
-                <Banner tone="danger" size="sm" title="Could not publish">
-                  {error}
-                </Banner>
-              )}
-            </div>
-
-            <div className="compose-actions">
-              <Button type="button" size="sm" variant="ghost" onClick={closeCompose}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                {busy
-                  ? "Working…"
-                  : (mode === "live" || mode === "press_meet") && needsSchedule && !activeSessionId
-                    ? "Send request to admin"
-                    : mode === "video"
-                      ? "Publish video"
-                      : "Publish"}
-              </Button>
-            </div>
-          </form>
-        </div>
+        <FeedComposeSheet
+          locale={locale}
+          user={user}
+          placeLine={placeLine}
+          composeModes={composeModes}
+          mode={mode}
+          onPickMode={pickMode}
+          mySessions={mySessions}
+          onBeginApprovedSession={beginApprovedSession}
+          title={title}
+          onTitleChange={setTitle}
+          body={body}
+          onBodyChange={setBody}
+          type={type}
+          onTypeChange={setType}
+          photoUploadReset={photoUploadReset}
+          onPhotoUrlsChange={setPhotoUrls}
+          videoInputRef={videoInputRef}
+          mediaFile={mediaFile}
+          mediaPreview={mediaPreview}
+          onPickVideo={(file) => onPickFile(file, "video")}
+          needsSchedule={needsSchedule}
+          activeSessionId={activeSessionId}
+          politician={politician}
+          scheduledAt={scheduledAt}
+          onScheduledAtChange={setScheduledAt}
+          scheduleStatus={scheduleStatus}
+          error={error}
+          busy={busy}
+          onClose={closeCompose}
+          onSubmit={createPost}
+        />
       )}
     </div>
   );
 }
+

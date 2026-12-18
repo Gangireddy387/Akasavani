@@ -6,6 +6,7 @@ import {
   signToken,
   type AuthRequest,
 } from "../src/shared/middleware/auth.middleware.js";
+import { _resetAccessDenylistForTests } from "../src/shared/security/accessDenylist.js";
 
 function mockRes() {
   const res = {
@@ -24,7 +25,8 @@ function mockRes() {
 }
 
 describe("auth.middleware", () => {
-  it("signToken + requireAuth accepts a valid bearer token", () => {
+  it("signToken + requireAuth accepts a valid bearer token", async () => {
+    _resetAccessDenylistForTests();
     const token = signToken("user-1");
     const req = {
       headers: { authorization: `Bearer ${token}` },
@@ -32,7 +34,7 @@ describe("auth.middleware", () => {
     } as AuthRequest;
     const res = mockRes();
     let nextCalled = false;
-    requireAuth(req, res, () => {
+    await requireAuth(req, res, () => {
       nextCalled = true;
     });
     expect(nextCalled).toBe(true);
@@ -40,29 +42,29 @@ describe("auth.middleware", () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it("requireAuth rejects missing bearer", () => {
+  it("requireAuth rejects missing bearer", async () => {
     const req = { headers: {} } as AuthRequest;
     const res = mockRes();
-    requireAuth(req, res, () => undefined);
+    await requireAuth(req, res, () => undefined);
     expect(res.statusCode).toBe(401);
   });
 
-  it("requireAuth rejects invalid token", () => {
+  it("requireAuth rejects invalid token", async () => {
     const req = {
       headers: { authorization: "Bearer not-a-jwt" },
     } as AuthRequest;
     const res = mockRes();
-    requireAuth(req, res, () => undefined);
+    await requireAuth(req, res, () => undefined);
     expect(res.statusCode).toBe(401);
   });
 
-  it("optionalAuth ignores bad tokens", () => {
+  it("optionalAuth ignores bad tokens", async () => {
     const req = {
       headers: { authorization: "Bearer nope" },
       userId: undefined as string | undefined,
     } as AuthRequest;
     let nextCalled = false;
-    optionalAuth(req, mockRes(), () => {
+    await optionalAuth(req, mockRes(), () => {
       nextCalled = true;
     });
     expect(nextCalled).toBe(true);

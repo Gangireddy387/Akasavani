@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type NotificationItem } from "@/shared/services/api-client";
+import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { Button } from "@/shared/components/ui";
 
@@ -14,19 +15,28 @@ export function NotificationCenter() {
   const [unread, setUnread] = useState(0);
   const [busy, setBusy] = useState(false);
 
+  const { data: notifyData, refetch: refetchNotifications } = useApiQuery(
+    token ? `notifications:${token}` : null,
+    () => api.notifications(token!),
+    { enabled: Boolean(token), staleTime: 30_000 },
+  );
+
+  useEffect(() => {
+    if (!notifyData) return;
+    setItems(notifyData.notifications);
+    setUnread(notifyData.unreadCount);
+  }, [notifyData]);
+
   const load = useCallback(async () => {
     if (!token) return;
     try {
-      const data = await api.notifications(token);
-      setItems(data.notifications);
-      setUnread(data.unreadCount);
+      await refetchNotifications();
     } catch {
       /* ignore */
     }
-  }, [token]);
+  }, [token, refetchNotifications]);
 
   useEffect(() => {
-    void load();
     const timer = window.setInterval(() => void load(), 45000);
     function onNew(e: Event) {
       const n = (e as CustomEvent<NotificationItem>).detail;

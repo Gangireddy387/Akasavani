@@ -48,10 +48,65 @@ export type NotificationItem = {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
+export const REFRESH_TOKEN_STORAGE_KEY = "akasavani_refresh";
+
+type ApiAuthBridge = {
+  getAccessToken: () => string | null;
+  getRefreshToken: () => string | null;
+  onTokensRefreshed: (access: string, refresh: string) => void;
+  onSessionExpired: () => void;
+};
+
+let authBridge: ApiAuthBridge | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Called from AuthProvider — enables single 401 → refresh → retry. */
+export function bindApiAuth(handlers: ApiAuthBridge | null) {
+  authBridge = handlers;
+}
+
 function authHeaders(token?: string | null): HeadersInit {
   const headers: HeadersInit = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
+}
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (!authBridge) return false;
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    const refreshToken = authBridge?.getRefreshToken();
+    if (!refreshToken) {
+      authBridge?.onSessionExpired();
+      return false;
+    }
+    try {
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ refreshToken }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        token?: string;
+        refreshToken?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.token || !data.refreshToken) {
+        authBridge?.onSessionExpired();
+        return false;
+      }
+      authBridge?.onTokensRefreshed(data.token, data.refreshToken);
+      return true;
+    } catch {
+      authBridge?.onSessionExpired();
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 function errorMessage(data: unknown, fallback = "Request failed"): string {
@@ -73,9 +128,29 @@ function errorMessage(data: unknown, fallback = "Request failed"): string {
   return fallback;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, options);
+type RequestOptions = RequestInit & { token?: string | null; _authRetry?: boolean };
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { token, _authRetry, ...fetchOpts } = options;
+  const headers = {
+    ...authHeaders(token),
+    ...((fetchOpts.headers as Record<string, string> | undefined) ?? {}),
+  };
+  const res = await fetch(`${API_URL}${path}`, { ...fetchOpts, headers });
   const data = await res.json().catch(() => ({}));
+  if (
+    res.status === 401 &&
+    token &&
+    !_authRetry &&
+    authBridge?.getRefreshToken() &&
+    !path.startsWith("/auth/refresh")
+  ) {
+    const ok = await refreshAccessToken();
+    if (ok) {
+      const nextToken = authBridge?.getAccessToken() ?? token;
+      return request<T>(path, { ...options, token: nextToken, _authRetry: true });
+    }
+  }
   if (!res.ok) {
     throw new Error(errorMessage(data));
   }
@@ -100,8 +175,22 @@ export const api = {
     }),
 
 
+  refresh: (refreshToken: string) =>
+    request<{ token: string; refreshToken: string }>("/auth/refresh", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ refreshToken }),
+    }),
+
+  logout: (token: string, refreshToken?: string | null) =>
+    request<{ ok: boolean }>("/auth/logout", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ refreshToken: refreshToken || undefined }),
+    }),
+
   login: (email: string, password: string, location?: ClientLocation | null) =>
-    request<{ token: string; user: User }>("/auth/login", {
+    request<{ token: string; refreshToken: string; user: User }>("/auth/login", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ email, password, location: location || undefined }),
@@ -125,7 +214,7 @@ export const api = {
     code: string,
     location?: ClientLocation | null,
   ) =>
-    request<{ token: string; user: User }>("/auth/otp/verify", {
+    request<{ token: string; refreshToken: string; user: User }>("/auth/otp/verify", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({
@@ -137,7 +226,7 @@ export const api = {
     }),
 
   register: (payload: Record<string, string>, location?: ClientLocation | null) =>
-    request<{ token: string; user: User }>("/auth/register", {
+    request<{ token: string; refreshToken: string; user: User }>("/auth/register", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ ...payload, location: location || undefined }),

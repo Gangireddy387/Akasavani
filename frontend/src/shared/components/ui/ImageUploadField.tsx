@@ -228,6 +228,8 @@ export function ImageUploadField({
       cancelled = true;
       window.clearTimeout(t);
     };
+    // active object identity churns; primitive fields above are the real deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- framed preview
   }, [active?.id, active?.sourceUrl, active?.fit, active?.posX, active?.posY, updateItem]);
 
   async function addFiles(fileList: FileList | null) {

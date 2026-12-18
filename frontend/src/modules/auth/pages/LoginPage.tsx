@@ -1,5 +1,7 @@
 "use client";
 
+import "@/styles/04-auth-landing.css";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";

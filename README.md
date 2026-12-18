@@ -82,6 +82,7 @@ Optional TURN (improves video calls / live behind strict NATs) — set matching 
 ## Docker (Phase 2)
 
 ```bash
+cp .env.docker.example .env   # set JWT_SECRET + DB password
 docker compose up --build
 ```
 
@@ -89,7 +90,7 @@ docker compose up --build
 - API: http://localhost:5000 (`/api/health`)  
 - Postgres: `localhost:5432` · Redis: `localhost:6379`  
 
-Change `JWT_SECRET` in `docker-compose.yml` before any real use.
+Compose defaults: `PROTECT_UPLOADS=true`, `CORS_ALLOW_NO_ORIGIN=false`. Always override `JWT_SECRET` (and DB password) before any shared use. When `REDIS_URL` is set, Socket.IO uses the Redis adapter for multi-instance fan-out.
 
 ## Production checklist
 

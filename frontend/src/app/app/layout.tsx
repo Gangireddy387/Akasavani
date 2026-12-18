@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { AppShell } from "@/shared/components/AppShell";
 import { BrandSplash } from "@/shared/components/BrandSplash";
 import { useAuth } from "@/shared/providers/AuthProvider";
+import { LazyChatCallProvider } from "@/shared/providers/LazyChatCallProvider";
 
 export default function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, locale } = useAuth();
@@ -22,5 +23,9 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
     return <BrandSplash locale={locale} caption="Redirecting…" />;
   }
 
-  return <AppShell>{children}</AppShell>;
+  return (
+    <LazyChatCallProvider>
+      <AppShell>{children}</AppShell>
+    </LazyChatCallProvider>
+  );
 }

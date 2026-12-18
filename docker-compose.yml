@@ -1,10 +1,14 @@
+# Local stack only — change secrets before any shared/deployed use.
+# Production: set JWT_SECRET (32+), PROTECT_UPLOADS=true, CORS_ALLOW_NO_ORIGIN=false,
+# and strong DB passwords via env or a compose override file.
+
 services:
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_DB: akasavani
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: root
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
     ports:
       - "5432:5432"
     volumes:
@@ -35,12 +39,13 @@ services:
       DB_PORT: 5432
       DB_NAME: akasavani
       DB_USER: postgres
-      DB_PASSWORD: root
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-root}
       REDIS_URL: redis://redis:6379
-      JWT_SECRET: docker-dev-only-change-me-32chars-min
-      CORS_ORIGIN: http://localhost:3000
-      CORS_ALLOW_NO_ORIGIN: "true"
-      PROTECT_UPLOADS: "false"
+      # Override JWT_SECRET in a root .env — never ship the default outside local docker.
+      JWT_SECRET: ${JWT_SECRET:-docker-dev-only-change-me-32chars-min}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      CORS_ALLOW_NO_ORIGIN: ${CORS_ALLOW_NO_ORIGIN:-false}
+      PROTECT_UPLOADS: ${PROTECT_UPLOADS:-true}
     ports:
       - "5000:5000"
     volumes:

@@ -1,23 +1,24 @@
 "use client";
 
+import "@/styles/07-chat.css";
+import "@/styles/09-misc.css";
+
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
+import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import {
-  Banner,
   Button,
   ImageUploadField,
   MediaGallery,
-  PageHeader,
   Panel,
   SearchField,
   Select,
   ServiceBoardBody,
   TextArea,
   TextField,
-  Toast,
 } from "@/shared/components/ui";
 
 type Classified = {
@@ -177,61 +178,57 @@ export default function ClassifiedsPage() {
         : [];
 
   return (
-    <div className="page-stack service-board">
-      <PageHeader
-        title="Classifieds"
-        subtitle="Buy & sell locally — hand off in chat"
-        actions={
-          <Button type="button" size="sm" onClick={openCreate}>
-            + Post listing
-          </Button>
-        }
-        toolbar={
-          <div className="service-board-toolbar">
-            <div className="service-board-toolbar-main has-aside">
-              <SearchField
-                className="service-board-search"
-                value={q}
-                onChange={setQ}
-                onSearch={() => void load(q)}
-                placeholder="Search listings"
+    <ServiceBoardPage
+      title="Classifieds"
+      subtitle="Buy & sell locally — hand off in chat"
+      error={error}
+      errorTitle="Classifieds"
+      status={status}
+      onStatusDismiss={() => setStatus("")}
+      onRetry={() => void load()}
+      actions={
+        <Button type="button" size="sm" onClick={openCreate}>
+          + Post listing
+        </Button>
+      }
+      toolbar={
+        <div className="service-board-toolbar">
+          <div className="service-board-toolbar-main has-aside">
+            <SearchField
+              className="service-board-search"
+              value={q}
+              onChange={setQ}
+              onSearch={() => void load(q)}
+              placeholder="Search listings"
+            />
+            <div className="service-board-toolbar-field">
+              <Select
+                size="sm"
+                label="Category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                options={[
+                  { value: "", label: "All" },
+                  { value: "goods", label: "Goods" },
+                  { value: "vehicles", label: "Vehicles" },
+                  { value: "property", label: "Property" },
+                  { value: "services", label: "Services" },
+                  { value: "agriculture", label: "Agriculture" },
+                  { value: "tuition", label: "Tuition" },
+                  { value: "other", label: "Other" },
+                ]}
               />
-              <div className="service-board-toolbar-field">
-                <Select
-                  size="sm"
-                  label="Category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  options={[
-                    { value: "", label: "All" },
-                    { value: "goods", label: "Goods" },
-                    { value: "vehicles", label: "Vehicles" },
-                    { value: "property", label: "Property" },
-                    { value: "services", label: "Services" },
-                    { value: "agriculture", label: "Agriculture" },
-                    { value: "tuition", label: "Tuition" },
-                    { value: "other", label: "Other" },
-                  ]}
-                />
-              </div>
             </div>
-            <p className="meta service-board-count">
-              {loading
-                ? "Loading…"
-                : `${items.length} listing${items.length === 1 ? "" : "s"}`}
-              {user?.location.district ? ` · ${user.location.district}` : ""}
-            </p>
           </div>
-        }
-      />
-
-      {error && <Banner tone="danger" size="sm" title={error} />}
-      {status && (
-        <Toast tone="success" onClose={() => setStatus("")}>
-          {status}
-        </Toast>
-      )}
-
+          <p className="meta service-board-count">
+            {loading
+              ? "Loading…"
+              : `${items.length} listing${items.length === 1 ? "" : "s"}`}
+            {user?.location.district ? ` · ${user.location.district}` : ""}
+          </p>
+        </div>
+      }
+    >
       {compose && (
         <Panel as="form" className="easy-form service-board-compose" onSubmit={onSubmit}>
           <div className="panel-head">
@@ -405,6 +402,6 @@ export default function ClassifiedsPage() {
           })}
         </div>
       </ServiceBoardBody>
-    </div>
+    </ServiceBoardPage>
   );
 }

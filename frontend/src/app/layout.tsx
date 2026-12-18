@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { AuthProvider } from "@/shared/providers/AuthProvider";
 import { AppearanceProvider } from "@/shared/providers/AppearanceProvider";
-import { ChatCallProvider } from "@/shared/providers/ChatCallProvider";
 import { RealtimeProvider } from "@/shared/providers/RealtimeProvider";
 import "./globals.css";
 
@@ -36,9 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <AppearanceProvider>
           <AuthProvider>
-            <RealtimeProvider>
-              <ChatCallProvider>{children}</ChatCallProvider>
-            </RealtimeProvider>
+            <RealtimeProvider>{children}</RealtimeProvider>
           </AuthProvider>
         </AppearanceProvider>
       </body>

@@ -30,3 +30,7 @@ export async function query<T extends pg.QueryResultRow = pg.QueryResultRow>(
 ) {
   return pool.query<T>(text, params);
 }
+
+export async function closePool(): Promise<void> {
+  await pool.end();
+}

@@ -27,8 +27,17 @@ export const env = {
   nodeEnv,
   isProd,
   jwtSecret: jwtSecret || "akasavani-dev-secret-change-me",
-  /** Access-token lifetime for API JWT */
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || (isProd ? "24h" : "7d"),
+  /** Short-lived access JWT (Authorization bearer) */
+  jwtAccessExpiresIn:
+    process.env.JWT_ACCESS_EXPIRES_IN ||
+    process.env.JWT_EXPIRES_IN ||
+    (isProd ? "15m" : "2h"),
+  /** Long-lived refresh JWT */
+  jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || "30d",
+  /** @deprecated Alias for jwtAccessExpiresIn */
+  get jwtExpiresIn() {
+    return this.jwtAccessExpiresIn;
+  },
   /** One origin or comma-separated list (e.g. 3000 + 3001 when Next picks another port) */
   corsOrigins: corsRaw
     .split(",")

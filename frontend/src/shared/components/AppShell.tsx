@@ -1,5 +1,7 @@
 "use client";
 
+import "@/styles/09-misc.css";
+
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";

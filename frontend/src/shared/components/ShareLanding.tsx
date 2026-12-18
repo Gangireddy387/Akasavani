@@ -1,5 +1,7 @@
 "use client";
 
+import "@/styles/09-misc.css";
+
 import Link from "next/link";
 import {
   buildAppDeepPath,
@@ -33,10 +35,10 @@ export function ShareLanding({
   mandal: string;
   title: string;
 }) {
-  const module = asModule(rawModule);
-  const brand = districtBrandLine(district || null, module);
+  const shareModule = asModule(rawModule);
+  const brand = districtBrandLine(district || null, shareModule);
   const href = id
-    ? buildAppDeepPath({ module, id, district: district || null })
+    ? buildAppDeepPath({ module: shareModule, id, district: district || null })
     : "/app";
   const place = [mandal, district].filter(Boolean).join(" · ");
 

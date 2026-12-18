@@ -1,6 +1,6 @@
 "use client";
 
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 
 type FieldSize = "sm" | "md";
 
@@ -10,6 +10,7 @@ export function TextField({
   error,
   size = "md",
   className = "",
+  id,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "size"> & {
   label?: ReactNode;
@@ -17,10 +18,18 @@ export function TextField({
   error?: string;
   size?: FieldSize;
 }) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+
   return (
-    <label className={`block min-w-0 ${className}`}>
-      {label && <span className="field-label">{label}</span>}
+    <div className={`block min-w-0 ${className}`}>
+      {label && (
+        <label className="field-label" htmlFor={inputId}>
+          {label}
+        </label>
+      )}
       <input
+        id={inputId}
         className={`control ${size === "sm" ? "control-sm" : ""} ${
           error ? "is-error" : ""
         }`}
@@ -28,6 +37,6 @@ export function TextField({
       />
       {hint && !error && <span className="field-hint">{hint}</span>}
       {error && <span className="field-error">{error}</span>}
-    </label>
+    </div>
   );
 }

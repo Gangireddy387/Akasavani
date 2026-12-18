@@ -1,5 +1,8 @@
 "use client";
 
+import "@/styles/07-chat.css";
+import "@/styles/09-misc.css";
+
 import Link from "next/link";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, type DictKey } from "@/shared/i18n/translations";

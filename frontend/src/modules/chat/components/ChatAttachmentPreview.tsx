@@ -1,0 +1,90 @@
+import { Button } from "@/shared/components/ui";
+
+export type AttachPreviewState = {
+  url: string;
+  name: string;
+  kind: "image" | "video" | "file";
+  mime?: string;
+};
+
+type Props = {
+  attachPreview: AttachPreviewState;
+  onClose: () => void;
+};
+
+export function ChatAttachmentPreview({ attachPreview, onClose }: Props) {
+  return (
+    <div
+      className="chat-preview-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Attachment preview"
+      onClick={onClose}
+    >
+      <div className="chat-preview-panel" onClick={(e) => e.stopPropagation()}>
+        <header className="chat-preview-head">
+          <div className="chat-preview-title">
+            <strong>{attachPreview.name}</strong>
+            <em>
+              {attachPreview.kind === "image"
+                ? "Photo"
+                : attachPreview.kind === "video"
+                  ? "Video"
+                  : attachPreview.mime || "File"}
+            </em>
+          </div>
+          <button
+            type="button"
+            className="chat-preview-close"
+            aria-label="Close preview"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </header>
+
+        <div className="chat-preview-body">
+          {attachPreview.kind === "image" && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={attachPreview.url} alt={attachPreview.name} />
+          )}
+          {attachPreview.kind === "video" && (
+            <video src={attachPreview.url} controls playsInline autoPlay />
+          )}
+          {attachPreview.kind === "file" &&
+            (attachPreview.mime?.includes("pdf") ||
+            attachPreview.name.toLowerCase().endsWith(".pdf") ? (
+              <iframe
+                title={attachPreview.name}
+                src={attachPreview.url}
+                className="chat-preview-frame"
+              />
+            ) : attachPreview.mime?.startsWith("audio/") ? (
+              <audio src={attachPreview.url} controls className="chat-preview-audio" />
+            ) : (
+              <div className="chat-preview-file-card">
+                <span aria-hidden>📎</span>
+                <p>{attachPreview.name}</p>
+                <em>Preview not available for this file type.</em>
+              </div>
+            ))}
+        </div>
+
+        <footer className="chat-preview-actions">
+          <Button type="button" size="sm" variant="ghost" onClick={onClose}>
+            Close
+          </Button>
+          <a
+            href={attachPreview.url}
+            download={attachPreview.name}
+            className="chat-preview-download"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Download
+          </a>
+        </footer>
+      </div>
+    </div>
+  );
+}

@@ -12,9 +12,9 @@ type Search = {
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<Search> | Search;
+  searchParams: Promise<Search>;
 }): Promise<Metadata> {
-  const sp = await Promise.resolve(searchParams);
+  const sp = await searchParams;
   const district = String(sp.d || "").trim();
   const title = String(sp.t || "").trim() || "Local update";
   const brand = district ? `Akasavani · ${district}` : "Akasavani";
@@ -37,9 +37,9 @@ export async function generateMetadata({
 export default async function SharePage({
   searchParams,
 }: {
-  searchParams: Promise<Search> | Search;
+  searchParams: Promise<Search>;
 }) {
-  const sp = await Promise.resolve(searchParams);
+  const sp = await searchParams;
   return (
     <ShareLanding
       module={String(sp.m || "post")}

@@ -9,13 +9,28 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api } from "@/shared/services/api-client";
+import {
+  api,
+  bindApiAuth,
+  REFRESH_TOKEN_STORAGE_KEY,
+} from "@/shared/services/api-client";
 import type { Locale, User } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
 
 const TOKEN_KEY = "akasavani_token";
 const LOCALE_KEY = "akasavani_locale";
+/** Readable cookie so Next middleware can gate `/app/*` before paint. */
+const TOKEN_COOKIE = "akasavani_token";
+const TOKEN_MAX_AGE_SEC = 60 * 60 * 24 * 30;
+
+function writeAuthCookie(token: string) {
+  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${TOKEN_MAX_AGE_SEC}; SameSite=Lax`;
+}
+
+function clearAuthCookie() {
+  document.cookie = `${TOKEN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
 
 export type ProfileUpdatePayload = {
   name: string;
@@ -77,24 +92,38 @@ function readTabToken(): string | null {
   return null;
 }
 
-function writeTabToken(token: string) {
-  sessionStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(TOKEN_KEY, token);
+function readTabRefresh(): string | null {
+  if (typeof window === "undefined") return null;
+  return (
+    sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
+    localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)
+  );
+}
+
+function writeTabTokens(access: string, refresh: string) {
+  sessionStorage.setItem(TOKEN_KEY, access);
+  localStorage.setItem(TOKEN_KEY, access);
+  sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refresh);
+  localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refresh);
+  writeAuthCookie(access);
 }
 
 function clearTabToken() {
   const tabToken = sessionStorage.getItem(TOKEN_KEY);
   sessionStorage.removeItem(TOKEN_KEY);
-  // Only clear shared seed if it matches this tab (don't log out other tabs' seed unnecessarily)
+  sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   if (localStorage.getItem(TOKEN_KEY) === tabToken) {
     localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   }
+  clearAuthCookie();
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { syncAccount } = useAppearance();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [loading, setLoading] = useState(true);
 
@@ -116,14 +145,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   useEffect(() => {
+    bindApiAuth({
+      getAccessToken: () => token ?? readTabToken(),
+      getRefreshToken: () => refreshToken ?? readTabRefresh(),
+      onTokensRefreshed: (access, refresh) => {
+        writeTabTokens(access, refresh);
+        setToken(access);
+        setRefreshToken(refresh);
+      },
+      onSessionExpired: () => {
+        clearTabToken();
+        setToken(null);
+        setRefreshToken(null);
+        setUser(null);
+        syncAccount(null);
+      },
+    });
+    return () => bindApiAuth(null);
+  }, [token, refreshToken, syncAccount]);
+
+  useEffect(() => {
     const savedLocale = localStorage.getItem(LOCALE_KEY) as Locale | null;
     if (savedLocale) setLocaleState(savedLocale);
 
     const savedToken = readTabToken();
+    const savedRefresh = readTabRefresh();
     if (!savedToken) {
+      clearAuthCookie();
       setLoading(false);
       return;
     }
+    writeAuthCookie(savedToken);
+    if (savedRefresh) setRefreshToken(savedRefresh);
     api
       .me(savedToken)
       .then(({ user }) => {
@@ -139,6 +192,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (localStorage.getItem(TOKEN_KEY) === savedToken) {
           localStorage.removeItem(TOKEN_KEY);
         }
+        clearAuthCookie();
         syncAccount(null);
       })
       .finally(() => setLoading(false));
@@ -146,9 +200,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const location = await getDeviceLocation();
-    const { token, user } = await api.login(email, password, location);
-    writeTabToken(token);
+    const { token, refreshToken: nextRefresh, user } = await api.login(
+      email,
+      password,
+      location,
+    );
+    writeTabTokens(token, nextRefresh);
     setToken(token);
+    setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
@@ -162,9 +221,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const loginWithOtp = useCallback(async (email: string, code: string) => {
     const location = await getDeviceLocation();
-    const { token, user } = await api.verifyLoginOtp(email, code, location);
-    writeTabToken(token);
+    const { token, refreshToken: nextRefresh, user } = await api.verifyLoginOtp(
+      email,
+      code,
+      location,
+    );
+    writeTabTokens(token, nextRefresh);
     setToken(token);
+    setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
@@ -173,9 +237,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback(async (payload: Record<string, string>) => {
     const location = await getDeviceLocation();
-    const { token, user } = await api.register(payload, location);
-    writeTabToken(token);
+    const { token, refreshToken: nextRefresh, user } = await api.register(
+      payload,
+      location,
+    );
+    writeTabTokens(token, nextRefresh);
     setToken(token);
+    setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
@@ -183,11 +251,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyUserSession]);
 
   const logout = useCallback(() => {
+    const access = token ?? readTabToken();
+    const refresh = refreshToken ?? readTabRefresh();
+    if (access) {
+      void api.logout(access, refresh).catch(() => undefined);
+    }
     clearTabToken();
     setToken(null);
+    setRefreshToken(null);
     setUser(null);
     syncAccount(null);
-  }, [syncAccount]);
+  }, [syncAccount, token, refreshToken]);
 
   const updateProfile = useCallback(
     async (payload: ProfileUpdatePayload) => {

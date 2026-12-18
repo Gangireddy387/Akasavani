@@ -1,5 +1,8 @@
 "use client";
 
+import "@/styles/07-chat.css";
+import "@/styles/09-misc.css";
+
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";

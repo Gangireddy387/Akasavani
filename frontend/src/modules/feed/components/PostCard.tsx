@@ -90,12 +90,15 @@ export function PostCard({
     post.id.startsWith("alert:") ||
     post.id.startsWith("classified:") ||
     post.id.startsWith("live:");
-  const mediaList =
-    post.mediaUrls?.length
-      ? post.mediaUrls
-      : post.mediaUrl
-        ? [post.mediaUrl]
-        : [];
+  const mediaList = useMemo(
+    () =>
+      post.mediaUrls?.length
+        ? post.mediaUrls
+        : post.mediaUrl
+          ? [post.mediaUrl]
+          : [],
+    [post.mediaUrls, post.mediaUrl],
+  );
   const isLive = post.type === "live" || post.type === "press_meet";
   const isVideoPost =
     post.type === "video" ||

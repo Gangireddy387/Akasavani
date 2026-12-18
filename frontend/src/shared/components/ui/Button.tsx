@@ -33,6 +33,7 @@ export function Button({
   variant = "primary",
   size = "md",
   className = "",
+  type = "button",
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   children: ReactNode;
@@ -42,7 +43,7 @@ export function Button({
   const sizeClass = variant === "link" ? "" : sizes[size];
   return (
     <button
-      type={props.type || "button"}
+      type={type}
       className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-bold transition disabled:cursor-not-allowed disabled:opacity-[var(--state-disabled)] ${variants[variant]} ${sizeClass} ${className}`}
       {...props}
     >

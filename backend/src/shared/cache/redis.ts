@@ -91,6 +91,23 @@ export async function cacheSetNx(
 }
 
 /** Delete keys matching prefix* (SCAN + DEL). */
+/** Graceful shutdown — drop cached client reference and QUIT. */
+export async function quitRedis(): Promise<void> {
+  const c = client;
+  client = null;
+  warnedOffline = false;
+  if (!c) return;
+  try {
+    await c.quit();
+  } catch {
+    try {
+      c.disconnect();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 export async function cacheDeleteByPrefix(prefix: string): Promise<number> {
   const redis = getRedis();
   if (!redis) return 0;

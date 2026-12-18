@@ -92,4 +92,26 @@ router.get("/", async (_req, res) => {
   });
 });
 
+/** Lightweight process metrics (no secrets) — same rate limit as other /api routes. */
+router.get("/metrics", (_req, res) => {
+  const mem = process.memoryUsage();
+  res.status(200).json({
+    ok: true,
+    service: "akasavani-backend",
+    time: new Date().toISOString(),
+    ...uptimePayload(),
+    process: {
+      pid: process.pid,
+      nodeVersion: process.version,
+      env: env.nodeEnv,
+    },
+    memory: {
+      rssBytes: mem.rss,
+      heapUsedBytes: mem.heapUsed,
+      heapTotalBytes: mem.heapTotal,
+      externalBytes: mem.external,
+    },
+  });
+});
+
 export default router;

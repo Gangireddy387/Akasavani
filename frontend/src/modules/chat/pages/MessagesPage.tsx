@@ -1,5 +1,7 @@
 "use client";
 
+import "@/styles/07-chat.css";
+
 import { FormEvent, TouchEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -10,56 +12,18 @@ import {
 } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { getRealtime } from "@/shared/realtime/socket";
-import { startChatCall, type ChatCallSignal } from "@/shared/realtime/chatCall";
-import {
-  takePendingCallAccept,
-  useChatCall,
-  type IncomingChatCall,
-} from "@/shared/providers/ChatCallProvider";
-import { Banner, Button, Spinner, TextField } from "@/shared/components/ui";
-import {
-  IconAttach,
-  IconCallEnd,
-  IconChevronLeft,
-  IconEmoji,
-  IconMoreVert,
-  IconSend,
-  IconVideoCall,
-} from "@/shared/components/NavIcons";
-import { roleLabel } from "@/shared/utils/roles";
+import { useChatCall } from "@/shared/providers/ChatCallProvider";
+import { Banner } from "@/shared/components/ui";
 import { normalizeChatTheme } from "@/shared/chat/themes";
 import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
-
-type SideTab = "chats" | "people" | "requests";
-
-const SIDE_TAB_ORDER: SideTab[] = ["people", "requests", "chats"];
-
-const CHAT_EMOJIS = [
-  "😀", "😂", "🤣", "😊", "😍", "😘", "😎", "🤗", "🤩", "😇",
-  "👍", "👎", "👏", "🙏", "💪", "🔥", "✨", "🎉", "❤️", "💔",
-  "😂", "😢", "😭", "😡", "🤔", "😴", "🤝", "👋", "🙌", "💯",
-  "📷", "📎", "📍", "🏠", "☀️", "🌧️", "🌸", "🇮🇳", "✅", "❗",
-];
-
-function previewLine(msg?: ChatMessage | ChatConversation["lastMessage"] | null) {
-  if (!msg) return "No messages yet";
-  if ("deletedForEveryone" in msg && msg.deletedForEveryone) {
-    return "This message was deleted";
-  }
-  if ("attachmentKind" in msg && msg.attachmentKind === "call") {
-    return msg.attachmentName === "ended" ? "📹 Video call" : "📞 Missed video call";
-  }
-  if ("viewOnce" in msg && msg.viewOnce) {
-    if (msg.viewOnceOpened) return "Opened";
-    return msg.attachmentKind === "video" ? "🎥 View once video" : "📷 View once photo";
-  }
-  if ("attachmentKind" in msg && msg.attachmentKind && !msg.body?.trim()) {
-    if (msg.attachmentKind === "image") return "📷 Photo";
-    if (msg.attachmentKind === "video") return "🎥 Video";
-    return `📎 ${msg.attachmentName || "File"}`;
-  }
-  return msg.body || "No messages yet";
-}
+import { SIDE_TAB_ORDER, type SideTab } from "../constants";
+import { previewLine } from "../utils/previewLine";
+import { ChatInbox } from "../components/ChatInbox";
+import { ChatThread } from "../components/ChatThread";
+import { ChatCallScreen } from "../components/ChatCallScreen";
+import { ChatAttachmentPreview } from "../components/ChatAttachmentPreview";
+import { ChatClearConfirm } from "../components/ChatClearConfirm";
+import { useChatVideoCall } from "../hooks/useChatVideoCall";
 
 export default function MessagesPage() {
   const { token, user } = useAuth();
@@ -105,22 +69,19 @@ export default function MessagesPage() {
   const [viewOnce, setViewOnce] = useState(false);
   const [openingViewOnceId, setOpeningViewOnceId] = useState<string | null>(null);
 
-  const [callPeer, setCallPeer] = useState<{
-    userId: string;
-    name: string;
-    isCaller: boolean;
-  } | null>(null);
-  const [callStatus, setCallStatus] = useState("");
-  const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
-  const localStreamRef = useRef<MediaStream | null>(null);
-  const remoteStreamRef = useRef<MediaStream | null>(null);
-  const callApiRef = useRef<{ hangup: () => void } | null>(null);
-  const callPeerIdRef = useRef<string | null>(null);
-  const [mediaTick, setMediaTick] = useState(0);
   const threadRef = useRef<HTMLDivElement>(null);
   const draftRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const { callPeer, callStatus, localVideoRef, remoteVideoRef, beginCall, endCallLocal } =
+    useChatVideoCall({
+      user,
+      token,
+      activeId,
+      clearIncoming,
+      setError,
+      setActiveId,
+    });
 
   const active = useMemo(
     () => conversations.find((c) => c.id === activeId) || null,
@@ -450,6 +411,7 @@ export default function MessagesPage() {
       socket.off("chat:message-deleted", onMessageDeleted);
       socket.off("chat:view-once-opened", onViewOnceOpened);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- socket wiring; endCallLocal intentionally omitted
   }, [user, activeId, token, callPeer?.userId]);
 
   function clearPendingFile() {
@@ -819,178 +781,6 @@ export default function MessagesPage() {
     }
   }
 
-  function endCallLocal(reason?: string) {
-    const api = callApiRef.current;
-    const peerId = callPeerIdRef.current;
-    callApiRef.current = null;
-    callPeerIdRef.current = null;
-    if (api) {
-      try {
-        api.hangup();
-      } catch {
-        /* ignore */
-      }
-    } else if (peerId) {
-      // Invite was sent before media ready — tell peer to stop ringing
-      const socket = getRealtime();
-      socket?.emit("chat:call", {
-        action: "cancel",
-        toUserId: peerId,
-        fromName: user?.name || "User",
-        conversationId: activeId || undefined,
-      });
-    }
-    localStreamRef.current?.getTracks().forEach((t) => t.stop());
-    localStreamRef.current = null;
-    remoteStreamRef.current = null;
-    if (localVideoRef.current) localVideoRef.current.srcObject = null;
-    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null;
-    setCallPeer(null);
-    setMediaTick(0);
-    setCallStatus(reason || "");
-    window.setTimeout(() => setCallStatus(""), 2500);
-  }
-
-  async function beginCall(
-    peer: { userId: string; name: string; conversationId?: string },
-    isCaller: boolean,
-  ) {
-    const socket = getRealtime();
-    if (!socket || !user || callApiRef.current) return;
-    if (!socket.connected) {
-      setError("You're offline — wait for ONLINE, then call again");
-      return;
-    }
-    setError("");
-    clearIncoming();
-
-    const conversationId = peer.conversationId || activeId || undefined;
-    callPeerIdRef.current = peer.userId;
-
-    // Buffer peer signals while camera permission is pending (accept can arrive early)
-    const bufferedSignals: ChatCallSignal[] = [];
-    function bufferSignal(payload: ChatCallSignal) {
-      if (String(payload.fromUserId || "") !== peer.userId) return;
-      bufferedSignals.push(payload);
-    }
-    if (isCaller) {
-      socket.on("chat:call", bufferSignal);
-      socket.emit("chat:call", {
-        action: "invite",
-        toUserId: peer.userId,
-        fromName: user.name,
-        conversationId,
-      });
-      setCallPeer({ userId: peer.userId, name: peer.name, isCaller });
-      setCallStatus("Calling…");
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
-        audio: true,
-      });
-      localStreamRef.current = stream;
-      setMediaTick((n) => n + 1);
-      if (!isCaller) {
-        setCallPeer({ userId: peer.userId, name: peer.name, isCaller });
-        setCallStatus("Connecting…");
-      }
-      if (peer.conversationId) setActiveId(peer.conversationId);
-      if (isCaller) socket.off("chat:call", bufferSignal);
-      callApiRef.current = startChatCall({
-        socket,
-        localStream: stream,
-        peerUserId: peer.userId,
-        conversationId,
-        fromName: user.name,
-        isCaller,
-        bufferedSignals: isCaller ? bufferedSignals : [],
-        handlers: {
-          onRemoteStream: (remote) => {
-            remoteStreamRef.current = remote;
-            setMediaTick((n) => n + 1);
-            setCallStatus("On call");
-          },
-          onEnded: (reason) => {
-            callApiRef.current = null;
-            endCallLocal(reason);
-          },
-        },
-      });
-    } catch {
-      if (isCaller) socket.off("chat:call", bufferSignal);
-      if (isCaller) {
-        socket.emit("chat:call", {
-          action: "cancel",
-          toUserId: peer.userId,
-          fromName: user.name,
-          conversationId,
-        });
-      }
-      setError("Allow camera & mic to start a video call");
-      endCallLocal();
-    }
-  }
-
-  useEffect(() => {
-    if (!callPeer) return;
-    const localEl = localVideoRef.current;
-    const localStream = localStreamRef.current;
-    if (localEl && localStream) {
-      if (localEl.srcObject !== localStream) localEl.srcObject = localStream;
-      localEl.muted = true;
-      localEl.playsInline = true;
-      void localEl.play().catch(() => undefined);
-    }
-    const remoteEl = remoteVideoRef.current;
-    const remoteStream = remoteStreamRef.current;
-    if (remoteEl && remoteStream) {
-      if (remoteEl.srcObject !== remoteStream) remoteEl.srcObject = remoteStream;
-      remoteEl.playsInline = true;
-      void remoteEl.play().catch(() => undefined);
-    }
-  }, [callPeer, mediaTick]);
-
-  useEffect(() => {
-    function startFromIncoming(call: IncomingChatCall) {
-      void beginCall(
-        {
-          userId: call.fromUserId,
-          name: call.fromName,
-          conversationId: call.conversationId,
-        },
-        false,
-      );
-    }
-
-    const pending = takePendingCallAccept();
-    if (pending) startFromIncoming(pending);
-
-    function onAcceptEvent(e: Event) {
-      const detail = (e as CustomEvent<IncomingChatCall>).detail;
-      if (detail?.fromUserId) startFromIncoming(detail);
-    }
-    window.addEventListener("akasavani-call-accept", onAcceptEvent);
-    return () => window.removeEventListener("akasavani-call-accept", onAcceptEvent);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.id]);
-
-  function placeLine(person: ChatPerson) {
-    return [person.location?.village || person.location?.mandal, person.location?.district]
-      .filter(Boolean)
-      .join(", ");
-  }
-
-  function peerRole(person?: ChatPerson | null) {
-    return roleLabel(person?.role);
-  }
-
-  function chatPeer(c: ChatConversation) {
-    if (c.type !== "direct" || !user) return null;
-    return c.members.find((m) => m.id !== user.id) || null;
-  }
-
   function switchSideTab(next: SideTab) {
     if (next === sideTab) return;
     const from = SIDE_TAB_ORDER.indexOf(sideTab);
@@ -1047,900 +837,105 @@ export default function MessagesPage() {
         className={`chat-shell ${activeId ? "has-active" : ""}`}
         data-chat-theme={normalizeChatTheme(user?.chatTheme)}
       >
-        <aside className="chat-inbox" aria-label="Contacts and chats">
-          <div className="chat-inbox-head">
-            <div className="chat-inbox-title-row">
-              <h1>Messages</h1>
-              <Button
-                type="button"
-                size="sm"
-                variant="tonal"
-                onClick={() => {
-                  setGroupOpen((v) => !v);
-                  setSideTab("people");
-                  if (!people.length) void loadPeople("");
-                }}
-              >
-                {groupOpen ? "Cancel" : "New group"}
-              </Button>
-            </div>
-            <label className="chat-search">
-              <span className="chat-visually-hidden">Search</span>
-              <input
-                value={peopleQ}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setPeopleQ(v);
-                  if (sideTab === "people" || groupOpen) void loadPeople(v);
-                }}
-                placeholder="Search name or chat"
-              />
-            </label>
-            {!groupOpen && (
-              <div className="chat-side-tabs chat-side-tabs-3" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={sideTab === "people"}
-                  className={sideTab === "people" ? "is-active" : ""}
-                  onClick={() => switchSideTab("people")}
-                >
-                  People
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={sideTab === "requests"}
-                  className={sideTab === "requests" ? "is-active" : ""}
-                  onClick={() => switchSideTab("requests")}
-                >
-                  Requests
-                  {incomingRequests.length > 0 && (
-                    <span className="chat-unread chat-tab-count">
-                      {incomingRequests.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={sideTab === "chats"}
-                  className={sideTab === "chats" ? "is-active" : ""}
-                  onClick={() => switchSideTab("chats")}
-                >
-                  Chats
-                  {conversations.some((c) => c.unreadCount > 0) && (
-                    <span className="chat-tab-dot" aria-hidden />
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
+        <ChatInbox
+          sideTab={sideTab}
+          tabSlide={tabSlide}
+          peopleQ={peopleQ}
+          setPeopleQ={setPeopleQ}
+          groupOpen={groupOpen}
+          setGroupOpen={setGroupOpen}
+          groupTitle={groupTitle}
+          setGroupTitle={setGroupTitle}
+          picked={picked}
+          setPicked={setPicked}
+          loading={loading}
+          busyPeople={busyPeople}
+          people={people}
+          filteredPeople={filteredPeople}
+          filteredChats={filteredChats}
+          conversations={conversations}
+          incomingRequests={incomingRequests}
+          activeId={activeId}
+          openingId={openingId}
+          requestBusyId={requestBusyId}
+          directPeerIds={directPeerIds}
+          user={user}
+          onSwitchSideTab={switchSideTab}
+          onLoadPeople={(q) => void loadPeople(q)}
+          onInboxTouchStart={onInboxTouchStart}
+          onInboxTouchEnd={onInboxTouchEnd}
+          onCreateGroup={(e) => void createGroup(e)}
+          onOpenDirect={(id) => void openDirect(id)}
+          onAcceptRequest={(id) => void acceptRequest(id)}
+          onRejectRequest={(id) => void rejectRequest(id)}
+          onSelectConversation={setActiveId}
+        />
 
-          {groupOpen && (
-            <form className="chat-group-form" onSubmit={(e) => void createGroup(e)}>
-              <TextField
-                label="Group name"
-                value={groupTitle}
-                onChange={(e) => setGroupTitle(e.target.value)}
-                placeholder="Family, Market friends…"
-                maxLength={60}
-              />
-              <p className="chat-side-hint">Tap people below to add them, then create.</p>
-              <Button
-                type="submit"
-                size="sm"
-                variant="primary"
-                disabled={picked.length < 1 || !groupTitle.trim()}
-              >
-                Create group ({picked.length})
-              </Button>
-            </form>
-          )}
-
-          <div
-            className="chat-inbox-list"
-            onTouchStart={onInboxTouchStart}
-            onTouchEnd={onInboxTouchEnd}
-          >
-            <div
-              key={groupOpen ? "group" : sideTab}
-              className={`chat-inbox-pane is-slide-${tabSlide}`}
-            >
-            {loading && sideTab === "chats" ? (
-              <div className="chat-loading">
-                <Spinner label="Loading chats" />
-              </div>
-            ) : sideTab === "requests" && !groupOpen ? (
-              incomingRequests.length === 0 ? (
-                <p className="chat-side-empty">
-                  No chat requests. When someone wants to message you, Accept or
-                  Reject here.
-                </p>
-              ) : (
-                incomingRequests.map((req) => {
-                  const from = req.fromUser;
-                  const name = from?.name || "Someone";
-                  return (
-                    <div key={req.id} className="chat-request-item">
-                      <span className="chat-avatar" aria-hidden>
-                        {name.charAt(0).toUpperCase()}
-                      </span>
-                      <span className="chat-inbox-text">
-                        <strong>
-                          <span className="chat-name">{name}</span>
-                          {from && (
-                            <span
-                              className={`chat-role-tag role-${from.role || "citizen"}`}
-                            >
-                              {peerRole(from)}
-                            </span>
-                          )}
-                        </strong>
-                        <em>
-                          {req.note?.trim() ||
-                            (from ? placeLine(from) : null) ||
-                            "Wants to chat with you"}
-                        </em>
-                      </span>
-                      <div className="chat-request-actions">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="primary"
-                          disabled={requestBusyId === req.id}
-                          onClick={() => void acceptRequest(req.id)}
-                        >
-                          Accept
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          disabled={requestBusyId === req.id}
-                          onClick={() => void rejectRequest(req.id)}
-                        >
-                          Reject
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })
-              )
-            ) : groupOpen || sideTab === "people" ? (
-              busyPeople && !people.length ? (
-                <div className="chat-loading">
-                  <Spinner label="Loading people" />
-                </div>
-              ) : filteredPeople.length === 0 ? (
-                <p className="chat-side-empty">
-                  No people in your{" "}
-                  {user?.chatPeopleScope === "district"
-                    ? "district"
-                    : user?.chatPeopleScope === "mandal"
-                      ? "mandal"
-                      : "village"}
-                  . Change area under My profile → Chat privacy.
-                </p>
-              ) : (
-                filteredPeople.map((p) => {
-                  const selected = picked.includes(p.id);
-                  const hasChat = directPeerIds.has(p.id);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`chat-inbox-item ${
-                        groupOpen && selected ? "is-active" : ""
-                      } ${openingId === p.id ? "is-opening" : ""}`}
-                      disabled={!!openingId}
-                      onClick={() => {
-                        if (groupOpen) {
-                          setPicked((prev) =>
-                            selected
-                              ? prev.filter((id) => id !== p.id)
-                              : [...prev, p.id],
-                          );
-                          return;
-                        }
-                        void openDirect(p.id);
-                      }}
-                    >
-                      <span className="chat-avatar" aria-hidden>
-                        {p.name.charAt(0).toUpperCase()}
-                      </span>
-                      <span className="chat-inbox-text">
-                        <strong>
-                          <span className="chat-name">{p.name}</span>
-                          <span className={`chat-role-tag role-${p.role || "citizen"}`}>
-                            {peerRole(p)}
-                          </span>
-                        </strong>
-                        <em>
-                          {groupOpen
-                            ? selected
-                              ? "Selected for group"
-                              : placeLine(p) || "Tap to add"
-                            : [
-                                placeLine(p),
-                                hasChat ? "Open chat" : "Send request",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                        </em>
-                      </span>
-                      {groupOpen ? (
-                        <span className="chat-pick">{selected ? "✓" : "+"}</span>
-                      ) : null}
-                    </button>
-                  );
-                })
-              )
-            ) : filteredChats.length === 0 ? (
-              <div className="chat-side-empty">
-                <p>No chats yet.</p>
-                  <Button
-                  type="button"
-                  size="sm"
-                  variant="primary"
-                  onClick={() => switchSideTab("people")}
-                >
-                  Find people
-                </Button>
-              </div>
-            ) : (
-              filteredChats.map((c) => {
-                const peer = chatPeer(c);
-                const roleText =
-                  c.type === "group" ? "Group" : peerRole(peer);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    className={`chat-inbox-item ${c.id === activeId ? "is-active" : ""}`}
-                    onClick={() => setActiveId(c.id)}
-                  >
-                    <span className="chat-avatar" aria-hidden>
-                      {c.title.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="chat-inbox-text">
-                      <strong>
-                        <span className="chat-name">{c.title}</span>
-                        <span
-                          className={`chat-role-tag ${
-                            c.type === "group"
-                              ? "role-group"
-                              : `role-${peer?.role || "citizen"}`
-                          }`}
-                        >
-                          {roleText}
-                        </span>
-                      </strong>
-                      <em>{c.lastMessage?.body || "No messages yet"}</em>
-                    </span>
-                    {c.unreadCount > 0 && (
-                      <span className="chat-unread">{c.unreadCount}</span>
-                    )}
-                  </button>
-                );
-              })
-            )}
-            </div>
-          </div>
-        </aside>
-
-        <section className="chat-thread" aria-label="Conversation">
-          {!active ? (
-            <div className="chat-thread-empty">
-              <div className="chat-thread-empty-card">
-                <span className="chat-avatar chat-avatar-lg" aria-hidden>
-                  M
-                </span>
-                <h2>Pick someone to chat</h2>
-                <p>Choose a person on the left — chat opens here.</p>
-              </div>
-            </div>
-          ) : (
-            <>
-              <header className="chat-thread-head">
-                <button
-                  type="button"
-                  className="chat-back"
-                  onClick={() => setActiveId(null)}
-                  aria-label="Back to chats"
-                  title="Back"
-                >
-                  <IconChevronLeft size={22} />
-                </button>
-                <span className="chat-avatar" aria-hidden>
-                  {active.title.charAt(0).toUpperCase()}
-                </span>
-                <div className="chat-thread-head-text">
-                  <h2>
-                    <span className="chat-name">{active.title}</span>
-                    <span
-                      className={`chat-role-tag ${
-                        active.type === "group"
-                          ? "role-group"
-                          : `role-${peerForCall?.role || "citizen"}`
-                      }`}
-                    >
-                      {active.type === "group"
-                        ? "Group"
-                        : peerRole(peerForCall as ChatPerson)}
-                    </span>
-                  </h2>
-                  <p className="meta !mt-0">
-                    {active.type === "group"
-                      ? `${active.members.length} members`
-                      : peerForCall
-                        ? [
-                            peerForCall.bio?.trim() || null,
-                            placeLine(peerForCall as ChatPerson) || null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "Direct chat"
-                        : "Direct chat"}
-                  </p>
-                </div>
-                <div className="chat-thread-actions">
-                  {peerForCall && (
-                    <button
-                      type="button"
-                      className="chat-icon-btn"
-                      disabled={!!callPeer}
-                      aria-label="Video call"
-                      title="Video call"
-                      onClick={() =>
-                        void beginCall(
-                          { userId: peerForCall.id, name: peerForCall.name },
-                          true,
-                        )
-                      }
-                    >
-                      <IconVideoCall size={20} />
-                    </button>
-                  )}
-                  <div className="chat-menu-wrap">
-                    <button
-                      type="button"
-                      className="chat-icon-btn"
-                      aria-label="Chat menu"
-                      aria-expanded={chatMenuOpen}
-                      title="More"
-                      onClick={() => setChatMenuOpen((o) => !o)}
-                    >
-                      <IconMoreVert size={20} />
-                    </button>
-                    {chatMenuOpen && (
-                      <>
-                        <button
-                          type="button"
-                          className="chat-menu-backdrop"
-                          aria-label="Close menu"
-                          onClick={() => setChatMenuOpen(false)}
-                        />
-                        <div className="chat-menu-popover" role="menu">
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setChatMenuOpen(false);
-                              setClearConfirmOpen(true);
-                            }}
-                          >
-                            Clear chat
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </header>
-
-              <div className="chat-thread-body" ref={threadRef}>
-                {messages.map((m) => {
-                  const mine = m.senderId === user?.id;
-                  const href = assetUrl(m.attachmentUrl);
-                  if (m.attachmentKind === "call") {
-                    const missed = m.attachmentName !== "ended";
-                    return (
-                      <div
-                        key={m.id}
-                        className={`chat-call-history ${missed ? "is-missed" : "is-ended"}`}
-                      >
-                        <span className="chat-call-history-icon" aria-hidden>
-                          {missed ? "📞" : "📹"}
-                        </span>
-                        <span className="chat-call-history-text">
-                          {missed ? "Missed video call" : "Video call"}
-                        </span>
-                        <time>
-                          {new Date(m.createdAt).toLocaleTimeString(undefined, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                      </div>
-                    );
-                  }
-                  return (
-                    <div
-                      key={m.id}
-                      className={`chat-bubble ${mine ? "is-mine" : ""} ${
-                        m.deletedForEveryone ? "is-deleted" : ""
-                      }`}
-                    >
-                      {!m.deletedForEveryone && (
-                        <div className="chat-msg-menu-wrap">
-                          <button
-                            type="button"
-                            className="chat-msg-menu-btn"
-                            aria-label="Message options"
-                            aria-expanded={msgMenuId === m.id}
-                            onClick={() =>
-                              setMsgMenuId((id) => (id === m.id ? null : m.id))
-                            }
-                          >
-                            <IconMoreVert size={16} />
-                          </button>
-                          {msgMenuId === m.id && (
-                            <>
-                              <button
-                                type="button"
-                                className="chat-menu-backdrop"
-                                aria-label="Close menu"
-                                onClick={() => setMsgMenuId(null)}
-                              />
-                              <div
-                                className={`chat-msg-menu ${mine ? "is-mine" : ""}`}
-                                role="menu"
-                              >
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  disabled={deletingMsgId === m.id}
-                                  onClick={() => void deleteMessage(m.id, "me")}
-                                >
-                                  Delete for me
-                                </button>
-                                {mine && (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="is-danger"
-                                    disabled={deletingMsgId === m.id}
-                                    onClick={() => void deleteMessage(m.id, "everyone")}
-                                  >
-                                    Delete for everyone
-                                  </button>
-                                )}
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      )}
-                      {!mine && active.type === "group" && !m.deletedForEveryone && (
-                        <span className="chat-bubble-name">{m.senderName}</span>
-                      )}
-                      {m.deletedForEveryone ? (
-                        <p className="chat-deleted-text">This message was deleted</p>
-                      ) : m.viewOnce ? (
-                        <>
-                          <button
-                            type="button"
-                            className={`chat-view-once-card ${
-                              m.viewOnceOpened ? "is-opened" : ""
-                            } ${m.attachmentKind === "video" ? "is-video" : "is-photo"}`}
-                            disabled={
-                              Boolean(m.viewOnceOpened && m.senderId !== user?.id) ||
-                              openingViewOnceId === m.id
-                            }
-                            onClick={() => void openViewOnce(m)}
-                          >
-                            <span className="chat-view-once-badge" aria-hidden>
-                              ①
-                            </span>
-                            <strong>
-                              {m.viewOnceOpened
-                                ? "Opened"
-                                : m.attachmentKind === "video"
-                                  ? "View once video"
-                                  : "View once photo"}
-                            </strong>
-                            <em>
-                              {m.viewOnceOpened
-                                ? mine
-                                  ? "They opened it"
-                                  : "Already viewed"
-                                : openingViewOnceId === m.id
-                                  ? "Opening…"
-                                  : "Tap to open"}
-                            </em>
-                          </button>
-                          {m.body ? <p>{m.body}</p> : null}
-                        </>
-                      ) : (
-                        <>
-                          {m.attachmentKind === "image" && href && (
-                            <button
-                              type="button"
-                              className="chat-attach-media"
-                              onClick={() =>
-                                setAttachPreview({
-                                  url: href,
-                                  name: m.attachmentName || "Photo",
-                                  kind: "image",
-                                  mime: m.attachmentMime,
-                                })
-                              }
-                            >
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={href} alt={m.attachmentName || "Photo"} />
-                            </button>
-                          )}
-                          {m.attachmentKind === "video" && href && (
-                            <button
-                              type="button"
-                              className="chat-attach-media chat-attach-video-btn"
-                              onClick={() =>
-                                setAttachPreview({
-                                  url: href,
-                                  name: m.attachmentName || "Video",
-                                  kind: "video",
-                                  mime: m.attachmentMime,
-                                })
-                              }
-                            >
-                              <video
-                                src={href}
-                                playsInline
-                                muted
-                                preload="metadata"
-                              />
-                              <span className="chat-attach-play" aria-hidden>
-                                ▶
-                              </span>
-                            </button>
-                          )}
-                          {m.attachmentKind === "file" &&
-                            href &&
-                            (m.attachmentMime || "").startsWith("audio/") && (
-                              <audio className="chat-voice-player" controls preload="metadata" src={href}>
-                                Voice note
-                              </audio>
-                            )}
-                          {m.attachmentKind === "file" &&
-                            href &&
-                            !(m.attachmentMime || "").startsWith("audio/") && (
-                            <button
-                              type="button"
-                              className="chat-attach-file"
-                              onClick={() =>
-                                setAttachPreview({
-                                  url: href,
-                                  name: m.attachmentName || "File",
-                                  kind: "file",
-                                  mime: m.attachmentMime,
-                                })
-                              }
-                            >
-                              <span aria-hidden>📎</span>
-                              <span>{m.attachmentName || "Open file"}</span>
-                            </button>
-                          )}
-                          {m.body ? <p>{m.body}</p> : null}
-                        </>
-                      )}
-                      <span className="chat-bubble-meta">
-                        <time>
-                          {new Date(m.createdAt).toLocaleTimeString(undefined, {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </time>
-                        {mine && !m.deletedForEveryone && (
-                          <span
-                            className={`chat-ticks ${
-                              m.status === "read"
-                                ? "is-read"
-                                : m.status === "delivered"
-                                  ? "is-delivered"
-                                  : "is-sent"
-                            }`}
-                            aria-label={
-                              m.status === "read"
-                                ? "Read"
-                                : m.status === "delivered"
-                                  ? "Delivered"
-                                  : "Sent"
-                            }
-                            title={
-                              m.status === "read"
-                                ? "Read"
-                                : m.status === "delivered"
-                                  ? "Delivered"
-                                  : "Sent"
-                            }
-                          >
-                            {m.status === "sent" ? "✓" : "✓✓"}
-                          </span>
-                        )}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {pendingFile && (
-                <div className="chat-pending">
-                  {pendingPreview && pendingFile.type.startsWith("image/") ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={pendingPreview} alt="" className="chat-pending-thumb" />
-                  ) : pendingPreview && pendingFile.type.startsWith("video/") ? (
-                    <video src={pendingPreview} className="chat-pending-thumb" muted />
-                  ) : (
-                    <span className="chat-pending-file">📎 {pendingFile.name}</span>
-                  )}
-                  {(pendingFile.type.startsWith("image/") ||
-                    pendingFile.type.startsWith("video/")) && (
-                    <button
-                      type="button"
-                      className={`chat-view-once-toggle ${viewOnce ? "is-on" : ""}`}
-                      aria-pressed={viewOnce}
-                      title="View once"
-                      onClick={() => setViewOnce((v) => !v)}
-                    >
-                      ① View once
-                    </button>
-                  )}
-                  <button type="button" onClick={clearPendingFile} aria-label="Remove file">
-                    ×
-                  </button>
-                </div>
-              )}
-
-              {emojiOpen && (
-                <div className="chat-emoji-panel" role="listbox" aria-label="Emojis">
-                  {CHAT_EMOJIS.map((emoji, i) => (
-                    <button
-                      key={`${emoji}-${i}`}
-                      type="button"
-                      className="chat-emoji-btn"
-                      onClick={() => insertEmoji(emoji)}
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <form className="chat-send" onSubmit={(e) => void sendMessage(e)}>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  className="chat-visually-hidden"
-                  accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip,audio/*"
-                  onChange={(e) => onPickFile(e.target.files?.[0] || null)}
-                />
-                <div className="chat-compose-field">
-                  <button
-                    type="button"
-                    className={`chat-tool-btn ${emojiOpen ? "is-active" : ""}`}
-                    aria-label="Emoji"
-                    aria-pressed={emojiOpen}
-                    onClick={() => setEmojiOpen((v) => !v)}
-                  >
-                    <IconEmoji size={20} />
-                  </button>
-                  <input
-                    ref={draftRef}
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder={pendingFile ? "Add a caption…" : "Type a message"}
-                    maxLength={2000}
-                    disabled={!token}
-                    onFocus={() => setEmojiOpen(false)}
-                  />
-                  <button
-                    type="button"
-                    className={`chat-tool-btn ${recording ? "is-recording" : ""}`}
-                    aria-label={recording ? "Stop voice note" : "Record voice note"}
-                    aria-pressed={recording}
-                    disabled={uploading}
-                    onClick={() => void toggleVoiceNote()}
-                  >
-                    {recording ? "■" : "🎙"}
-                  </button>
-                  <button
-                    type="button"
-                    className="chat-tool-btn"
-                    aria-label="Attach file"
-                    disabled={uploading}
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    <IconAttach size={20} />
-                  </button>
-                </div>
-                <button
-                  type="submit"
-                  className="chat-send-btn"
-                  disabled={sending || uploading || (!draft.trim() && !pendingFile)}
-                  aria-label={uploading ? "Uploading" : "Send"}
-                  title={uploading ? "Uploading…" : "Send"}
-                >
-                  <IconSend size={18} />
-                </button>
-              </form>
-            </>
-          )}
-        </section>
+        <ChatThread
+          active={active}
+          messages={messages}
+          user={user}
+          peerForCall={peerForCall}
+          callPeer={callPeer}
+          threadRef={threadRef}
+          chatMenuOpen={chatMenuOpen}
+          setChatMenuOpen={setChatMenuOpen}
+          setClearConfirmOpen={setClearConfirmOpen}
+          onBack={() => setActiveId(null)}
+          onBeginCall={(peer, isCaller) => void beginCall(peer, isCaller)}
+          msgMenuId={msgMenuId}
+          setMsgMenuId={setMsgMenuId}
+          deletingMsgId={deletingMsgId}
+          openingViewOnceId={openingViewOnceId}
+          onDeleteMessage={(id, scope) => void deleteMessage(id, scope)}
+          onOpenViewOnce={(m) => void openViewOnce(m)}
+          onAttachPreview={setAttachPreview}
+          draft={draft}
+          setDraft={setDraft}
+          draftRef={draftRef}
+          fileRef={fileRef}
+          token={token}
+          pendingFile={pendingFile}
+          pendingPreview={pendingPreview}
+          viewOnce={viewOnce}
+          setViewOnce={setViewOnce}
+          emojiOpen={emojiOpen}
+          setEmojiOpen={setEmojiOpen}
+          recording={recording}
+          sending={sending}
+          uploading={uploading}
+          onPickFile={onPickFile}
+          onClearPendingFile={clearPendingFile}
+          onInsertEmoji={insertEmoji}
+          onToggleVoiceNote={() => void toggleVoiceNote()}
+          onSendMessage={(e) => void sendMessage(e)}
+        />
       </div>
 
       {callPeer && (
-        <div
-          className="chat-call-screen is-active"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Video call"
-        >
-          <div className="chat-call-screen-inner is-active-inner">
-            <p className="chat-call-screen-label">
-              {callStatus || "Connecting…"}
-            </p>
-            <h2 className="chat-call-screen-name">{callPeer.name}</h2>
-            <div className="chat-call-videos">
-              <video ref={remoteVideoRef} className="chat-call-remote" playsInline autoPlay />
-              <video
-                ref={localVideoRef}
-                className="chat-call-local"
-                playsInline
-                autoPlay
-                muted
-              />
-            </div>
-            <div className="chat-call-actions">
-              <button
-                type="button"
-                className="chat-call-fab is-decline"
-                onClick={() => endCallLocal("Call ended")}
-                aria-label="End call"
-              >
-                <IconCallEnd size={28} />
-                <span>End</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ChatCallScreen
+          callPeer={callPeer}
+          callStatus={callStatus}
+          localVideoRef={localVideoRef}
+          remoteVideoRef={remoteVideoRef}
+          onEndCall={() => endCallLocal("Call ended")}
+        />
       )}
 
       {attachPreview && (
-        <div
-          className="chat-preview-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Attachment preview"
-          onClick={() => setAttachPreview(null)}
-        >
-          <div
-            className="chat-preview-panel"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header className="chat-preview-head">
-              <div className="chat-preview-title">
-                <strong>{attachPreview.name}</strong>
-                <em>
-                  {attachPreview.kind === "image"
-                    ? "Photo"
-                    : attachPreview.kind === "video"
-                      ? "Video"
-                      : attachPreview.mime || "File"}
-                </em>
-              </div>
-              <button
-                type="button"
-                className="chat-preview-close"
-                aria-label="Close preview"
-                onClick={() => setAttachPreview(null)}
-              >
-                ×
-              </button>
-            </header>
-
-            <div className="chat-preview-body">
-              {attachPreview.kind === "image" && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={attachPreview.url} alt={attachPreview.name} />
-              )}
-              {attachPreview.kind === "video" && (
-                <video
-                  src={attachPreview.url}
-                  controls
-                  playsInline
-                  autoPlay
-                />
-              )}
-              {attachPreview.kind === "file" &&
-                (attachPreview.mime?.includes("pdf") ||
-                attachPreview.name.toLowerCase().endsWith(".pdf") ? (
-                  <iframe
-                    title={attachPreview.name}
-                    src={attachPreview.url}
-                    className="chat-preview-frame"
-                  />
-                ) : attachPreview.mime?.startsWith("audio/") ? (
-                  <audio src={attachPreview.url} controls className="chat-preview-audio" />
-                ) : (
-                  <div className="chat-preview-file-card">
-                    <span aria-hidden>📎</span>
-                    <p>{attachPreview.name}</p>
-                    <em>Preview not available for this file type.</em>
-                  </div>
-                ))}
-            </div>
-
-            <footer className="chat-preview-actions">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setAttachPreview(null)}
-              >
-                Close
-              </Button>
-              <a
-                href={attachPreview.url}
-                download={attachPreview.name}
-                className="chat-preview-download"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Download
-              </a>
-            </footer>
-          </div>
-        </div>
+        <ChatAttachmentPreview
+          attachPreview={attachPreview}
+          onClose={() => setAttachPreview(null)}
+        />
       )}
 
       {clearConfirmOpen && active && (
-        <div
-          className="chat-preview-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Clear chat"
-          onClick={() => !clearing && setClearConfirmOpen(false)}
-        >
-          <div
-            className="chat-clear-panel"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3>Clear this chat?</h3>
-            <p>
-              Messages will be removed from your view only. {active.title} will
-              still see the chat history.
-            </p>
-            <div className="chat-clear-actions">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={clearing}
-                onClick={() => setClearConfirmOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="primary"
-                disabled={clearing}
-                onClick={() => void clearChatHistory()}
-              >
-                {clearing ? "Clearing…" : "Clear chat"}
-              </Button>
-            </div>
-          </div>
-        </div>
+        <ChatClearConfirm
+          active={active}
+          clearing={clearing}
+          onCancel={() => setClearConfirmOpen(false)}
+          onConfirm={() => void clearChatHistory()}
+        />
       )}
     </div>
   );

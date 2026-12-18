@@ -1,23 +1,79 @@
 import type { Server as HttpServer } from "http";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { Redis } from "ioredis";
 import { Server } from "socket.io";
-import jwt from "jsonwebtoken";
 import { nanoid } from "nanoid";
 import { env } from "../../config/env.js";
+import { getRedis } from "../cache/redis.js";
 import { query } from "../database/postgres.js";
+import { isAccessJtiRevoked } from "../security/accessDenylist.js";
+import { verifyAccessToken } from "../middleware/auth.middleware.js";
 import type { Job, LiveJoinRequest, LiveSession } from "../types/models.js";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin"]);
 
 let io: Server | null = null;
 
-/** Track ringing/answered calls so we can write chat history */
-const callSessions = new Map<
-  string,
-  { conversationId: string; callerId: string; calleeId: string; answered: boolean }
->();
+type CallSession = {
+  conversationId: string;
+  callerId: string;
+  calleeId: string;
+  answered: boolean;
+};
+
+/**
+ * In-process call state plus optional Redis (REDIS_URL) for multi-instance.
+ * Keys: rt:call:{sortedUserPair} with TTL — read-through when this process misses memory.
+ */
+const callSessions = new Map<string, CallSession>();
+const CALL_SESSION_TTL_SEC = 2 * 60 * 60;
+const CALL_REDIS_PREFIX = "rt:call:";
 
 function callSessionKey(a: string, b: string) {
   return [a, b].sort().join(":");
+}
+
+async function persistCallSession(key: string, session: CallSession) {
+  callSessions.set(key, session);
+  const redis = getRedis();
+  if (!redis) return;
+  try {
+    await redis.set(
+      `${CALL_REDIS_PREFIX}${key}`,
+      JSON.stringify(session),
+      "EX",
+      CALL_SESSION_TTL_SEC,
+    );
+  } catch {
+    /* in-memory fallback */
+  }
+}
+
+async function loadCallSession(key: string): Promise<CallSession | undefined> {
+  const local = callSessions.get(key);
+  if (local) return local;
+  const redis = getRedis();
+  if (!redis) return undefined;
+  try {
+    const raw = await redis.get(`${CALL_REDIS_PREFIX}${key}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as CallSession;
+    callSessions.set(key, parsed);
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+async function clearCallSession(key: string) {
+  callSessions.delete(key);
+  const redis = getRedis();
+  if (!redis) return;
+  try {
+    await redis.del(`${CALL_REDIS_PREFIX}${key}`);
+  } catch {
+    /* ignore */
+  }
 }
 
 async function recordCallHistory(opts: {
@@ -73,6 +129,27 @@ function districtRoom(district: string) {
   return `district:${district.trim().toLowerCase()}`;
 }
 
+async function attachRedisAdapter(server: Server) {
+  if (!env.redisUrl) return;
+  try {
+    const pubClient = new Redis(env.redisUrl, {
+      maxRetriesPerRequest: 1,
+      enableReadyCheck: true,
+      lazyConnect: true,
+      connectTimeout: 2_000,
+    });
+    const subClient = pubClient.duplicate();
+    await Promise.all([pubClient.connect(), subClient.connect()]);
+    server.adapter(createAdapter(pubClient, subClient));
+    console.log("[socket] Redis adapter enabled for multi-instance fan-out");
+  } catch (err) {
+    console.warn(
+      "[socket] Redis adapter unavailable — single-process mode:",
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
+
 export function initSocket(httpServer: HttpServer) {
   io = new Server(httpServer, {
     path: "/socket.io",
@@ -81,6 +158,8 @@ export function initSocket(httpServer: HttpServer) {
       credentials: true,
     },
   });
+
+  void attachRedisAdapter(io);
 
   io.use(async (socket, next) => {
     try {
@@ -92,10 +171,13 @@ export function initSocket(httpServer: HttpServer) {
         "";
       if (!token) return next(new Error("Unauthorized"));
 
-      const payload = jwt.verify(token, env.jwtSecret) as { sub: string };
+      const claims = verifyAccessToken(token);
+      if (!claims) return next(new Error("Unauthorized"));
+      if (await isAccessJtiRevoked(claims.jti)) return next(new Error("Unauthorized"));
+
       const userRes = await query(
         `SELECT id, role, district, state FROM users WHERE id = $1`,
-        [payload.sub],
+        [claims.sub],
       );
       if (!userRes.rowCount) return next(new Error("Unauthorized"));
 
@@ -313,19 +395,21 @@ export function initSocket(httpServer: HttpServer) {
         const key = callSessionKey(userId, toUserId);
 
         if (action === "invite" && conversationId) {
-          callSessions.set(key, {
+          void persistCallSession(key, {
             conversationId,
             callerId: userId,
             calleeId: toUserId,
             answered: false,
           });
         } else if (action === "accept") {
-          const session = callSessions.get(key);
-          if (session) session.answered = true;
+          void loadCallSession(key).then((session) => {
+            if (!session) return;
+            session.answered = true;
+            void persistCallSession(key, session);
+          });
         } else if (action === "reject" || action === "cancel" || action === "end") {
-          const session = callSessions.get(key);
-          // Only the first hangup/decline writes history (avoid duplicates)
-          if (session) {
+          void loadCallSession(key).then((session) => {
+            if (!session) return;
             const status =
               action === "end" && session.answered ? "ended" : "missed";
             void recordCallHistory({
@@ -333,8 +417,8 @@ export function initSocket(httpServer: HttpServer) {
               actorId: userId,
               status,
             }).catch(() => undefined);
-            callSessions.delete(key);
-          }
+            void clearCallSession(key);
+          });
         }
 
         io!.to(`user:${toUserId}`).emit("chat:call", {
@@ -361,6 +445,15 @@ export function initSocket(httpServer: HttpServer) {
 
 export function getIO() {
   return io;
+}
+
+export async function closeSocketServer(): Promise<void> {
+  const server = io;
+  io = null;
+  if (!server) return;
+  await new Promise<void>((resolve) => {
+    server.close(() => resolve());
+  });
 }
 
 export function emitLocalAlert(alert: unknown) {

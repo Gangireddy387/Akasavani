@@ -1,0 +1,818 @@
+/* ─── Design tokens — Material-style roles + legacy aliases ─── */
+/* Roles: primary / secondary / tertiary / background / surface / outline / error / success */
+:root,
+html[data-appearance="coastal"] {
+  --primary: #127a93;
+  --on-primary: #ffffff;
+  --primary-container: #e3f4f8;
+  --on-primary-container: #0a3540;
+
+  --secondary: #0a3540;
+  --on-secondary: #ffffff;
+  --secondary-container: #d7ebee;
+  --on-secondary-container: #0a3540;
+
+  --tertiary: #d9841f;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #f8ead6;
+  --on-tertiary-container: #6b3d08;
+
+  --background: #f5f8f9;
+  --on-background: #122026;
+  --surface: #ffffff;
+  --on-surface: #122026;
+  --surface-variant: #eef3f5;
+  --on-surface-variant: #4a5c64;
+
+  --outline: rgba(16, 26, 30, 0.12);
+  --outline-strong: rgba(16, 26, 30, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #287248;
+  --on-success: #ffffff;
+  --success-container: #e4f2ea;
+  --on-success-container: #1a4d30;
+
+  --shadow: 0 8px 28px rgba(10, 53, 64, 0.08);
+  --page-bg:
+    radial-gradient(circle at 8% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 32%),
+    radial-gradient(circle at 94% 6%, color-mix(in srgb, var(--tertiary) 12%, transparent), transparent 28%),
+    linear-gradient(180deg, var(--background) 0%, #eef4f6 50%, #f3efe8 100%);
+
+  /* Legacy aliases → roles (do not invent new button colors) */
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #f3efe8;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #6b7c84;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Manrope", "Segoe UI", sans-serif;
+
+  /* Fluid type */
+  --fs-xs: clamp(0.6875rem, 0.2vw + 0.65rem, 0.75rem);
+  --fs-sm: clamp(0.75rem, 0.25vw + 0.7rem, 0.8125rem);
+  --fs-md: clamp(0.8125rem, 0.3vw + 0.75rem, 0.9375rem);
+  --fs-lg: clamp(0.9375rem, 0.4vw + 0.85rem, 1.0625rem);
+  --fs-xl: clamp(1.05rem, 0.6vw + 0.9rem, 1.25rem);
+  --fs-2xl: clamp(1.2rem, 1vw + 0.95rem, 1.55rem);
+  --fs-3xl: clamp(1.35rem, 1.4vw + 1rem, 1.85rem);
+  --fs-hero: clamp(1.6rem, 2.2vw + 1rem, 2.5rem);
+
+  /* Fluid space */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: clamp(0.55rem, 0.4vw + 0.45rem, 0.75rem);
+  --space-4: clamp(0.7rem, 0.5vw + 0.55rem, 1rem);
+  --space-5: clamp(0.9rem, 0.7vw + 0.7rem, 1.25rem);
+  --space-6: clamp(1.1rem, 1vw + 0.8rem, 1.6rem);
+  --space-page: clamp(0.7rem, 0.8vw + 0.5rem, 1.15rem);
+  --space-panel: clamp(0.85rem, 0.9vw + 0.6rem, 1.35rem);
+  --space-card: clamp(0.8rem, 0.8vw + 0.55rem, 1.2rem);
+  --shell-x: clamp(0.6rem, 2vw, 2rem);
+  --shell-y: clamp(0.55rem, 1.2vw, 1.5rem);
+  --nav-h: 3.75rem;
+
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-panel: 0;
+  --radius-card: 0;
+  --radius: 0;
+}
+
+/* Monsoon — forest civic */
+html[data-appearance="monsoon"] {
+  --primary: #1f7a52;
+  --on-primary: #ffffff;
+  --primary-container: #e3f3eb;
+  --on-primary-container: #0d3d2e;
+
+  --secondary: #0d3d2e;
+  --on-secondary: #ffffff;
+  --secondary-container: #d6ebe0;
+  --on-secondary-container: #0d3d2e;
+
+  --tertiary: #c9782a;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #f6ead8;
+  --on-tertiary-container: #6b3d08;
+
+  --background: #f3f7f5;
+  --on-background: #13241c;
+  --surface: #ffffff;
+  --on-surface: #13241c;
+  --surface-variant: #eef3f0;
+  --on-surface-variant: #4a6356;
+
+  --outline: rgba(13, 61, 46, 0.12);
+  --outline-strong: rgba(13, 61, 46, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #1f7a52;
+  --on-success: #ffffff;
+  --success-container: #e3f3eb;
+  --on-success-container: #0d3d2e;
+
+  --shadow: 0 8px 28px rgba(13, 61, 46, 0.08);
+  --page-bg:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 34%),
+    radial-gradient(circle at 92% 8%, color-mix(in srgb, var(--tertiary) 12%, transparent), transparent 30%),
+    linear-gradient(180deg, var(--background) 0%, #eef4f1 55%, #f2f6f4 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #eef2ef;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #6b8174;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Leaf — soft green WhatsApp */
+html[data-appearance="leaf"] {
+  --primary: #1f7a52;
+  --on-primary: #ffffff;
+  --primary-container: #e3f3eb;
+  --on-primary-container: #0d3d2e;
+
+  --secondary: #0d3d2e;
+  --on-secondary: #ffffff;
+  --secondary-container: #d6ebe0;
+  --on-secondary-container: #0d3d2e;
+
+  --tertiary: #c9782a;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #f6ead8;
+  --on-tertiary-container: #6b3d08;
+
+  --background: #eef5f0;
+  --on-background: #13241c;
+  --surface: #ffffff;
+  --on-surface: #13241c;
+  --surface-variant: #e8efe9;
+  --on-surface-variant: #4a6356;
+
+  --outline: rgba(13, 61, 46, 0.12);
+  --outline-strong: rgba(13, 61, 46, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #1f7a52;
+  --on-success: #ffffff;
+  --success-container: #e3f3eb;
+  --on-success-container: #0d3d2e;
+
+  --shadow: 0 8px 28px rgba(13, 61, 46, 0.08);
+  --page-bg:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 34%),
+    linear-gradient(180deg, #eef5f0 0%, #e8efe9 55%, #f3f7f5 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #e8efe9;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #6b8174;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Classic — warm WhatsApp sand */
+html[data-appearance="classic"] {
+  --primary: #128c7e;
+  --on-primary: #ffffff;
+  --primary-container: #dcf8c6;
+  --on-primary-container: #075e54;
+
+  --secondary: #075e54;
+  --on-secondary: #ffffff;
+  --secondary-container: #d0ebe6;
+  --on-secondary-container: #075e54;
+
+  --tertiary: #d4a017;
+  --on-tertiary: #1a1200;
+  --tertiary-container: #f7ecd0;
+  --on-tertiary-container: #6b4e08;
+
+  --background: #f3eee6;
+  --on-background: #1c1814;
+  --surface: #ffffff;
+  --on-surface: #1c1814;
+  --surface-variant: #ece5dd;
+  --on-surface-variant: #5c534a;
+
+  --outline: rgba(28, 24, 20, 0.12);
+  --outline-strong: rgba(28, 24, 20, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #128c7e;
+  --on-success: #ffffff;
+  --success-container: #dcf8c6;
+  --on-success-container: #075e54;
+
+  --shadow: 0 8px 28px rgba(7, 94, 84, 0.1);
+  --page-bg:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 32%),
+    linear-gradient(180deg, #f3eee6 0%, #ece5dd 50%, #f7f3ee 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #ece5dd;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #7a7168;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Ocean — cool blue */
+html[data-appearance="ocean"] {
+  --primary: #0288d1;
+  --on-primary: #ffffff;
+  --primary-container: #c8e7ff;
+  --on-primary-container: #01579b;
+
+  --secondary: #01579b;
+  --on-secondary: #ffffff;
+  --secondary-container: #d4eaf8;
+  --on-secondary-container: #01579b;
+
+  --tertiary: #00acc1;
+  --on-tertiary: #00363d;
+  --tertiary-container: #d5f3f7;
+  --on-tertiary-container: #006064;
+
+  --background: #eef5fa;
+  --on-background: #0d2137;
+  --surface: #ffffff;
+  --on-surface: #0d2137;
+  --surface-variant: #d9eaf5;
+  --on-surface-variant: #4a6275;
+
+  --outline: rgba(13, 33, 55, 0.12);
+  --outline-strong: rgba(13, 33, 55, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #2f7d5b;
+  --on-success: #ffffff;
+  --success-container: #e5f2eb;
+  --on-success-container: #1a4d30;
+
+  --shadow: 0 8px 28px rgba(1, 87, 155, 0.1);
+  --page-bg:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 34%),
+    linear-gradient(180deg, #eef5fa 0%, #d9eaf5 55%, #f2f7fb 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #d9eaf5;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #6d8496;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Dusk — purple mist */
+html[data-appearance="dusk"] {
+  --primary: #7e57c2;
+  --on-primary: #ffffff;
+  --primary-container: #e4d4f5;
+  --on-primary-container: #4527a0;
+
+  --secondary: #4527a0;
+  --on-secondary: #ffffff;
+  --secondary-container: #ddd0f0;
+  --on-secondary-container: #4527a0;
+
+  --tertiary: #ec407a;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #f8d7e4;
+  --on-tertiary-container: #880e4f;
+
+  --background: #f4f0f8;
+  --on-background: #1e1233;
+  --surface: #ffffff;
+  --on-surface: #1e1233;
+  --surface-variant: #e8e0f0;
+  --on-surface-variant: #5c5270;
+
+  --outline: rgba(30, 18, 51, 0.12);
+  --outline-strong: rgba(30, 18, 51, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #2f7d5b;
+  --on-success: #ffffff;
+  --success-container: #e5f2eb;
+  --on-success-container: #1a4d30;
+
+  --shadow: 0 8px 28px rgba(69, 39, 160, 0.1);
+  --page-bg:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 34%),
+    linear-gradient(180deg, #f4f0f8 0%, #e8e0f0 55%, #f7f4fb 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #e8e0f0;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #7a7190;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Warm / Sunset */
+html[data-appearance="warm"] {
+  --primary: #ef6c00;
+  --on-primary: #ffffff;
+  --primary-container: #ffe0c2;
+  --on-primary-container: #bf360c;
+
+  --secondary: #bf360c;
+  --on-secondary: #ffffff;
+  --secondary-container: #ffd8c4;
+  --on-secondary-container: #bf360c;
+
+  --tertiary: #f9a825;
+  --on-tertiary: #3e2723;
+  --tertiary-container: #fff0c2;
+  --on-tertiary-container: #6d4c00;
+
+  --background: #faf3ec;
+  --on-background: #2b1a10;
+  --surface: #ffffff;
+  --on-surface: #2b1a10;
+  --surface-variant: #f6e7d8;
+  --on-surface-variant: #6e5544;
+
+  --outline: rgba(43, 26, 16, 0.12);
+  --outline-strong: rgba(43, 26, 16, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #2f7d5b;
+  --on-success: #ffffff;
+  --success-container: #e5f2eb;
+  --on-success-container: #1a4d30;
+
+  --shadow: 0 8px 28px rgba(191, 54, 12, 0.1);
+  --page-bg:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 34%),
+    linear-gradient(180deg, #faf3ec 0%, #f6e7d8 55%, #fcf7f2 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #f6e7d8;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #8a6f5c;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Night — dark teal */
+html[data-appearance="night"] {
+  --primary: #00a884;
+  --on-primary: #04140f;
+  --primary-container: #005c4b;
+  --on-primary-container: #d1f5eb;
+
+  --secondary: #8696a0;
+  --on-secondary: #0b141a;
+  --secondary-container: #202c33;
+  --on-secondary-container: #e9edef;
+
+  --tertiary: #53bdeb;
+  --on-tertiary: #04202b;
+  --tertiary-container: #0b4f6c;
+  --on-tertiary-container: #d4f0fb;
+
+  --background: #0b141a;
+  --on-background: #e9edef;
+  --surface: #111b21;
+  --on-surface: #e9edef;
+  --surface-variant: #1f2c34;
+  --on-surface-variant: #8696a0;
+
+  --outline: rgba(233, 237, 239, 0.12);
+  --outline-strong: rgba(233, 237, 239, 0.22);
+
+  --error: #f97066;
+  --on-error: #3b0a08;
+  --error-container: #5c1a16;
+  --on-error-container: #fecdca;
+
+  --success: #00a884;
+  --on-success: #04140f;
+  --success-container: #005c4b;
+  --on-success-container: #d1f5eb;
+
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  --page-bg:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 36%),
+    linear-gradient(180deg, #0b141a 0%, #111b21 55%, #0b141a 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #1f2c34;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #8696a0;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* Harbor — slate + sea glass */
+html[data-appearance="harbor"] {
+  --primary: #2a7f8f;
+  --on-primary: #ffffff;
+  --primary-container: #e4f1f4;
+  --on-primary-container: #152238;
+
+  --secondary: #152238;
+  --on-secondary: #ffffff;
+  --secondary-container: #d9e6ec;
+  --on-secondary-container: #152238;
+
+  --tertiary: #d17a2a;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #f7e8d8;
+  --on-tertiary-container: #6b3d08;
+
+  --background: #f4f6f8;
+  --on-background: #152033;
+  --surface: #ffffff;
+  --on-surface: #152033;
+  --surface-variant: #eef2f5;
+  --on-surface-variant: #4d5b6e;
+
+  --outline: rgba(21, 34, 56, 0.12);
+  --outline-strong: rgba(21, 34, 56, 0.22);
+
+  --error: #b42318;
+  --on-error: #ffffff;
+  --error-container: #fef3f2;
+  --on-error-container: #912018;
+
+  --success: #2f7d5b;
+  --on-success: #ffffff;
+  --success-container: #e5f2eb;
+  --on-success-container: #1a4d30;
+
+  --shadow: 0 8px 28px rgba(21, 34, 56, 0.1);
+  --page-bg:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 34%),
+    radial-gradient(circle at 90% 10%, color-mix(in srgb, var(--tertiary) 10%, transparent), transparent 28%),
+    linear-gradient(180deg, var(--background) 0%, #eef2f5 50%, #f3f5f7 100%);
+
+  --sky: var(--primary);
+  --sky-deep: var(--on-primary-container);
+  --sky-soft: var(--primary-container);
+  --sand: #eef1f4;
+  --ink: var(--on-background);
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #6d7b8c;
+  --amber: var(--tertiary);
+  --amber-soft: var(--tertiary-container);
+  --leaf: var(--success);
+  --leaf-soft: var(--success-container);
+  --mist: var(--surface-variant);
+  --line: var(--outline);
+}
+
+/* ─── Shared system tokens (all appearances) ─── */
+:root,
+html[data-appearance] {
+  /* Interaction states */
+  --state-hover: color-mix(in srgb, var(--primary) 10%, transparent);
+  --state-pressed: color-mix(in srgb, var(--primary) 16%, transparent);
+  --state-focus: color-mix(in srgb, var(--primary) 28%, transparent);
+  --state-focus-ring: color-mix(in srgb, var(--primary) 14%, transparent);
+  --state-selected: var(--primary-container);
+  --state-selected-fg: var(--on-primary-container);
+  --state-disabled: 0.48;
+
+  /* Elevation */
+  --elevation-0: none;
+  --elevation-1: 0 2px 8px color-mix(in srgb, var(--on-background) 6%, transparent);
+  --elevation-2: 0 8px 28px color-mix(in srgb, var(--on-background) 10%, transparent);
+  --elevation-3: 0 16px 40px color-mix(in srgb, var(--on-background) 14%, transparent);
+  --shadow: var(--elevation-2);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-normal: 200ms;
+  --duration-slow: 320ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Icons */
+  --icon-sm: 16px;
+  --icon-md: 18px;
+  --icon-lg: 22px;
+  --icon-stroke: 1.75;
+
+  /* Inverse (on dark / hero) */
+  --inverse-surface: var(--on-primary-container);
+  --on-inverse: #ffffff;
+  --inverse-muted: color-mix(in srgb, var(--on-inverse) 72%, transparent);
+
+  /* Feed / category accents (theme-aware) */
+  --tone-news: var(--primary);
+  --tone-incident: var(--error);
+  --tone-civic: var(--success);
+  --tone-general: var(--tertiary);
+  --tone-job: color-mix(in srgb, var(--primary) 55%, var(--secondary));
+  --tone-event: color-mix(in srgb, var(--tertiary) 65%, var(--primary));
+
+  /* Info (maps to primary unless overridden) */
+  --info: var(--primary);
+  --on-info: var(--on-primary);
+  --info-container: var(--primary-container);
+  --on-info-container: var(--on-primary-container);
+}
+
+/* Dark scheme — remaps surfaces; keeps appearance hue family */
+html[data-scheme="dark"] {
+  color-scheme: dark;
+
+  --background: #0f1618;
+  --on-background: #e8eef0;
+  --surface: #171f22;
+  --on-surface: #e8eef0;
+  --surface-variant: #222b2f;
+  --on-surface-variant: #a8b6bc;
+
+  --outline: rgba(232, 238, 240, 0.14);
+  --outline-strong: rgba(232, 238, 240, 0.28);
+
+  --primary-container: color-mix(in srgb, var(--primary) 28%, #121a1c);
+  --on-primary-container: #d7f0f6;
+  --secondary-container: color-mix(in srgb, var(--secondary) 35%, #121a1c);
+  --on-secondary-container: #dce8ec;
+  --tertiary-container: color-mix(in srgb, var(--tertiary) 28%, #1a1410);
+  --on-tertiary-container: #f6e4cc;
+
+  --error-container: #3b1511;
+  --on-error-container: #fecaca;
+  --success-container: #123024;
+  --on-success-container: #bbf7d0;
+
+  --page-bg:
+    radial-gradient(circle at 10% 0%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 36%),
+    radial-gradient(circle at 90% 8%, color-mix(in srgb, var(--tertiary) 12%, transparent), transparent 30%),
+    linear-gradient(180deg, #0c1214 0%, var(--background) 55%, #12191c 100%);
+
+  --sky-soft: var(--primary-container);
+  --sky-deep: var(--on-primary-container);
+  --mist: var(--surface-variant);
+  --sand: #1a2226;
+  --text: var(--on-surface);
+  --text-muted: var(--on-surface-variant);
+  --text-soft: #8a9aa2;
+  --line: var(--outline);
+  --amber-soft: var(--tertiary-container);
+  --leaf-soft: var(--success-container);
+
+  --inverse-surface: #e8eef0;
+  --on-inverse: #0f1618;
+  --inverse-muted: color-mix(in srgb, var(--on-inverse) 65%, transparent);
+
+  --state-hover: color-mix(in srgb, var(--primary) 18%, transparent);
+  --state-pressed: color-mix(in srgb, var(--primary) 26%, transparent);
+  --state-focus: color-mix(in srgb, var(--primary) 45%, transparent);
+  --state-focus-ring: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Flat corners app-wide — no rounded UI */
+*,
+*::before,
+*::after {
+  border-radius: 0 !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  min-height: 100dvh;
+  color: var(--on-background);
+  background: var(--page-bg);
+  font-family: var(--font-body);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Appearance picker */
+.appearance-picker-head {
+  margin-bottom: 0.75rem;
+}
+
+.appearance-grid {
+  display: grid;
+  gap: 0.55rem;
+  grid-template-columns: repeat(auto-fill, minmax(8.2rem, 1fr));
+}
+
+@media (min-width: 560px) {
+  .appearance-grid {
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  }
+}
+
+.appearance-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0.7rem 0.75rem;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.appearance-card:hover {
+  border-color: var(--sky);
+}
+
+.appearance-card.is-active {
+  border-color: var(--sky-deep);
+  box-shadow: inset 0 0 0 1px var(--sky-deep);
+  background: var(--sky-soft);
+}
+
+.appearance-swatches {
+  display: flex;
+  gap: 0.28rem;
+}
+
+.appearance-swatches i {
+  display: block;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.appearance-name {
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--text);
+}
+
+.appearance-tag {
+  font-size: var(--fs-xs);
+  color: var(--text-soft);
+  line-height: 1.35;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+input,
+textarea,
+select,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary {
+  cursor: pointer;
+}
+
+::placeholder {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+img,
+canvas,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Keep SVG icons from collapsing inside flex/nav (height:auto flattens them). */
+svg {
+  max-width: 100%;
+  flex-shrink: 0;
+}
+
+.nav-svg-icon {
+  display: block !important;
+  max-width: none !important;
+  max-height: none !important;
+  flex-shrink: 0 !important;
+}
+
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  color: var(--sky-deep);
+  line-height: 1.15;
+}
+
+.glass {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border: 1px solid var(--outline);
+  backdrop-filter: blur(12px);
+  box-shadow: var(--elevation-1);
+}
+

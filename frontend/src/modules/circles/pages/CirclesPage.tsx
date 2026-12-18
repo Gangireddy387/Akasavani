@@ -1,7 +1,10 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import "@/styles/06-circles.css";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api, type Circle, type Post } from "@/shared/services/api-client";
+import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { canCreateCircle } from "@/shared/utils/roles";
@@ -49,9 +52,12 @@ function categoryTone(category: string) {
 
 export default function CirclesPage() {
   const { token, user, locale, refresh } = useAuth();
+  const district = user?.location.district;
   const [circles, setCircles] = useState<Circle[]>([]);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
+  const [appliedQ, setAppliedQ] = useState("");
+  const [appliedCategory, setAppliedCategory] = useState("");
   const [scope, setScope] = useState<"all" | "joined">("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -60,7 +66,6 @@ export default function CirclesPage() {
   const [leaveTarget, setLeaveTarget] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createName, setCreateName] = useState("");
@@ -80,33 +85,61 @@ export default function CirclesPage() {
     .join(", ");
   const defaultRegion = place;
 
-  async function load(search = q, cat = category) {
-    const district = user?.location.district;
-    if (!district) {
-      setCircles([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
+  const circlesQueryKey = district
+    ? `circles:${district}:${appliedQ}:${appliedCategory}`
+    : null;
+  const {
+    data: circlesData,
+    error: circlesError,
+    isLoading: circlesLoading,
+    refetch: refetchCircles,
+  } = useApiQuery(
+    circlesQueryKey,
+    async () => {
       const params = new URLSearchParams();
-      params.set("district", district);
-      if (search.trim()) params.set("q", search.trim());
-      if (cat) params.set("category", cat);
-      const data = await api.circles(token, `?${params}`);
-      setCircles(data.circles);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load circles");
-    } finally {
-      setLoading(false);
+      params.set("district", district!);
+      if (appliedQ.trim()) params.set("q", appliedQ.trim());
+      if (appliedCategory) params.set("category", appliedCategory);
+      return api.circles(token, `?${params}`);
+    },
+    { enabled: Boolean(district) },
+  );
+
+  const loading = Boolean(district && circlesLoading);
+
+  useEffect(() => {
+    setCircles(district ? circlesData?.circles ?? [] : []);
+  }, [district, circlesData]);
+
+  useEffect(() => {
+    if (circlesError) {
+      setError(circlesError.message);
     }
-  }
+  }, [circlesError]);
+
+  const load = useCallback(
+    (search = q, cat = category) => {
+      if (!district) {
+        setCircles([]);
+        return;
+      }
+      setError("");
+      const nextQ = search.trim();
+      const nextCat = cat;
+      if (nextQ === appliedQ && nextCat === appliedCategory) {
+        void refetchCircles();
+      } else {
+        setAppliedQ(nextQ);
+        setAppliedCategory(nextCat);
+      }
+    },
+    [district, q, category, appliedQ, appliedCategory, refetchCircles],
+  );
 
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.location.district]);
+  }, [district]);
 
   useEffect(() => {
     if (!createRegion && defaultRegion) setCreateRegion(defaultRegion);

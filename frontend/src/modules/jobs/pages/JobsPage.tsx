@@ -1,22 +1,25 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import "@/styles/05-feed.css";
+import "@/styles/07-chat.css";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, type Job } from "@/shared/services/api-client";
+import { useApiQuery } from "@/shared/hooks/useApiQuery";
+import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { canManageReporters } from "@/shared/utils/roles";
+import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import {
-  Banner,
   Button,
   Card,
   ImageUploadField,
   MediaGallery,
-  PageHeader,
   SearchField,
   ServiceBoardBody,
   TextArea,
   TextField,
-  Toast,
 } from "@/shared/components/ui";
 
 function jobMedia(job: { mediaUrls?: string[]; mediaUrl?: string }) {
@@ -85,12 +88,13 @@ function JobCardBody({
 
 export default function JobsPage() {
   const { token, user, locale } = useAuth();
+  const district = user?.location.district;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [q, setQ] = useState("");
+  const [appliedQ, setAppliedQ] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
   const [status, setStatus] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [framedUrls, setFramedUrls] = useState<string[]>([]);
@@ -104,51 +108,56 @@ export default function JobsPage() {
   const isAdmin = canManageReporters(user);
   const canSubmit = Boolean(token && user);
 
-  async function load(search = q) {
-    const district = user?.location.district;
-    if (!district) {
-      setJobs([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError("");
-    try {
+  const jobsQueryKey = district ? `jobs:${district}:${appliedQ}` : null;
+  const {
+    data: jobsData,
+    error: jobsError,
+    isLoading: jobsLoading,
+    refetch: refetchJobs,
+  } = useApiQuery(
+    jobsQueryKey,
+    async () => {
       const query = new URLSearchParams();
-      query.set("district", district);
-      if (search.trim()) query.set("q", search.trim());
-      const data = await api.jobs(token, `?${query}`);
-      setJobs(data.jobs);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load jobs");
-    } finally {
-      setLoading(false);
-    }
-  }
+      query.set("district", district!);
+      if (appliedQ.trim()) query.set("q", appliedQ.trim());
+      return api.jobs(token, `?${query}`);
+    },
+    { enabled: Boolean(district) },
+  );
+
+  const loading = Boolean(district && jobsLoading);
+  const error = jobsError?.message ?? actionError;
+
+  useEffect(() => {
+    setJobs(district ? jobsData?.jobs ?? [] : []);
+  }, [district, jobsData]);
+
+  const load = useCallback(
+    (search = q) => {
+      if (!district) {
+        setJobs([]);
+        return;
+      }
+      const next = search.trim();
+      if (next === appliedQ) {
+        void refetchJobs();
+      } else {
+        setAppliedQ(next);
+      }
+    },
+    [district, q, appliedQ, refetchJobs],
+  );
 
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.location.district]);
+  }, [district]);
 
-  useEffect(() => {
-    if (loading || !jobs.length) return;
-    const id = new URLSearchParams(window.location.search).get("id");
-    if (!id) return;
-    if (jobs.some((j) => j.id === id)) {
-      setExpandedId(id);
-      setStatus("Opened shared job");
-    }
-    const params = new URLSearchParams(window.location.search);
-    params.delete("id");
-    params.delete("d");
-    const next = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      next ? `${window.location.pathname}?${next}` : window.location.pathname,
-    );
-  }, [loading, jobs]);
+  useServiceBoardShareDeepLink(jobs, loading, {
+    onOpenId: setExpandedId,
+    setStatus,
+    openedMessage: "Opened shared job",
+  });
 
   useEffect(() => {
     function onStatus(e: Event) {
@@ -167,14 +176,14 @@ export default function JobsPage() {
 
   function closeCompose() {
     setComposeOpen(false);
-    setError("");
+    setActionError("");
   }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     if (!token || !canSubmit) return;
     setBusy(true);
-    setError("");
+    setActionError("");
     setStatus("");
     try {
       const mediaUrls: string[] = [];
@@ -207,61 +216,48 @@ export default function JobsPage() {
       );
       setComposeOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not post job");
+      setActionError(err instanceof Error ? err.message : "Could not post job");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="page-stack service-board">
-      <PageHeader
-        title={t(locale, "jobs")}
-        subtitle="Approved local jobs in your district. New posts wait for admin review."
-        actions={
-          canSubmit ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setComposeOpen(true)}
-            >
-              {t(locale, "postJob")}
-            </Button>
-          ) : undefined
-        }
-        toolbar={
-          <div className="service-board-toolbar">
-            <div className="service-board-toolbar-main">
-              <SearchField
-                className="service-board-search"
-                value={q}
-                onChange={setQ}
-                onSearch={() => void load(q)}
-                placeholder="Search roles or companies"
-              />
-            </div>
-            <p className="meta service-board-count">
-              {loading
-                ? t(locale, "loading")
-                : `${jobs.length} ${t(locale, "jobsOpen")}`}
-              {user?.location.district ? ` · ${user.location.district}` : ""}
-            </p>
+    <ServiceBoardPage
+      title={t(locale, "jobs")}
+      subtitle="Approved local jobs in your district. New posts wait for admin review."
+      errorTitle={t(locale, "jobs")}
+      error={error}
+      status={status}
+      onRetry={() => void load()}
+      retryLabel={t(locale, "retry")}
+      actions={
+        canSubmit ? (
+          <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+            {t(locale, "postJob")}
+          </Button>
+        ) : undefined
+      }
+      toolbar={
+        <div className="service-board-toolbar">
+          <div className="service-board-toolbar-main">
+            <SearchField
+              className="service-board-search"
+              value={q}
+              onChange={setQ}
+              onSearch={() => void load(q)}
+              placeholder="Search roles or companies"
+            />
           </div>
-        }
-      />
-
-      {error && (
-        <Banner tone="danger" size="sm" title={t(locale, "jobs")}>
-          <div className="flex flex-wrap items-center gap-2">
-            <span>{error}</span>
-            <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
-              {t(locale, "retry")}
-            </Button>
-          </div>
-        </Banner>
-      )}
-      {status && <Toast tone="success">{status}</Toast>}
-
+          <p className="meta service-board-count">
+            {loading
+              ? t(locale, "loading")
+              : `${jobs.length} ${t(locale, "jobsOpen")}`}
+            {user?.location.district ? ` · ${user.location.district}` : ""}
+          </p>
+        </div>
+      }
+    >
       <ServiceBoardBody
         loading={loading}
         isEmpty={!jobs.length}
@@ -400,6 +396,6 @@ export default function JobsPage() {
           </form>
         </div>
       )}
-    </div>
+    </ServiceBoardPage>
   );
 }

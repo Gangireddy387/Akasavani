@@ -6,10 +6,20 @@ import { query } from "../../shared/database/postgres.js";
 import { mapUser } from "../../shared/database/mappers.js";
 import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
+  accessTokenRemainingSec,
   requireAuth,
-  signToken,
+  signAccessToken,
+  signRefreshToken,
+  verifyRefreshToken,
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
+import {
+  findValidRefreshToken,
+  persistRefreshToken,
+  revokeAllRefreshTokensForUser,
+  revokeRefreshTokenJti,
+} from "../../shared/auth/refreshTokens.js";
+import { revokeAccessJti } from "../../shared/security/accessDenylist.js";
 import { authRateLimit } from "../../shared/middleware/rateLimit.js";
 import { issueEmailOtp, normalizeEmail, verifyEmailOtp } from "../../shared/mail/otp.js";
 import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
@@ -83,6 +93,17 @@ function safeUser(user: NonNullable<Awaited<ReturnType<typeof loadUserWithCircle
   return safe;
 }
 
+async function issueAuthTokens(userId: string) {
+  const access = signAccessToken(userId);
+  const refresh = signRefreshToken(userId);
+  await persistRefreshToken({
+    jti: refresh.jti,
+    userId,
+    expiresAt: refresh.expiresAt,
+  });
+  return { token: access.token, refreshToken: refresh.token };
+}
+
 router.post("/register", async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
@@ -153,7 +174,8 @@ router.post("/register", async (req, res) => {
 
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
-  return res.status(201).json({ token: signToken(id), user: safeUser(user) });
+  const tokens = await issueAuthTokens(id);
+  return res.status(201).json({ ...tokens, user: safeUser(user) });
 });
 
 router.post("/login", async (req, res) => {
@@ -187,7 +209,8 @@ router.post("/login", async (req, res) => {
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Invalid email or password" });
-  return res.json({ token: signToken(user.id), user: safeUser(user) });
+  const tokens = await issueAuthTokens(user.id);
+  return res.json({ ...tokens, user: safeUser(user) });
 });
 
 router.post("/otp/request", async (req, res) => {
@@ -274,7 +297,50 @@ router.post("/otp/verify", async (req, res) => {
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Could not sign in" });
-  return res.json({ token: signToken(user.id), user: safeUser(user) });
+  const tokens = await issueAuthTokens(user.id);
+  return res.json({ ...tokens, user: safeUser(user) });
+});
+
+router.post("/refresh", async (req, res) => {
+  const refreshToken = String(req.body?.refreshToken || "").trim();
+  if (!refreshToken) {
+    return res.status(400).json({ error: "refreshToken is required" });
+  }
+  const claims = verifyRefreshToken(refreshToken);
+  if (!claims) {
+    return res.status(401).json({ error: "Invalid refresh token" });
+  }
+  const row = await findValidRefreshToken(claims.jti);
+  if (!row || row.userId !== claims.sub) {
+    return res.status(401).json({ error: "Refresh token revoked or expired" });
+  }
+
+  await revokeRefreshTokenJti(claims.jti);
+  const tokens = await issueAuthTokens(claims.sub);
+  return res.json(tokens);
+});
+
+router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
+  const userId = String(req.userId);
+  const optionalRefresh = String(req.body?.refreshToken || "").trim();
+
+  if (optionalRefresh) {
+    const claims = verifyRefreshToken(optionalRefresh);
+    if (claims?.sub === userId) {
+      await revokeRefreshTokenJti(claims.jti);
+    }
+  } else {
+    await revokeAllRefreshTokensForUser(userId);
+  }
+
+  const header = req.headers.authorization;
+  const bearer = header?.startsWith("Bearer ") ? header.slice(7) : "";
+  if (req.accessJti) {
+    const ttl = bearer ? accessTokenRemainingSec(bearer) : 3600;
+    await revokeAccessJti(req.accessJti, ttl);
+  }
+
+  return res.json({ ok: true });
 });
 
 router.get("/me", requireAuth, async (req: AuthRequest, res) => {

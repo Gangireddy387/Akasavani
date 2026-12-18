@@ -1,5 +1,8 @@
 "use client";
 
+import "@/styles/04-auth-landing.css";
+import "@/styles/09-misc.css";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
@@ -69,7 +72,6 @@ export default function RegisterPage() {
 
   useEffect(() => {
     void captureLocation(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once on mount
   }, []);
 
   async function onSubmit(e: FormEvent) {

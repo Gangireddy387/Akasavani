@@ -1,5 +1,7 @@
 "use client";
 
+import "@/styles/07-chat.css";
+
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -19,7 +21,6 @@ import {
   PageHeader,
   Panel,
   ProfilePhotoEditor,
-  Select,
   TextArea,
   TextField,
 } from "@/shared/components/ui";

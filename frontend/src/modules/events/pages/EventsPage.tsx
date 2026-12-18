@@ -1,9 +1,18 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import "@/styles/05-feed.css";
+import "@/styles/07-chat.css";
+
+import { FormEvent, useMemo, useState } from "react";
 import { api, type EventItem } from "@/shared/services/api-client";
+import {
+  useServiceBoardDistrictScope,
+  useServiceBoardShareDeepLink,
+  useServiceBoardState,
+} from "@/shared/hooks/useServiceBoard";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
+import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import {
   Banner,
   Button,
@@ -11,12 +20,10 @@ import {
   DateField,
   ImageUploadField,
   MediaGallery,
-  PageHeader,
   SearchField,
   ServiceBoardBody,
   TextArea,
   TextField,
-  Toast,
 } from "@/shared/components/ui";
 
 function eventMedia(event: { mediaUrls?: string[]; mediaUrl?: string }) {
@@ -94,7 +101,8 @@ export default function EventsPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
   const [q, setQ] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const { loading, setLoading, error, setError, status, setStatus } =
+    useServiceBoardState();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [venue, setVenue] = useState("");
@@ -102,8 +110,6 @@ export default function EventsPage() {
   const [framedUrls, setFramedUrls] = useState<string[]>([]);
   const [uploadReset, setUploadReset] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   async function load() {
@@ -138,29 +144,13 @@ export default function EventsPage() {
     );
   }, [events, q]);
 
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.location.district]);
+  useServiceBoardDistrictScope(user?.location.district, () => void load());
 
-  useEffect(() => {
-    if (loading || !events.length) return;
-    const id = new URLSearchParams(window.location.search).get("id");
-    if (!id) return;
-    if (events.some((e) => e.id === id)) {
-      setExpandedId(id);
-      setStatus("Opened shared event");
-    }
-    const params = new URLSearchParams(window.location.search);
-    params.delete("id");
-    params.delete("d");
-    const next = params.toString();
-    window.history.replaceState(
-      null,
-      "",
-      next ? `${window.location.pathname}?${next}` : window.location.pathname,
-    );
-  }, [loading, events]);
+  useServiceBoardShareDeepLink(events, loading, {
+    onOpenId: setExpandedId,
+    setStatus,
+    openedMessage: "Opened shared event",
+  });
 
   function closeCompose() {
     setComposeOpen(false);
@@ -210,52 +200,38 @@ export default function EventsPage() {
   const placeLabel = user?.location.village || user?.location.district || "";
 
   return (
-    <div className="page-stack service-board">
-      <PageHeader
-        title={t(locale, "events")}
-        subtitle="Gram sabhas, skill melas, and neighbourhood gatherings in one place."
-        actions={
-          token ? (
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setComposeOpen(true)}
-            >
-              + Create event
-            </Button>
-          ) : undefined
-        }
-        toolbar={
-          <div className="service-board-toolbar">
-            <div className="service-board-toolbar-main">
-              <SearchField
-                className="service-board-search"
-                value={q}
-                onChange={setQ}
-                onSearch={() => undefined}
-                placeholder="Search events or venues"
-              />
-            </div>
-            <p className="meta service-board-count">
-              {loading ? "Loading…" : `${visible.length} upcoming`}
-              {placeLabel ? ` · ${placeLabel}` : ""}
-            </p>
+    <ServiceBoardPage
+      title={t(locale, "events")}
+      subtitle="Gram sabhas, skill melas, and neighbourhood gatherings in one place."
+      error={error}
+      errorTitle="Events"
+      status={status}
+      onRetry={() => void load()}
+      actions={
+        token ? (
+          <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+            + Create event
+          </Button>
+        ) : undefined
+      }
+      toolbar={
+        <div className="service-board-toolbar">
+          <div className="service-board-toolbar-main">
+            <SearchField
+              className="service-board-search"
+              value={q}
+              onChange={setQ}
+              onSearch={() => undefined}
+              placeholder="Search events or venues"
+            />
           </div>
-        }
-      />
-
-      {error && (
-        <Banner tone="danger" size="sm" title="Events">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>{error}</span>
-            <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
-              Retry
-            </Button>
-          </div>
-        </Banner>
-      )}
-      {status && <Toast tone="success">{status}</Toast>}
-
+          <p className="meta service-board-count">
+            {loading ? "Loading…" : `${visible.length} upcoming`}
+            {placeLabel ? ` · ${placeLabel}` : ""}
+          </p>
+        </div>
+      }
+    >
       <ServiceBoardBody
         loading={loading}
         isEmpty={!visible.length && !composeOpen}
@@ -399,6 +375,6 @@ export default function EventsPage() {
           </form>
         </div>
       )}
-    </div>
+    </ServiceBoardPage>
   );
 }

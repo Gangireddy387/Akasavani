@@ -1,5 +1,9 @@
 "use client";
 
+import "@/styles/05-feed.css";
+import "@/styles/07-chat.css";
+import "@/styles/09-misc.css";
+
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type LiveSession, type User } from "@/shared/services/api-client";
@@ -7,120 +11,21 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { canManageReporters, roleLabel } from "@/shared/utils/roles";
 import {
-  Badge,
   Banner,
   Button,
-  Card,
-  Chip,
   ConfirmDialog,
-  EmptyState,
-  MediaGallery,
   PageHeader,
   Panel,
-  SearchField,
-  Select,
   Skeleton,
-  Spinner,
-  TextField,
   Toast,
 } from "@/shared/components/ui";
-
-type AdminTab = "jobs" | "broadcasts" | "reports" | "members" | "team";
-
-const TAB_HOTKEYS: Record<string, AdminTab> = {
-  "1": "jobs",
-  "2": "broadcasts",
-  "3": "reports",
-  "4": "members",
-  "5": "team",
-};
-
-function isTypingTarget(el: EventTarget | null) {
-  if (!(el instanceof HTMLElement)) return false;
-  const tag = el.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  return el.isContentEditable;
-}
-
-const ADMIN_TABS: {
-  id: AdminTab;
-  label: string;
-  title: string;
-  subtitle: string;
-  countKey?: "jobs" | "broadcasts" | "reports";
-}[] = [
-  {
-    id: "jobs",
-    label: "Jobs",
-    title: "Job approvals",
-    subtitle: "Review citizen job posts before they go live",
-    countKey: "jobs",
-  },
-  {
-    id: "broadcasts",
-    label: "Live / Press",
-    title: "Live & press meets",
-    subtitle: "Approve scheduled broadcasts from politicians",
-    countKey: "broadcasts",
-  },
-  {
-    id: "reports",
-    label: "Reports",
-    title: "Reported posts",
-    subtitle: "Hide or delete posts flagged by the community",
-    countKey: "reports",
-  },
-  {
-    id: "members",
-    label: "Add member",
-    title: "Add posting member",
-    subtitle: "Create an account for someone who has not registered yet",
-  },
-  {
-    id: "team",
-    label: "Team",
-    title: "Team",
-    subtitle: "Search people and approve reporter or politician requests",
-  },
-];
-
-function readAdminTab(): AdminTab {
-  if (typeof window === "undefined") return "jobs";
-  const h = window.location.hash.replace(/^#/, "");
-  if (h === "broadcasts" || h === "reports" || h === "members" || h === "team" || h === "jobs") {
-    return h;
-  }
-  return "jobs";
-}
-
-type ReportedPost = {
-  postId: string;
-  title: string;
-  body: string;
-  mediaUrl?: string | null;
-  district: string;
-  reportCount: number;
-  hidden: boolean;
-  createdAt: string;
-  authorName: string;
-  authorPhone: string;
-  latestReason?: string | null;
-};
-
-type PendingJob = {
-  id: string;
-  title: string;
-  company: string;
-  salary?: string;
-  description: string;
-  mediaUrl?: string;
-  mediaUrls?: string[];
-  status: "pending" | "approved" | "rejected";
-  createdAt: string;
-  posterName?: string;
-  posterPhone?: string;
-  location: { district: string; mandal?: string };
-};
+import { ADMIN_TABS, isTypingTarget, readAdminTab, TAB_HOTKEYS } from "../adminTabs";
+import type { AdminTab, PendingJob, ReportedPost } from "../types";
+import { AdminJobsTab } from "../components/AdminJobsTab";
+import { AdminBroadcastsTab } from "../components/AdminBroadcastsTab";
+import { AdminReportsTab } from "../components/AdminReportsTab";
+import { AdminMembersTab } from "../components/AdminMembersTab";
+import { AdminTeamTab } from "../components/AdminTeamTab";
 
 export default function AdminPage() {
   const { token, user, locale } = useAuth();
@@ -544,6 +449,40 @@ export default function AdminPage() {
     }
   }
 
+  function onTeamPendingToggle() {
+    const next = !pendingOnly;
+    setPendingOnly(next);
+    if (!token) return;
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (roleFilter) params.set("role", roleFilter);
+    if (districtFilter.trim()) params.set("district", districtFilter.trim());
+    if (mandalFilter.trim()) params.set("mandal", mandalFilter.trim());
+    if (villageFilter.trim()) params.set("village", villageFilter.trim());
+    if (next) params.set("pendingRole", "1");
+    const qs = params.toString();
+    void api
+      .adminUsers(token, qs ? `?${qs}` : "")
+      .then((data) => setUsers(data.users))
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "Could not load people"),
+      );
+  }
+
+  function onTeamClearFilters() {
+    setQ("");
+    setRoleFilter("");
+    setDistrictFilter("");
+    setMandalFilter("");
+    setVillageFilter("");
+    setPendingOnly(false);
+    void (async () => {
+      if (!token) return;
+      const data = await api.adminUsers(token, "");
+      setUsers(data.users);
+    })();
+  }
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (isTypingTarget(e.target) || deleteTarget || loading) return;
@@ -721,9 +660,12 @@ export default function AdminPage() {
           return (
             <button
               key={item.id}
+              id={`admin-tab-${item.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`admin-panel-${item.id}`}
+              tabIndex={active ? 0 : -1}
               className={`admin-tab ${active ? "is-active" : ""}`}
               onClick={() => goTab(item.id)}
             >
@@ -744,573 +686,91 @@ export default function AdminPage() {
         </Panel>
       ) : (
         <>
-      {tab === "jobs" && (
-      <Panel id="jobs" className="admin-section">
-        <div className="panel-head">
-          <h2 className="section-label">Jobs awaiting approval</h2>
-          <Button type="button" size="sm" variant="ghost" onClick={() => void loadPendingJobs()}>
-            Refresh
-          </Button>
-        </div>
-        <p className="meta !mt-0">
-          Live via Socket.IO — new requests appear instantly. Approved jobs show in Jobs and Feed.
-        </p>
-        {pendingJobs.length === 0 ? (
-          <EmptyState className="mt-3" title="No pending jobs" description="New citizen job posts will land here." />
-        ) : (
-          <div className="card-grid cols-3 mt-3">
-            {pendingJobs.map((job) => {
-              const media =
-                job.mediaUrls?.length
-                  ? job.mediaUrls
-                  : job.mediaUrl
-                    ? [job.mediaUrl]
-                    : [];
-              const checked = selectedSet.has(job.id);
-              return (
-                <Card
-                  key={job.id}
-                  className={`admin-job-card${checked ? " is-selected" : ""}`}
-                >
-                  <label className="admin-select-hit">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={bulkBusy}
-                      onChange={() => toggleSelected(job.id)}
-                      aria-label={`Select job ${job.title}`}
-                    />
-                  </label>
-                  <MediaGallery urls={media} className="story-media-bleed" />
-                  <div className="story-body flex flex-1 flex-col">
-                    <div className="action-row min-w-0">
-                      <h3 className="card-title !mb-0 min-w-0 flex-1">{job.title}</h3>
-                      <Chip tone="tertiary">Pending</Chip>
-                    </div>
-                    <p className="meta">
-                      {job.company}
-                      {job.salary ? ` · ${job.salary}` : ""} · {job.location.district}
-                    </p>
-                    <p className="meta !mt-0">
-                      {job.posterName || "User"}
-                      {job.posterPhone ? ` · ${job.posterPhone}` : ""}
-                    </p>
-                    <p className="body-text line-clamp-3">{job.description}</p>
-                    <div className="admin-report-actions mt-auto pt-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="primary"
-                        disabled={busyId === job.id || bulkBusy}
-                        onClick={() => void reviewJob(job.id, "approved")}
-                      >
-                        {busyId === job.id ? "…" : "Approve"}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busyId === job.id || bulkBusy}
-                        onClick={() => void reviewJob(job.id, "rejected")}
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
-      )}
+          {tab === "jobs" && (
+            <div id="admin-panel-jobs" role="tabpanel" aria-labelledby="admin-tab-jobs">
+              <AdminJobsTab
+                pendingJobs={pendingJobs}
+                selectedSet={selectedSet}
+                bulkBusy={bulkBusy}
+                busyId={busyId}
+                onToggleSelected={toggleSelected}
+                onReview={(id, next) => void reviewJob(id, next)}
+                onRefresh={() => void loadPendingJobs()}
+              />
+            </div>
+          )}
 
-      {tab === "broadcasts" && (
-      <Panel id="broadcasts" className="admin-section">
-        <div className="panel-head">
-          <h2 className="section-label">Live &amp; press meet requests</h2>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => void loadPendingBroadcasts()}
-          >
-            Refresh
-          </Button>
-        </div>
-        <p className="meta !mt-0">
-          Politicians must schedule at least 5 minutes ahead. Approve before they can go live.
-        </p>
-        {pendingBroadcasts.length === 0 ? (
-          <EmptyState
-            className="mt-3"
-            title="No pending broadcasts"
-            description="New live / press meet requests will land here."
-          />
-        ) : (
-          <div className="admin-report-list mt-3">
-            {pendingBroadcasts.map((s) => {
-              const checked = selectedSet.has(s.id);
-              return (
-              <div
-                key={s.id}
-                className={`admin-report-row${checked ? " is-selected" : ""}`}
-              >
-                <label className="admin-select-hit admin-select-hit--row">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={bulkBusy}
-                    onChange={() => toggleSelected(s.id)}
-                    aria-label={`Select broadcast ${s.title}`}
-                  />
-                </label>
-                <div className="action-row min-w-0">
-                  <p className="admin-report-title">{s.title}</p>
-                  <Chip tone={s.kind === "press_meet" ? "primary" : "tertiary"}>
-                    {s.kind === "press_meet" ? "Press meet" : "Live"}
-                  </Chip>
-                  <Chip tone="tertiary">Pending</Chip>
-                </div>
-                <p className="meta !mt-0">
-                  {s.hostName || "Host"}
-                  {s.hostPhone ? ` · ${s.hostPhone}` : ""} · {s.location.district} ·{" "}
-                  {new Date(s.scheduledAt).toLocaleString(undefined, {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </p>
-                {s.description && <p className="body-text !mt-1 line-clamp-2">{s.description}</p>}
-                <div className="admin-report-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="primary"
-                    disabled={busyId === s.id || bulkBusy}
-                    onClick={() => void reviewBroadcast(s.id, "approved")}
-                  >
-                    {busyId === s.id ? "…" : "Approve"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={busyId === s.id || bulkBusy}
-                    onClick={() => void reviewBroadcast(s.id, "rejected")}
-                  >
-                    Reject
-                  </Button>
-                </div>
-              </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
-      )}
+          {tab === "broadcasts" && (
+            <div
+              id="admin-panel-broadcasts"
+              role="tabpanel"
+              aria-labelledby="admin-tab-broadcasts"
+            >
+              <AdminBroadcastsTab
+                pendingBroadcasts={pendingBroadcasts}
+                selectedSet={selectedSet}
+                bulkBusy={bulkBusy}
+                busyId={busyId}
+                onToggleSelected={toggleSelected}
+                onReview={(id, next) => void reviewBroadcast(id, next)}
+                onRefresh={() => void loadPendingBroadcasts()}
+              />
+            </div>
+          )}
 
-      {tab === "reports" && (
-      <Panel id="reports" className="admin-section">
-        <div className="panel-head">
-          <h2 className="section-label">Reported posts</h2>
-          <Button type="button" size="sm" variant="ghost" onClick={() => void loadReports()}>
-            Refresh
-          </Button>
-        </div>
-        <p className="meta !mt-0">Hide removes a post from the public feed. Delete removes it for good.</p>
+          {tab === "reports" && (
+            <div id="admin-panel-reports" role="tabpanel" aria-labelledby="admin-tab-reports">
+              <AdminReportsTab
+                reports={reports}
+                onRefresh={() => void loadReports()}
+                onHide={(postId, hidden) => void hideReported(postId, hidden)}
+                onAskDelete={askDeleteReported}
+              />
+            </div>
+          )}
 
-        {reports.length === 0 ? (
-          <EmptyState
-            className="mt-3"
-            title="No reports yet"
-            description="When citizens report a post, it will show up here for review."
-          />
-        ) : (
-          <div className="admin-report-list mt-3">
-            {reports.map((r) => (
-              <div key={r.postId} className="admin-report-row">
-                {r.mediaUrl ? (
-                  <MediaGallery urls={[r.mediaUrl]} className="story-media-bleed mb-2" />
-                ) : null}
-                <div className="action-row min-w-0">
-                  <p className="admin-report-title">{r.title}</p>
-                  <Badge tone={r.hidden ? "neutral" : "tertiary"}>
-                    {r.reportCount} reports
-                  </Badge>
-                  {r.hidden && <Chip tone="neutral">Hidden</Chip>}
-                </div>
-                <p className="meta !mt-0">
-                  {r.authorName} · {r.authorPhone} · {r.district} ·{" "}
-                  {new Date(r.createdAt).toLocaleString(undefined, {
-                    day: "2-digit",
-                    month: "short",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </p>
-                <p className="body-text !mt-1 line-clamp-2">{r.body}</p>
-                {r.latestReason && (
-                  <p className="meta !mt-1">Latest reason: {r.latestReason}</p>
-                )}
-                <div className="admin-report-actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void hideReported(r.postId, !r.hidden)}
-                  >
-                    {r.hidden ? "Unhide" : "Hide from feed"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => askDeleteReported(r.postId, r.title)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
-      )}
+          {tab === "members" && (
+            <div id="admin-panel-members" role="tabpanel" aria-labelledby="admin-tab-members">
+              <AdminMembersTab
+                form={form}
+                setForm={setForm}
+                user={user}
+                busy={busy}
+                onSubmit={(e) => void onCreate(e)}
+              />
+            </div>
+          )}
 
-      {tab === "members" && (
-      <Panel as="form" id="members" className="admin-section easy-form" onSubmit={onCreate}>
-        <div className="panel-head">
-          <div>
-            <h2 className="section-label">Add posting member</h2>
-            <p className="meta !mt-0">Create an account for someone who has not registered yet.</p>
-          </div>
-        </div>
-
-        <div className="form-section">
-          <p className="form-section-title">1 · Account</p>
-          <div className="field-grid cols-2">
-            <TextField
-              size="sm"
-              label="Full name"
-              value={form.name}
-              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-              required
+          {tab === "team" && (
+            <div id="admin-panel-team" role="tabpanel" aria-labelledby="admin-tab-team">
+            <AdminTeamTab
+              users={users}
+              currentUser={user}
+              q={q}
+              setQ={setQ}
+              roleFilter={roleFilter}
+              setRoleFilter={setRoleFilter}
+              districtFilter={districtFilter}
+              setDistrictFilter={setDistrictFilter}
+              mandalFilter={mandalFilter}
+              setMandalFilter={setMandalFilter}
+              villageFilter={villageFilter}
+              setVillageFilter={setVillageFilter}
+              pendingOnly={pendingOnly}
+              selectedSet={selectedSet}
+              bulkBusy={bulkBusy}
+              roleBusyId={roleBusyId}
+              onLoadUsers={(search) => void loadUsers(search)}
+              onPendingToggle={onTeamPendingToggle}
+              onClearFilters={onTeamClearFilters}
+              onToggleSelected={toggleSelected}
+              onReviewRoleRequest={(id, action) => void reviewRoleRequest(id, action)}
+              onRecomputeTrust={(id) => void recomputeTrust(id)}
+              onToggleVerified={(target) => void toggleVerified(target)}
+              onChangeRole={(id, role) => void changeRole(id, role)}
             />
-            <TextField
-              size="sm"
-              label="Email"
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-              required
-              inputMode="email"
-              hint="Login ID"
-            />
-            <TextField
-              size="sm"
-              label="Phone (optional)"
-              value={form.phone}
-              onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-              inputMode="tel"
-            />
-            <TextField
-              size="sm"
-              label="Temp password"
-              value={form.password}
-              onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-              required
-              minLength={6}
-              hint="Share once, ask them to change later"
-            />
-          </div>
-        </div>
-
-        <div className="form-section">
-          <p className="form-section-title">2 · Role &amp; place</p>
-          <div className="field-grid cols-2">
-            <Select
-              size="sm"
-              label="Role"
-              value={form.role}
-              onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
-              options={[
-                { value: "reporter", label: "Reporter" },
-                { value: "politician", label: "Politician" },
-                ...(user?.role === "super_admin"
-                  ? [{ value: "admin", label: "Admin" }]
-                  : []),
-                { value: "citizen", label: "Citizen" },
-              ]}
-              hint="Reporter = post · Politician = live · Citizen = read"
-            />
-            <TextField
-              size="sm"
-              label="District"
-              value={form.district}
-              onChange={(e) => setForm((p) => ({ ...p, district: e.target.value }))}
-              required
-            />
-            <TextField
-              size="sm"
-              label="Mandal"
-              value={form.mandal}
-              onChange={(e) => setForm((p) => ({ ...p, mandal: e.target.value }))}
-            />
-          </div>
-        </div>
-
-        <div className="compose-actions">
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? (
-              <>
-                <Spinner size="sm" label="Saving" /> Saving…
-              </>
-            ) : (
-              "Add member"
-            )}
-          </Button>
-        </div>
-      </Panel>
-      )}
-
-      {tab === "team" && (
-      <Panel id="team" className="admin-section">
-        <div className="panel-head">
-          <div>
-            <h2 className="section-label">People</h2>
-            <p className="meta !mt-0">
-              Filter by place & role. Approve reporter/politician requests from registration.
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={pendingOnly ? "primary" : "ghost"}
-            onClick={() => {
-              const next = !pendingOnly;
-              setPendingOnly(next);
-              if (!token) return;
-              const params = new URLSearchParams();
-              if (q.trim()) params.set("q", q.trim());
-              if (roleFilter) params.set("role", roleFilter);
-              if (districtFilter.trim()) params.set("district", districtFilter.trim());
-              if (mandalFilter.trim()) params.set("mandal", mandalFilter.trim());
-              if (villageFilter.trim()) params.set("village", villageFilter.trim());
-              if (next) params.set("pendingRole", "1");
-              const qs = params.toString();
-              void api
-                .adminUsers(token, qs ? `?${qs}` : "")
-                .then((data) => setUsers(data.users))
-                .catch((err) =>
-                  setError(err instanceof Error ? err.message : "Could not load people"),
-                );
-            }}
-          >
-            {pendingOnly ? "Showing pending" : "Pending roles"}
-          </Button>
-        </div>
-
-        <div className="form-section">
-          <p className="form-section-title">Find people</p>
-          <SearchField
-            value={q}
-            onChange={setQ}
-            onSearch={() => void loadUsers(q)}
-            placeholder="Search name, email, or phone"
-          />
-          <div className="field-grid cols-2 admin-people-filters">
-          <Select
-            size="sm"
-            label="Role"
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value)}
-            options={[
-              { value: "", label: "All roles" },
-              { value: "citizen", label: "Citizen" },
-              { value: "reporter", label: "Reporter" },
-              { value: "politician", label: "Politician" },
-              { value: "admin", label: "Admin" },
-              { value: "super_admin", label: "Super admin" },
-            ]}
-          />
-          <TextField
-            size="sm"
-            label="District"
-            value={districtFilter}
-            onChange={(e) => setDistrictFilter(e.target.value)}
-            placeholder="e.g. Guntur"
-          />
-          <TextField
-            size="sm"
-            label="Mandal"
-            value={mandalFilter}
-            onChange={(e) => setMandalFilter(e.target.value)}
-            placeholder="e.g. Tenali"
-          />
-          <TextField
-            size="sm"
-            label="Village"
-            value={villageFilter}
-            onChange={(e) => setVillageFilter(e.target.value)}
-            placeholder="e.g. Angalakuduru"
-          />
-        </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={() => void loadUsers(q)}>
-            Apply filters
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setQ("");
-              setRoleFilter("");
-              setDistrictFilter("");
-              setMandalFilter("");
-              setVillageFilter("");
-              setPendingOnly(false);
-              void (async () => {
-                if (!token) return;
-                const data = await api.adminUsers(token, "");
-                setUsers(data.users);
-              })();
-            }}
-          >
-            Clear
-          </Button>
-        </div>
-        </div>
-
-        {users.length === 0 ? (
-          <EmptyState
-            className="mt-3"
-            title="No people found"
-            description="Try another place/role filter, or clear filters."
-          />
-        ) : (
-          <div className="admin-user-list mt-3">
-            {users.map((u) => {
-              const pendingRole = u.roleStatus === "pending" && u.requestedRole;
-              const checked = pendingRole && selectedSet.has(u.id);
-              return (
-              <div
-                key={u.id}
-                className={`admin-user-row${checked ? " is-selected" : ""}`}
-              >
-                {pendingRole ? (
-                  <label className="admin-select-hit admin-select-hit--row">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(checked)}
-                      disabled={bulkBusy}
-                      onChange={() => toggleSelected(u.id)}
-                      aria-label={`Select role request for ${u.name}`}
-                    />
-                  </label>
-                ) : null}
-                <div className="min-w-0">
-                  <p className="admin-user-name">{u.name}</p>
-                  <p className="meta !mt-0">
-                    {u.email || u.phone}
-                    {" · "}
-                    {[u.location.village, u.location.mandal, u.location.district]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  {pendingRole && u.requestedRole && (
-                    <p className="admin-role-request">
-                      Requested <strong>{roleLabel(u.requestedRole)}</strong> — awaiting approval
-                    </p>
-                  )}
-                </div>
-                <div className="admin-user-role">
-                  <span className={`role-pill role-${u.role}`}>{roleLabel(u.role)}</span>
-                  <span
-                    className={`admin-trust-pill${u.verified ? " is-verified" : ""}`}
-                    title={
-                      u.verifiedLocked
-                        ? "Verified locked by admin"
-                        : "Trust score (verified at 70)"
-                    }
-                  >
-                    {u.verified ? "✓ " : ""}
-                    Trust {u.trustScore ?? 0}
-                  </span>
-                  {pendingRole && (
-                    <div className="admin-role-actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={roleBusyId === u.id || bulkBusy}
-                        onClick={() => void reviewRoleRequest(u.id, "approve")}
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={roleBusyId === u.id || bulkBusy}
-                        onClick={() => void reviewRoleRequest(u.id, "reject")}
-                      >
-                        Reject
-                      </Button>
-                    </div>
-                  )}
-                  <div className="admin-role-actions">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={roleBusyId === u.id || bulkBusy}
-                      onClick={() => void recomputeTrust(u.id)}
-                    >
-                      Recalc
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={roleBusyId === u.id || bulkBusy}
-                      onClick={() => void toggleVerified(u)}
-                    >
-                      {u.verified ? "Unverify" : "Verify"}
-                    </Button>
-                  </div>
-                  {u.role !== "super_admin" && u.id !== user?.id && (
-                    <Select
-                      size="sm"
-                      disabled={roleBusyId === u.id}
-                      value={
-                        u.role === "admin" ||
-                        u.role === "reporter" ||
-                        u.role === "politician" ||
-                        u.role === "citizen"
-                          ? u.role
-                          : "citizen"
-                      }
-                      onChange={(e) => void changeRole(u.id, e.target.value)}
-                      options={[
-                        { value: "citizen", label: "Citizen" },
-                        { value: "reporter", label: "Reporter" },
-                        { value: "politician", label: "Politician" },
-                        ...(user?.role === "super_admin"
-                          ? [{ value: "admin", label: "Admin" }]
-                          : []),
-                      ]}
-                    />
-                  )}
-                </div>
-              </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
-      )}
+            </div>
+          )}
         </>
       )}
 

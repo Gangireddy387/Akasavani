@@ -337,6 +337,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socket.off("post:reported", onPostReported);
       socket.off("chat:call", onChatCall);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- socket wiring keyed by user id
   }, [token, user?.id, isAdmin, pushAlert]);
 
   const value = useMemo(

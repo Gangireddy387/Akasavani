@@ -1,5 +1,8 @@
 "use client";
 
+import "@/styles/05-feed.css";
+import "@/styles/07-chat.css";
+
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, type CivicReport } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -13,7 +16,6 @@ import {
   ImageUploadField,
   MediaGallery,
   PageHeader,
-  Panel,
   Select,
   ServiceBoardBody,
   TextArea,
