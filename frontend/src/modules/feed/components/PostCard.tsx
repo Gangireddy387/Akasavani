@@ -8,6 +8,7 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
+import { buildListingShareText, shareWithWhatsApp } from "@/shared/utils/whatsappShare";
 import { Banner, Button, Chip, ConfirmDialog, MediaGallery } from "@/shared/components/ui";
 import {
   IconComment,
@@ -25,6 +26,8 @@ const TYPE_TONE: Record<string, string> = {
   general: "var(--tone-general)",
   job: "var(--tone-job)",
   event: "var(--tone-event)",
+  alert: "#c62828",
+  classified: "#2e7d32",
   video: "var(--sky-deep)",
   live: "#c62828",
   press_meet: "#6a1b9a",
@@ -39,6 +42,8 @@ const LOCAL_CTA: Record<string, { label: string; href: string }> = {
   job: { label: "Open Jobs", href: "/app/jobs" },
   event: { label: "Open Events", href: "/app/events" },
   civic: { label: "Open Civic", href: "/app/civic" },
+  alert: { label: "Open Alerts", href: "/app/alerts" },
+  classified: { label: "Open Classifieds", href: "/app/classifieds" },
   live: { label: "Watch live", href: "/app" },
   press_meet: { label: "Press meet", href: "/app" },
 };
@@ -73,10 +78,14 @@ export function PostCard({
     post.sourceModule === "job" ||
     post.sourceModule === "event" ||
     post.sourceModule === "civic" ||
+    post.sourceModule === "alert" ||
+    post.sourceModule === "classified" ||
     (post.sourceModule === "live" && post.civicStatus !== "live") ||
     post.id.startsWith("job:") ||
     post.id.startsWith("event:") ||
     post.id.startsWith("civic:") ||
+    post.id.startsWith("alert:") ||
+    post.id.startsWith("classified:") ||
     post.id.startsWith("live:");
   const mediaList =
     post.mediaUrls?.length
@@ -225,25 +234,30 @@ export function PostCard({
   }
 
   async function sharePost() {
-    const text = `${post.title}\n\n${post.body}\n\n— ${post.author?.name || "Akasavani"} · ${
-      post.location.district
-    }`;
     const url = typeof window !== "undefined" ? window.location.href : "";
-    try {
-      if (typeof navigator !== "undefined" && navigator.share) {
-        await navigator.share({ title: post.title, text, url });
-        setStatus("Shared");
-        return;
-      }
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(`${text}\n${url}`);
-        setStatus("Copied link");
-        return;
-      }
-      setStatus("Share not available");
-    } catch {
-      /* cancelled */
-    }
+    const text = buildListingShareText({
+      title: post.title,
+      detail: post.body,
+      place: place || post.location.district,
+      url,
+      label: post.author?.name || "Akasavani",
+    });
+    const result = await shareWithWhatsApp({ title: post.title, text, url });
+    if (result === "shared" || result === "whatsapp") setStatus("Shared");
+    else if (result === "copied") setStatus("Copied link");
+    else if (result === "unavailable") setStatus("Share not available");
+  }
+
+  function tipAuthor() {
+    const vpa = post.author?.upiVpa;
+    if (!vpa) return;
+    const payee = encodeURIComponent(post.author?.upiName || post.author?.name || "Akasavani");
+    const note = encodeURIComponent(`Support ${post.author?.name || "local voice"} on Akasavani`);
+    window.open(
+      `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${payee}&tn=${note}&cu=INR`,
+      "_blank",
+    );
+    setStatus("Opening UPI…");
   }
 
   async function reportPost() {
@@ -634,8 +648,20 @@ export function PostCard({
             </div>
           </div>
           <div className="w2-cover-bottom">
-            <p className="w2-source">{post.author?.name || "Citizen"}</p>
+            <p className="w2-source">
+              {post.author?.name || "Citizen"}
+              {post.author?.verified ? (
+                <span className="w2-reporter-badge" title="Verified reporter">
+                  ✓ Verified
+                </span>
+              ) : null}
+            </p>
             <p className="w2-place">{place}</p>
+            {post.author?.upiVpa ? (
+              <button type="button" className="w2-tip-btn" onClick={tipAuthor}>
+                Tip via UPI
+              </button>
+            ) : null}
           </div>
         </div>
 

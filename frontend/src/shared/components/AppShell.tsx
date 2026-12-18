@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, type DictKey } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
@@ -17,8 +17,24 @@ import { ICON_SM } from "@/shared/appearance/icons";
 import { BrandLogo } from "@/shared/components/BrandLogo";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
+import { NotificationCenter } from "@/shared/components/NotificationCenter";
+import { OnboardingGuide } from "@/shared/components/OnboardingGuide";
 import { PageTransition } from "@/shared/components/PageTransition";
 import { useRealtime } from "@/shared/providers/RealtimeProvider";
+
+const PREFETCH_ROUTES = [
+  "/app",
+  "/app/messages",
+  "/app/circles",
+  "/app/radio",
+  "/app/jobs",
+  "/app/events",
+  "/app/civic",
+  "/app/alerts",
+  "/app/classifieds",
+  "/app/admin",
+  "/app/profile",
+];
 
 type NavGlyph =
   | "feed"
@@ -28,6 +44,8 @@ type NavGlyph =
   | "jobs"
   | "events"
   | "civic"
+  | "alerts"
+  | "classifieds"
   | "admin"
   | "studio"
   | "profile";
@@ -50,6 +68,8 @@ const serviceTabs: NavTab[] = [
   { href: "/app/jobs", key: "jobs", short: "Jobs", glyph: "jobs" },
   { href: "/app/events", key: "events", short: "Events", glyph: "events" },
   { href: "/app/civic", key: "civic", short: "Civic", glyph: "civic" },
+  { href: "/app/alerts", key: "alerts", short: "Alerts", glyph: "alerts" },
+  { href: "/app/classifieds", key: "classifieds", short: "Market", glyph: "classifieds" },
 ];
 
 const radioTab: NavTab = {
@@ -105,22 +125,39 @@ function NavItems({
   pathname,
   hash,
   locale,
+  pendingHref,
+  onNavigate,
 }: {
   tabs: NavTab[];
   pathname: string;
   hash?: string;
   locale: Locale;
+  pendingHref?: string | null;
+  onNavigate?: (href: string) => void;
   size?: number;
 }) {
   return (
     <>
       {tabs.map((tab) => {
-        const active = isActivePath(pathname, tab.href, hash);
+        const routeActive = isActivePath(pathname, tab.href, hash);
+        const pendingActive = Boolean(
+          pendingHref &&
+            pathOnly(pendingHref) === pathOnly(tab.href) &&
+            (hashOnly(tab.href)
+              ? (hashOnly(pendingHref) || "jobs") === hashOnly(tab.href)
+              : true),
+        );
+        const active = pendingActive || (!pendingHref && routeActive);
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`nav-link ${active ? "is-active" : ""}`}
+            prefetch
+            className={`nav-link ${active ? "is-active" : ""} ${
+              pendingActive && !routeActive ? "is-pending" : ""
+            }`}
+            onPointerDown={() => onNavigate?.(tab.href)}
+            onClick={() => onNavigate?.(tab.href)}
           >
             <span className="nav-icon">
               <BottomNavIcon name={tab.glyph} active={active} />
@@ -160,6 +197,8 @@ function pageContext(pathname: string, locale: Locale, hash: string): string {
   if (pathname.startsWith("/app/jobs")) return t(locale, "jobs");
   if (pathname.startsWith("/app/events")) return t(locale, "events");
   if (pathname.startsWith("/app/civic")) return t(locale, "civic");
+  if (pathname.startsWith("/app/alerts")) return t(locale, "alerts");
+  if (pathname.startsWith("/app/classifieds")) return t(locale, "classifieds");
   if (pathname.startsWith("/app/radio")) return t(locale, "radio");
   if (pathname.startsWith("/app/profile")) return t(locale, "profile");
   return t(locale, "feed");
@@ -171,6 +210,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { locale, user, logout } = useAuth();
   const { connected } = useRealtime();
   const [hash, setHash] = useState("");
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
   const showBack = pathname !== "/app";
   const isAdmin = canManageReporters(user);
   const canPost = canPublishFeed(user);
@@ -184,8 +224,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     .filter(Boolean)
     .filter((part, i, arr) => arr.indexOf(part) === i)
     .join(" · ");
-  const contextLabel = pageContext(pathname, locale, hash);
+  const contextLabel = pageContext(
+    pendingHref ? pathOnly(pendingHref) : pathname,
+    locale,
+    pendingHref ? hashOnly(pendingHref) || hash : hash,
+  );
   const userRole = roleLabel(user?.role);
+
+  function markNavigate(href: string) {
+    if (pathOnly(href) === pathname && (!hashOnly(href) || hashOnly(href) === (hash || "jobs"))) {
+      setPendingHref(null);
+      return;
+    }
+    setPendingHref(href);
+    startTransition(() => {
+      router.prefetch(pathOnly(href));
+    });
+  }
 
   function openComposePost() {
     if (!onFeed) {
@@ -222,6 +277,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("hashchange", syncHash);
   }, [pathname]);
 
+  useEffect(() => {
+    setPendingHref(null);
+  }, [pathname, hash]);
+
+  useEffect(() => {
+    for (const route of PREFETCH_ROUTES) {
+      router.prefetch(route);
+    }
+  }, [router]);
+
   return (
     <div className="app-shell">
       <div className="app-shell-atmosphere" aria-hidden>
@@ -253,6 +318,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 type="button"
                 className="nav-back"
                 aria-label="Back"
+                title="Back"
                 onClick={() => {
                   if (typeof window !== "undefined" && window.history.length > 1) {
                     router.back();
@@ -261,7 +327,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }
                 }}
               >
-                ←
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                  <path
+                    d="M15 5.5 8.5 12 15 18.5"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             )}
             <div className="app-header-brand-block">
@@ -363,6 +437,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </div>
 
+            <NotificationCenter />
+
             <div
               className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
               title={connected ? "Realtime updates on" : "Reconnecting…"}
@@ -383,11 +459,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <nav className="side-nav-list" aria-label={t(locale, "browse")}>
-            <NavItems tabs={discoverTabs} pathname={pathname} locale={locale} />
+            <NavItems
+              tabs={discoverTabs}
+              pathname={pathname}
+              locale={locale}
+              pendingHref={pendingHref}
+              onNavigate={markNavigate}
+            />
           </nav>
 
           <SideGroup label={t(locale, "services")}>
-            <NavItems tabs={serviceTabs} pathname={pathname} locale={locale} />
+            <NavItems
+              tabs={serviceTabs}
+              pathname={pathname}
+              locale={locale}
+              pendingHref={pendingHref}
+              onNavigate={markNavigate}
+            />
           </SideGroup>
 
           {isAdmin && (
@@ -397,15 +485,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pathname={pathname}
                 hash={hash}
                 locale={locale}
+                pendingHref={pendingHref}
+                onNavigate={markNavigate}
               />
             </SideGroup>
           )}
 
           <SideGroup label={t(locale, "account")}>
-            <NavItems tabs={[profileTab]} pathname={pathname} locale={locale} />
+            <NavItems
+              tabs={[profileTab]}
+              pathname={pathname}
+              locale={locale}
+              pendingHref={pendingHref}
+              onNavigate={markNavigate}
+            />
           </SideGroup>
 
-          <Link href="/app/civic" className="side-nav-cta">
+          <Link
+            href="/app/civic"
+            className="side-nav-cta"
+            prefetch
+            onPointerDown={() => markNavigate("/app/civic")}
+            onClick={() => markNavigate("/app/civic")}
+          >
             {t(locale, "reportIssue")}
           </Link>
         </aside>
@@ -415,14 +517,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
+      <OnboardingGuide />
+
       <nav className="bottom-nav" aria-label="Primary">
         {mobileTabs.map((tab) => {
-          const active = isActivePath(pathname, tab.href);
+          const routeActive = isActivePath(pathname, tab.href, hash);
+          const pendingActive = Boolean(
+            pendingHref && pathOnly(pendingHref) === pathOnly(tab.href),
+          );
+          const active = pendingActive || (!pendingHref && routeActive);
           return (
             <Link
               key={tab.href}
               href={tab.href}
-              className={active ? "is-active" : ""}
+              prefetch
+              className={`${active ? "is-active" : ""} ${
+                pendingActive && !routeActive ? "is-pending" : ""
+              }`}
+              onPointerDown={() => markNavigate(tab.href)}
+              onClick={() => markNavigate(tab.href)}
             >
               <BottomNavIcon name={tab.glyph} active={active} />
               <span className="nav-full truncate px-0.5">{t(locale, tab.key)}</span>

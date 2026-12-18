@@ -12,6 +12,9 @@ import uploadsRoutes from "./uploads/uploads.routes.js";
 import liveRoutes from "./live/live.routes.js";
 import chatRoutes from "./chat/chat.routes.js";
 import radioRoutes from "./radio/radio.routes.js";
+import alertsRoutes from "./alerts/alerts.routes.js";
+import classifiedsRoutes from "./classifieds/classifieds.routes.js";
+import notificationsRoutes from "./notifications/notifications.routes.js";
 
 /** Registers every feature module under /api/* */
 export function registerModules(app: Express): void {
@@ -23,6 +26,9 @@ export function registerModules(app: Express): void {
   app.use("/api/jobs", jobsRoutes);
   app.use("/api/events", eventsRoutes);
   app.use("/api/civic", civicRoutes);
+  app.use("/api/alerts", alertsRoutes);
+  app.use("/api/classifieds", classifiedsRoutes);
+  app.use("/api/notifications", notificationsRoutes);
   app.use("/api/live", liveRoutes);
   app.use("/api/chat", chatRoutes);
   app.use("/api/radio", radioRoutes);

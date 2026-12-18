@@ -10,6 +10,8 @@ import {
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
 import { authRateLimit } from "../../shared/middleware/rateLimit.js";
+import { issueEmailOtp, normalizeEmail, verifyEmailOtp } from "../../shared/mail/otp.js";
+import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
 
 const router = Router();
 router.use(authRateLimit);
@@ -22,10 +24,15 @@ const locationSchema = z
   })
   .optional();
 
+const emailSchema = z.string().trim().email().max(160);
+
 const registerSchema = z.object({
   name: z.string().min(2),
-  phone: z.string().min(10).max(15),
+  email: emailSchema,
   password: z.string().min(6),
+  phone: z.string().max(15).optional().default(""),
+  /** Desired role — reporter/politician stay citizen until super admin approves */
+  requestedRole: z.enum(["citizen", "reporter", "politician"]).optional().default("citizen"),
   state: z.string().min(2),
   district: z.string().min(2),
   mandal: z.string().optional().default(""),
@@ -66,73 +73,189 @@ async function saveLoginLocation(
   );
 }
 
+function safeUser(user: NonNullable<Awaited<ReturnType<typeof loadUserWithCircles>>>) {
+  const { passwordHash: _, ...safe } = user;
+  return safe;
+}
+
 router.post("/register", async (req, res) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
 
   const data = parsed.data;
-  const existing = await query(`SELECT id FROM users WHERE phone = $1`, [data.phone]);
+  const email = normalizeEmail(data.email);
+  const phone = (data.phone || "").trim();
+
+  const existing = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
   if (existing.rowCount) {
-    return res.status(409).json({ error: "Phone already registered" });
+    return res.status(409).json({ error: "Email already registered" });
+  }
+
+  if (phone) {
+    const phoneTaken = await query(
+      `SELECT id FROM users WHERE phone = $1 AND btrim(phone) <> ''`,
+      [phone],
+    );
+    if (phoneTaken.rowCount) {
+      return res.status(409).json({ error: "Phone already registered" });
+    }
   }
 
   const id = nanoid();
   const passwordHash = await bcrypt.hash(data.password, 10);
+  const wantsElevated =
+    data.requestedRole === "reporter" || data.requestedRole === "politician";
+  const requestedRole = wantsElevated ? data.requestedRole : null;
+  const roleStatus = wantsElevated ? "pending" : "none";
 
   await query(
     `INSERT INTO users
-      (id, name, phone, password_hash, state, district, mandal, village, language, verified, role,
+      (id, name, email, phone, password_hash, state, district, mandal, village, language, verified, role,
+       requested_role, role_status, onboarding_done,
        last_lat, last_lng, last_location_label, last_login_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,'citizen',$10,$11,$12,NOW())`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'citizen',$11,$12,false,$13,$14,$15,NOW())`,
     [
       id,
       data.name,
-      data.phone,
+      email,
+      phone,
       passwordHash,
       data.state,
       data.district,
       data.mandal,
       data.village,
       data.language,
+      requestedRole,
+      roleStatus,
       data.location?.lat ?? null,
       data.location?.lng ?? null,
       data.location?.label || null,
     ],
   );
 
+  void sendWelcomeEmail(email, data.name).catch((err) => {
+    console.warn("[mail] welcome email failed", err);
+  });
+
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
-  const { passwordHash: _, ...safe } = user;
-  return res.status(201).json({ token: signToken(id), user: safe });
+  return res.status(201).json({ token: signToken(id), user: safeUser(user) });
 });
 
 router.post("/login", async (req, res) => {
-  const phone = String(req.body.phone || "");
+  const email = normalizeEmail(String(req.body.email || ""));
   const password = String(req.body.password || "");
   const location = req.body.location as
     | { lat?: number; lng?: number; label?: string }
     | undefined;
 
-  const found = await query(`SELECT * FROM users WHERE phone = $1`, [phone]);
-  if (!found.rowCount) return res.status(401).json({ error: "Invalid phone or password" });
+  if (!email || !password) {
+    return res.status(400).json({ error: "Email and password are required" });
+  }
+
+  const found = await query(`SELECT * FROM users WHERE lower(email) = $1`, [email]);
+  if (!found.rowCount) return res.status(401).json({ error: "Invalid email or password" });
 
   const row = found.rows[0];
   const ok = await bcrypt.compare(password, String(row.password_hash));
-  if (!ok) return res.status(401).json({ error: "Invalid phone or password" });
+  if (!ok) return res.status(401).json({ error: "Invalid email or password" });
 
   await saveLoginLocation(String(row.id), location);
 
   const user = await loadUserWithCircles(String(row.id));
-  if (!user) return res.status(401).json({ error: "Invalid phone or password" });
-  const { passwordHash: _, ...safe } = user;
-  return res.json({ token: signToken(user.id), user: safe });
+  if (!user) return res.status(401).json({ error: "Invalid email or password" });
+  return res.json({ token: signToken(user.id), user: safeUser(user) });
+});
+
+router.post("/otp/request", async (req, res) => {
+  const parsed = z
+    .object({ email: emailSchema, purpose: z.enum(["login", "register"]).optional() })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Valid email is required" });
+  }
+
+  const email = normalizeEmail(parsed.data.email);
+  const purpose = parsed.data.purpose || "login";
+
+  if (purpose === "login") {
+    const found = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
+    if (!found.rowCount) {
+      // Same response shape to avoid email enumeration
+      return res.json({
+        ok: true,
+        email,
+        delivered: true,
+        expiresInSec: 600,
+        message: "If that email is registered, a login code was sent.",
+      });
+    }
+  }
+
+  try {
+    const result = await issueEmailOtp(email, purpose);
+    return res.json({
+      ok: true,
+      email: result.email,
+      delivered: result.delivered,
+      expiresInSec: result.expiresInSec,
+      message: result.delivered
+        ? "Login code sent to your email"
+        : "Mail provider unavailable — check server logs for the code (dev)",
+    });
+  } catch (err) {
+    console.error("[otp] send failed", err);
+    return res.status(502).json({ error: "Could not send email code. Try again." });
+  }
+});
+
+router.post("/otp/verify", async (req, res) => {
+  const parsed = z
+    .object({
+      email: emailSchema,
+      code: z.string().min(4).max(8),
+      purpose: z.enum(["login", "register"]).optional().default("login"),
+      location: locationSchema,
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Email and 6-digit code are required" });
+  }
+
+  const checked = await verifyEmailOtp(
+    parsed.data.email,
+    parsed.data.code,
+    parsed.data.purpose,
+  );
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
+  }
+
+  const found = await query(`SELECT * FROM users WHERE lower(email) = $1`, [checked.email]);
+  if (!found.rowCount) {
+    return res.status(404).json({ error: "No account for this email. Please register first." });
+  }
+
+  const row = found.rows[0];
+  await query(`UPDATE users SET verified = true WHERE id = $1`, [row.id]);
+  await saveLoginLocation(String(row.id), parsed.data.location);
+
+  const user = await loadUserWithCircles(String(row.id));
+  if (!user) return res.status(401).json({ error: "Could not sign in" });
+  return res.json({ token: signToken(user.id), user: safeUser(user) });
 });
 
 router.get("/me", requireAuth, async (req: AuthRequest, res) => {
   const user = await loadUserWithCircles(req.userId!);
   if (!user) return res.status(404).json({ error: "User not found" });
-  const { passwordHash: _, ...safe } = user;
-  return res.json({ user: safe });
+  return res.json({ user: safeUser(user) });
+});
+
+router.post("/me/onboarding-done", requireAuth, async (req: AuthRequest, res) => {
+  await query(`UPDATE users SET onboarding_done = true WHERE id = $1`, [req.userId]);
+  const user = await loadUserWithCircles(req.userId!);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  return res.json({ user: safeUser(user) });
 });
 
 const CHAT_THEMES = [
@@ -169,6 +292,13 @@ const updateProfileSchema = z.object({
     )
     .optional()
     .default(""),
+  phone: z.string().max(15).optional(),
+  upiVpa: z
+    .string()
+    .max(80)
+    .regex(/^$|^[\w.\-]+@[\w.\-]+$/i, "Enter a valid UPI ID like name@upi")
+    .optional(),
+  upiName: z.string().max(80).optional(),
   state: z.string().min(2).max(80),
   district: z.string().min(2).max(80),
   mandal: z.string().max(80).optional().default(""),
@@ -193,33 +323,54 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
   const data = parsed.data;
   const avatar = data.avatar?.trim() || null;
   const bio = data.bio?.trim() || null;
+  const phone = data.phone !== undefined ? data.phone.trim() : undefined;
+
+  if (phone) {
+    const phoneTaken = await query(
+      `SELECT id FROM users WHERE phone = $1 AND id <> $2 AND btrim(phone) <> ''`,
+      [phone, req.userId],
+    );
+    if (phoneTaken.rowCount) {
+      return res.status(409).json({ error: "Phone already in use" });
+    }
+  }
+
+  const upiVpa =
+    data.upiVpa !== undefined ? data.upiVpa.trim().toLowerCase() || null : undefined;
+  const upiName = data.upiName !== undefined ? data.upiName.trim() || null : undefined;
 
   await query(
     `UPDATE users
      SET name = $2,
          bio = $3,
          avatar = $4,
-         state = $5,
-         district = $6,
-         mandal = $7,
-         village = $8,
-         language = $9,
-         chat_theme = COALESCE($10, chat_theme),
-         chat_people_scope = COALESCE($11, chat_people_scope),
-         chat_message_privacy = COALESCE($12, chat_message_privacy),
-         chat_read_receipts = COALESCE($13, chat_read_receipts),
-         chat_show_about = COALESCE($14, chat_show_about),
-         chat_show_photo = COALESCE($15, chat_show_photo),
-         chat_ringtone = COALESCE($16, chat_ringtone),
-         last_lat = COALESCE($17, last_lat),
-         last_lng = COALESCE($18, last_lng),
-         last_location_label = COALESCE($19, last_location_label)
+         phone = COALESCE($5, phone),
+         upi_vpa = COALESCE($6, upi_vpa),
+         upi_name = COALESCE($7, upi_name),
+         state = $8,
+         district = $9,
+         mandal = $10,
+         village = $11,
+         language = $12,
+         chat_theme = COALESCE($13, chat_theme),
+         chat_people_scope = COALESCE($14, chat_people_scope),
+         chat_message_privacy = COALESCE($15, chat_message_privacy),
+         chat_read_receipts = COALESCE($16, chat_read_receipts),
+         chat_show_about = COALESCE($17, chat_show_about),
+         chat_show_photo = COALESCE($18, chat_show_photo),
+         chat_ringtone = COALESCE($19, chat_ringtone),
+         last_lat = COALESCE($20, last_lat),
+         last_lng = COALESCE($21, last_lng),
+         last_location_label = COALESCE($22, last_location_label)
      WHERE id = $1`,
     [
       req.userId,
       data.name.trim(),
       bio,
       avatar,
+      phone ?? null,
+      upiVpa ?? null,
+      upiName ?? null,
       data.state.trim(),
       data.district.trim(),
       (data.mandal || "").trim(),
@@ -240,8 +391,7 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
 
   const user = await loadUserWithCircles(req.userId!);
   if (!user) return res.status(404).json({ error: "User not found" });
-  const { passwordHash: _, ...safe } = user;
-  return res.json({ user: safe });
+  return res.json({ user: safeUser(user) });
 });
 
 export default router;

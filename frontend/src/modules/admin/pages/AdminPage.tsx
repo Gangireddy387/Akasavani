@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type LiveSession, type User } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -24,6 +24,59 @@ import {
   TextField,
   Toast,
 } from "@/shared/components/ui";
+
+type AdminTab = "jobs" | "broadcasts" | "reports" | "members" | "team";
+
+const ADMIN_TABS: {
+  id: AdminTab;
+  label: string;
+  title: string;
+  subtitle: string;
+  countKey?: "jobs" | "broadcasts" | "reports";
+}[] = [
+  {
+    id: "jobs",
+    label: "Jobs",
+    title: "Job approvals",
+    subtitle: "Review citizen job posts before they go live",
+    countKey: "jobs",
+  },
+  {
+    id: "broadcasts",
+    label: "Live / Press",
+    title: "Live & press meets",
+    subtitle: "Approve scheduled broadcasts from politicians",
+    countKey: "broadcasts",
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    title: "Reported posts",
+    subtitle: "Hide or delete posts flagged by the community",
+    countKey: "reports",
+  },
+  {
+    id: "members",
+    label: "Add member",
+    title: "Add posting member",
+    subtitle: "Create an account for someone who has not registered yet",
+  },
+  {
+    id: "team",
+    label: "Team",
+    title: "Team",
+    subtitle: "Search people and approve reporter or politician requests",
+  },
+];
+
+function readAdminTab(): AdminTab {
+  if (typeof window === "undefined") return "jobs";
+  const h = window.location.hash.replace(/^#/, "");
+  if (h === "broadcasts" || h === "reports" || h === "members" || h === "team" || h === "jobs") {
+    return h;
+  }
+  return "jobs";
+}
 
 type ReportedPost = {
   postId: string;
@@ -57,11 +110,17 @@ type PendingJob = {
 export default function AdminPage() {
   const { token, user, locale } = useAuth();
   const router = useRouter();
+  const [tab, setTab] = useState<AdminTab>("jobs");
   const [users, setUsers] = useState<User[]>([]);
   const [reports, setReports] = useState<ReportedPost[]>([]);
   const [pendingJobs, setPendingJobs] = useState<PendingJob[]>([]);
   const [pendingBroadcasts, setPendingBroadcasts] = useState<LiveSession[]>([]);
   const [q, setQ] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("");
+  const [mandalFilter, setMandalFilter] = useState("");
+  const [villageFilter, setVillageFilter] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -73,8 +132,9 @@ export default function AdminPage() {
   );
   const [form, setForm] = useState({
     name: "",
+    email: "",
     phone: "",
-    password: "password123",
+    password: "",
     district: user?.location.district || "",
     mandal: user?.location.mandal || "",
     village: user?.location.village || "",
@@ -82,10 +142,52 @@ export default function AdminPage() {
     role: "reporter",
   });
 
+  useEffect(() => {
+    function syncTab() {
+      setTab(readAdminTab());
+    }
+    syncTab();
+    window.addEventListener("hashchange", syncTab);
+    return () => window.removeEventListener("hashchange", syncTab);
+  }, []);
+
+  function goTab(next: AdminTab) {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      const url = `/app/admin#${next}`;
+      window.history.replaceState(null, "", url);
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    } else {
+      router.replace(`/app/admin#${next}`);
+    }
+  }
+
+  const activeMeta = useMemo(
+    () => ADMIN_TABS.find((item) => item.id === tab) || ADMIN_TABS[0],
+    [tab],
+  );
+
+  const tabCounts = {
+    jobs: pendingJobs.length,
+    broadcasts: pendingBroadcasts.length,
+    reports: reports.length,
+  };
+
+  function buildUserQuery(search = q) {
+    const params = new URLSearchParams();
+    if (search.trim()) params.set("q", search.trim());
+    if (roleFilter) params.set("role", roleFilter);
+    if (districtFilter.trim()) params.set("district", districtFilter.trim());
+    if (mandalFilter.trim()) params.set("mandal", mandalFilter.trim());
+    if (villageFilter.trim()) params.set("village", villageFilter.trim());
+    if (pendingOnly) params.set("pendingRole", "1");
+    const qs = params.toString();
+    return qs ? `?${qs}` : "";
+  }
+
   async function loadUsers(search = q) {
     if (!token) return;
-    const query = search.trim() ? `?q=${encodeURIComponent(search.trim())}` : "";
-    const data = await api.adminUsers(token, query);
+    const data = await api.adminUsers(token, buildUserQuery(search));
     setUsers(data.users);
   }
 
@@ -208,8 +310,9 @@ export default function AdminPage() {
       setForm((prev) => ({
         ...prev,
         name: "",
+        email: "",
         phone: "",
-        password: "password123",
+        password: "",
       }));
       setStatus(`Added ${roleLabel(created.role)}: ${created.name}`);
     } catch (err) {
@@ -229,6 +332,25 @@ export default function AdminPage() {
       setStatus(`${updated.name} is now ${roleLabel(updated.role)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update role");
+    } finally {
+      setRoleBusyId(null);
+    }
+  }
+
+  async function reviewRoleRequest(id: string, action: "approve" | "reject") {
+    if (!token || roleBusyId) return;
+    setRoleBusyId(id);
+    setError("");
+    try {
+      const { user: updated } = await api.reviewRoleRequest(token, id, action);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setStatus(
+        action === "approve"
+          ? `Approved ${updated.name} as ${roleLabel(updated.role)}`
+          : `Rejected role request for ${updated.name}`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not review role request");
     } finally {
       setRoleBusyId(null);
     }
@@ -275,10 +397,7 @@ export default function AdminPage() {
 
   return (
     <div className="page-stack admin-desk">
-      <PageHeader
-        title="Members & moderation"
-        subtitle="Approve jobs and live/press meets, manage members, review reported posts"
-      />
+      <PageHeader title={activeMeta.title} subtitle={activeMeta.subtitle} />
 
       {error && (
         <Banner tone="danger" size="sm" title="Admin">
@@ -287,33 +406,38 @@ export default function AdminPage() {
       )}
       {status && <Toast tone="success">{status}</Toast>}
 
-      <div className="admin-queue-strip" aria-label="Moderation queue">
-        <a href="#jobs" className="admin-queue-pill">
-          <strong>{loading ? "…" : pendingJobs.length}</strong>
-          <span>Jobs</span>
-        </a>
-        <a href="#broadcasts" className="admin-queue-pill">
-          <strong>{loading ? "…" : pendingBroadcasts.length}</strong>
-          <span>Live / Press</span>
-        </a>
-        <a href="#reports" className="admin-queue-pill">
-          <strong>{loading ? "…" : reports.length}</strong>
-          <span>Reports</span>
-        </a>
+      <div className="admin-tab-strip" role="tablist" aria-label="Admin sections">
+        {ADMIN_TABS.map((item) => {
+          const count =
+            item.countKey != null ? tabCounts[item.countKey] : item.id === "members" ? "+" : null;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`admin-tab ${active ? "is-active" : ""}`}
+              onClick={() => goTab(item.id)}
+            >
+              {count != null && <strong>{loading && item.countKey ? "…" : count}</strong>}
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
         <span className="admin-queue-total meta">
-          {loading
-            ? t(locale, "loading")
-            : `${queueTotal} ${t(locale, "queueAttention")}`}
+          {loading ? t(locale, "loading") : `${queueTotal} ${t(locale, "queueAttention")}`}
         </span>
       </div>
 
-      {loading && (
+      {loading ? (
         <Panel className="admin-section" aria-busy>
           <Skeleton className="h-5 w-40" />
           <Skeleton lines={3} className="mt-3" />
         </Panel>
-      )}
-
+      ) : (
+        <>
+      {tab === "jobs" && (
       <Panel id="jobs" className="admin-section">
         <div className="panel-head">
           <h2 className="section-label">Jobs awaiting approval</h2>
@@ -379,7 +503,9 @@ export default function AdminPage() {
           </div>
         )}
       </Panel>
+      )}
 
+      {tab === "broadcasts" && (
       <Panel id="broadcasts" className="admin-section">
         <div className="panel-head">
           <h2 className="section-label">Live &amp; press meet requests</h2>
@@ -448,7 +574,9 @@ export default function AdminPage() {
           </div>
         )}
       </Panel>
+      )}
 
+      {tab === "reports" && (
       <Panel id="reports" className="admin-section">
         <div className="panel-head">
           <h2 className="section-label">Reported posts</h2>
@@ -514,92 +642,219 @@ export default function AdminPage() {
           </div>
         )}
       </Panel>
+      )}
 
-      <Panel as="form" id="members" className="admin-section" onSubmit={onCreate}>
-        <h2 className="section-label">Add posting member</h2>
-        <p className="meta !mt-0">Create a reporter account for district news posting.</p>
-        <div className="field-grid cols-2 mt-3">
-          <TextField
+      {tab === "members" && (
+      <Panel as="form" id="members" className="admin-section easy-form" onSubmit={onCreate}>
+        <div className="panel-head">
+          <div>
+            <h2 className="section-label">Add posting member</h2>
+            <p className="meta !mt-0">Create an account for someone who has not registered yet.</p>
+          </div>
+        </div>
+
+        <div className="form-section">
+          <p className="form-section-title">1 · Account</p>
+          <div className="field-grid cols-2">
+            <TextField
+              size="sm"
+              label="Full name"
+              value={form.name}
+              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              required
+            />
+            <TextField
+              size="sm"
+              label="Email"
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+              required
+              inputMode="email"
+              hint="Login ID"
+            />
+            <TextField
+              size="sm"
+              label="Phone (optional)"
+              value={form.phone}
+              onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
+              inputMode="tel"
+            />
+            <TextField
+              size="sm"
+              label="Temp password"
+              value={form.password}
+              onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+              required
+              minLength={6}
+              hint="Share once, ask them to change later"
+            />
+          </div>
+        </div>
+
+        <div className="form-section">
+          <p className="form-section-title">2 · Role &amp; place</p>
+          <div className="field-grid cols-2">
+            <Select
+              size="sm"
+              label="Role"
+              value={form.role}
+              onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
+              options={[
+                { value: "reporter", label: "Reporter" },
+                { value: "politician", label: "Politician" },
+                ...(user?.role === "super_admin"
+                  ? [{ value: "admin", label: "Admin" }]
+                  : []),
+                { value: "citizen", label: "Citizen" },
+              ]}
+              hint="Reporter = post · Politician = live · Citizen = read"
+            />
+            <TextField
+              size="sm"
+              label="District"
+              value={form.district}
+              onChange={(e) => setForm((p) => ({ ...p, district: e.target.value }))}
+              required
+            />
+            <TextField
+              size="sm"
+              label="Mandal"
+              value={form.mandal}
+              onChange={(e) => setForm((p) => ({ ...p, mandal: e.target.value }))}
+            />
+          </div>
+        </div>
+
+        <div className="compose-actions">
+          <Button type="submit" size="sm" disabled={busy}>
+            {busy ? (
+              <>
+                <Spinner size="sm" label="Saving" /> Saving…
+              </>
+            ) : (
+              "Add member"
+            )}
+          </Button>
+        </div>
+      </Panel>
+      )}
+
+      {tab === "team" && (
+      <Panel id="team" className="admin-section">
+        <div className="panel-head">
+          <div>
+            <h2 className="section-label">People</h2>
+            <p className="meta !mt-0">
+              Filter by place & role. Approve reporter/politician requests from registration.
+            </p>
+          </div>
+          <Button
+            type="button"
             size="sm"
-            label="Full name"
-            value={form.name}
-            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-            required
+            variant={pendingOnly ? "primary" : "ghost"}
+            onClick={() => {
+              const next = !pendingOnly;
+              setPendingOnly(next);
+              if (!token) return;
+              const params = new URLSearchParams();
+              if (q.trim()) params.set("q", q.trim());
+              if (roleFilter) params.set("role", roleFilter);
+              if (districtFilter.trim()) params.set("district", districtFilter.trim());
+              if (mandalFilter.trim()) params.set("mandal", mandalFilter.trim());
+              if (villageFilter.trim()) params.set("village", villageFilter.trim());
+              if (next) params.set("pendingRole", "1");
+              const qs = params.toString();
+              void api
+                .adminUsers(token, qs ? `?${qs}` : "")
+                .then((data) => setUsers(data.users))
+                .catch((err) =>
+                  setError(err instanceof Error ? err.message : "Could not load people"),
+                );
+            }}
+          >
+            {pendingOnly ? "Showing pending" : "Pending roles"}
+          </Button>
+        </div>
+
+        <div className="form-section">
+          <p className="form-section-title">Find people</p>
+          <SearchField
+            value={q}
+            onChange={setQ}
+            onSearch={() => void loadUsers(q)}
+            placeholder="Search name, email, or phone"
+            buttonLabel="Search"
           />
-          <TextField
-            size="sm"
-            label="Phone"
-            value={form.phone}
-            onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))}
-            required
-            inputMode="tel"
-          />
-          <TextField
-            size="sm"
-            label="Temp password"
-            value={form.password}
-            onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-            required
-            minLength={6}
-          />
+          <div className="field-grid cols-2 admin-people-filters">
           <Select
             size="sm"
             label="Role"
-            value={form.role}
-            onChange={(e) => setForm((p) => ({ ...p, role: e.target.value }))}
+            value={roleFilter}
+            onChange={(e) => setRoleFilter(e.target.value)}
             options={[
-              { value: "reporter", label: "Reporter (can post)" },
-              { value: "politician", label: "Politician (live / press meet)" },
-              ...(user?.role === "super_admin"
-                ? [{ value: "admin", label: "Admin" }]
-                : []),
-              { value: "citizen", label: "Citizen (read only feed post)" },
+              { value: "", label: "All roles" },
+              { value: "citizen", label: "Citizen" },
+              { value: "reporter", label: "Reporter" },
+              { value: "politician", label: "Politician" },
+              { value: "admin", label: "Admin" },
+              { value: "super_admin", label: "Super admin" },
             ]}
           />
           <TextField
             size="sm"
             label="District"
-            value={form.district}
-            onChange={(e) => setForm((p) => ({ ...p, district: e.target.value }))}
-            required
+            value={districtFilter}
+            onChange={(e) => setDistrictFilter(e.target.value)}
+            placeholder="e.g. Guntur"
           />
           <TextField
             size="sm"
             label="Mandal"
-            value={form.mandal}
-            onChange={(e) => setForm((p) => ({ ...p, mandal: e.target.value }))}
+            value={mandalFilter}
+            onChange={(e) => setMandalFilter(e.target.value)}
+            placeholder="e.g. Tenali"
+          />
+          <TextField
+            size="sm"
+            label="Village"
+            value={villageFilter}
+            onChange={(e) => setVillageFilter(e.target.value)}
+            placeholder="e.g. Angalakuduru"
           />
         </div>
-        <Button type="submit" size="sm" className="mt-3" disabled={busy}>
-          {busy ? (
-            <>
-              <Spinner size="sm" label="Saving" /> Saving…
-            </>
-          ) : (
-            "Add member"
-          )}
-        </Button>
-      </Panel>
-
-      <Panel id="team" className="admin-section">
-        <div className="panel-head">
-          <h2 className="section-label">Team</h2>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => void loadUsers(q)}>
+            Apply filters
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setQ("");
+              setRoleFilter("");
+              setDistrictFilter("");
+              setMandalFilter("");
+              setVillageFilter("");
+              setPendingOnly(false);
+              void (async () => {
+                if (!token) return;
+                const data = await api.adminUsers(token, "");
+                setUsers(data.users);
+              })();
+            }}
+          >
+            Clear
+          </Button>
         </div>
-        <div className="mt-2">
-          <SearchField
-            value={q}
-            onChange={setQ}
-            onSearch={() => void loadUsers(q)}
-            placeholder="Search name or phone"
-            buttonLabel="Search"
-          />
         </div>
 
         {users.length === 0 ? (
           <EmptyState
             className="mt-3"
-            title="No members found"
-            description="Try another search, or add a posting member above."
+            title="No people found"
+            description="Try another place/role filter, or clear filters."
           />
         ) : (
           <div className="admin-user-list mt-3">
@@ -608,12 +863,41 @@ export default function AdminPage() {
                 <div className="min-w-0">
                   <p className="admin-user-name">{u.name}</p>
                   <p className="meta !mt-0">
-                    {u.phone} · {u.location.district}
-                    {u.location.mandal ? ` · ${u.location.mandal}` : ""}
+                    {u.email || u.phone}
+                    {" · "}
+                    {[u.location.village, u.location.mandal, u.location.district]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
+                  {u.roleStatus === "pending" && u.requestedRole && (
+                    <p className="admin-role-request">
+                      Requested <strong>{roleLabel(u.requestedRole)}</strong> — awaiting approval
+                    </p>
+                  )}
                 </div>
                 <div className="admin-user-role">
                   <span className={`role-pill role-${u.role}`}>{roleLabel(u.role)}</span>
+                  {u.roleStatus === "pending" && u.requestedRole && (
+                    <div className="admin-role-actions">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={roleBusyId === u.id}
+                        onClick={() => void reviewRoleRequest(u.id, "approve")}
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={roleBusyId === u.id}
+                        onClick={() => void reviewRoleRequest(u.id, "reject")}
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  )}
                   {u.role !== "super_admin" && u.id !== user?.id && (
                     <Select
                       size="sm"
@@ -643,6 +927,9 @@ export default function AdminPage() {
           </div>
         )}
       </Panel>
+      )}
+        </>
+      )}
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

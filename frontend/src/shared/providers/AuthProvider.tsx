@@ -20,6 +20,9 @@ export type ProfileUpdatePayload = {
   name: string;
   bio?: string;
   avatar?: string;
+  phone?: string;
+  upiVpa?: string;
+  upiName?: string;
   state: string;
   district: string;
   mandal?: string;
@@ -40,9 +43,12 @@ interface AuthState {
   token: string | null;
   locale: Locale;
   loading: boolean;
-  login: (phone: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
+  loginWithOtp: (email: string, code: string) => Promise<void>;
+  requestLoginOtp: (email: string) => Promise<{ message?: string; delivered: boolean }>;
   register: (payload: Record<string, string>) => Promise<void>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
+  completeOnboarding: () => Promise<void>;
   logout: () => void;
   setLocale: (locale: Locale) => void;
   refresh: () => Promise<void>;
@@ -118,9 +124,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = useCallback(async (phone: string, password: string) => {
+  const login = useCallback(async (email: string, password: string) => {
     const location = await getDeviceLocation();
-    const { token, user } = await api.login(phone, password, location);
+    const { token, user } = await api.login(email, password, location);
+    writeTabToken(token);
+    setToken(token);
+    setUser(user);
+    const next = (user.language as Locale) || "en";
+    setLocaleState(next);
+    localStorage.setItem(LOCALE_KEY, next);
+  }, []);
+
+  const requestLoginOtp = useCallback(async (email: string) => {
+    const result = await api.requestLoginOtp(email);
+    return { message: result.message, delivered: result.delivered };
+  }, []);
+
+  const loginWithOtp = useCallback(async (email: string, code: string) => {
+    const location = await getDeviceLocation();
+    const { token, user } = await api.verifyLoginOtp(email, code, location);
     writeTabToken(token);
     setToken(token);
     setUser(user);
@@ -170,6 +192,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(user);
   }, [token]);
 
+  const completeOnboarding = useCallback(async () => {
+    if (!token) return;
+    const { user } = await api.completeOnboarding(token);
+    setUser(user);
+  }, [token]);
+
   const value = useMemo(
     () => ({
       user,
@@ -177,8 +205,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
+      loginWithOtp,
+      requestLoginOtp,
       register,
       updateProfile,
+      completeOnboarding,
       logout,
       setLocale,
       refresh,
@@ -189,8 +220,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
+      loginWithOtp,
+      requestLoginOtp,
       register,
       updateProfile,
+      completeOnboarding,
       logout,
       setLocale,
       refresh,

@@ -18,8 +18,10 @@ export default function RegisterPage() {
   const router = useRouter();
   const [form, setForm] = useState({
     name: "",
+    email: "",
     phone: "",
     password: "",
+    requestedRole: "citizen",
     state: "",
     district: "",
     mandal: "",
@@ -158,12 +160,13 @@ export default function RegisterPage() {
             />
             <TextField
               size="sm"
-              label="Phone"
-              value={form.phone}
-              onChange={(e) => set("phone", e.target.value)}
+              label="Email"
+              type="email"
+              value={form.email}
+              onChange={(e) => set("email", e.target.value)}
               required
-              inputMode="tel"
-              autoComplete="tel"
+              inputMode="email"
+              autoComplete="email"
             />
             <TextField
               size="sm"
@@ -175,6 +178,59 @@ export default function RegisterPage() {
               minLength={6}
               autoComplete="new-password"
             />
+            <TextField
+              className="span-2"
+              size="sm"
+              label="Phone (optional)"
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              inputMode="tel"
+              autoComplete="tel"
+            />
+
+            <div className="span-2 auth-role-pick">
+              <p className="auth-role-label">I want to join as</p>
+              <div className="auth-role-grid" role="radiogroup" aria-label="Choose role">
+                {(
+                  [
+                    {
+                      id: "citizen",
+                      title: "Citizen",
+                      hint: "Read feed, chat, civic, jobs — ready now",
+                    },
+                    {
+                      id: "reporter",
+                      title: "Reporter",
+                      hint: "Post local news — needs super admin approval",
+                    },
+                    {
+                      id: "politician",
+                      title: "Politician",
+                      hint: "Circles & scheduled live — needs approval",
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={form.requestedRole === opt.id}
+                    className={`auth-role-card ${form.requestedRole === opt.id ? "is-on" : ""}`}
+                    onClick={() => set("requestedRole", opt.id)}
+                  >
+                    <strong>{opt.title}</strong>
+                    <span>{opt.hint}</span>
+                  </button>
+                ))}
+              </div>
+              {form.requestedRole !== "citizen" && (
+                <p className="auth-role-note">
+                  You can explore as a citizen immediately. Super admin must approve{" "}
+                  {form.requestedRole === "reporter" ? "reporter" : "politician"} access.
+                </p>
+              )}
+            </div>
+
             <TextField
               size="sm"
               label="State"

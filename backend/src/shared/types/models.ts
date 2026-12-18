@@ -10,6 +10,7 @@ export interface Location {
 export interface User {
   id: string;
   name: string;
+  email: string;
   phone: string;
   passwordHash: string;
   avatar?: string;
@@ -26,12 +27,19 @@ export interface User {
   language: Locale;
   verified: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician";
+  /** Role asked at registration; awaits super admin approval when pending */
+  requestedRole?: "citizen" | "reporter" | "politician" | null;
+  roleStatus?: "none" | "pending" | "approved" | "rejected";
+  onboardingDone?: boolean;
   joinedCircleIds: string[];
   createdAt: string;
   lastLat?: number | null;
   lastLng?: number | null;
   lastLocationLabel?: string | null;
   lastLoginAt?: string | null;
+  /** UPI VPA for tipping reporters / local voices */
+  upiVpa?: string | null;
+  upiName?: string | null;
 }
 
 export type PostType = "news" | "incident" | "job" | "event" | "civic" | "general";
@@ -65,7 +73,7 @@ export interface Circle {
   id: string;
   name: string;
   description: string;
-  category: "politician" | "party" | "celebrity" | "community" | "civic";
+  category: "politician" | "party" | "celebrity" | "community" | "civic" | "ward";
   coverUrl?: string;
   memberCount: number;
   verified: boolean;

@@ -42,6 +42,16 @@ const ICONS: Record<string, string> = {
     encodeURIComponent(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0a3540" stroke-width="2.2" stroke-linejoin="round"><path d="M4 20h16M6 20V11l6-5 6 5v9M10 20v-4h4v4"/></svg>`
     ),
+  alerts:
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0a3540" stroke-width="2.2" stroke-linejoin="round"><path d="M12 4 20 19H4L12 4z"/><path d="M12 10v4M12 16.5h.01"/></svg>`
+    ),
+  classifieds:
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0a3540" stroke-width="2.2"><path d="M4 7h16v12H4z"/><path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4h5A1.5 1.5 0 0 1 16 5.5V7M9 12h6"/></svg>`
+    ),
   admin:
     "data:image/svg+xml," +
     encodeURIComponent(
@@ -67,6 +77,8 @@ const FALLBACK: Record<string, string> = {
   jobs: "▣",
   events: "▦",
   civic: "⌂",
+  alerts: "!",
+  classifieds: "▣",
   admin: "◈",
   studio: "▶",
   profile: "☺",

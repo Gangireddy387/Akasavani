@@ -58,11 +58,15 @@ Optional TURN (improves video calls / live behind strict NATs) — set matching 
 
 ## Features
 
-- **Feed** — local news swipe, photos/video, live & press meet  
-- **Chat** — DMs, requests, groups, attachments, view once, delete for me/everyone, clear chat, 1:1 video, themes & ringtones  
-- **Jobs / Events / Civic** — district boards with moderation  
-- **Circles** — local communities  
-- **Admin** — approve jobs/live, reporters, reports  
+- **Feed** — local news swipe, photos/video, live & press meet, WhatsApp share, verified badges, UPI tips  
+- **Chat** — DMs, groups, voice notes, attachments, view once, 1:1 video  
+- **Jobs / Events / Civic / Alerts / Classifieds** — local boards + urgent alerts + marketplace  
+- **Circles** — communities + ward/panchayat bulletins  
+- **Notifications** — in-app bell + district alert pushes  
+- **Admin** — approvals, people filters, role requests  
+- **Auth** — email + password / OTP via SendGrid; role requests at register  
+
+
 
 ## Production checklist
 
@@ -88,5 +92,6 @@ Before going live:
 |---------|--------|------|
 | `npm run dev` | frontend or backend | Start that app in development |
 | `npm run migrate` | backend | Schema + versioned migrations |
-| `npm run seed` | backend | Demo users/data |
+| `npm run seed` | backend | Clears all users/content (no sample accounts) |
+| `npm run create-admin` | backend | Creates/updates super admin from `SUPER_ADMIN_*` in `.env` |
 | `npm run build` | frontend or backend | Production build |

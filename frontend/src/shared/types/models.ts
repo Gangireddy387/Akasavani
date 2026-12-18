@@ -10,6 +10,7 @@ export interface Location {
 export interface User {
   id: string;
   name: string;
+  email: string;
   phone: string;
   avatar?: string;
   bio?: string;
@@ -26,12 +27,17 @@ export interface User {
   language: Locale;
   verified: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician" | string;
+  requestedRole?: "citizen" | "reporter" | "politician" | null;
+  roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
+  onboardingDone?: boolean;
   joinedCircleIds: string[];
   createdAt: string;
   lastLat?: number | null;
   lastLng?: number | null;
   lastLocationLabel?: string | null;
   lastLoginAt?: string | null;
+  upiVpa?: string | null;
+  upiName?: string | null;
 }
 
 export interface ActionLocation {

@@ -99,11 +99,6 @@ export default function JobsPage() {
   });
   const isAdmin = canManageReporters(user);
   const canSubmit = Boolean(token && user);
-  const placeLabel = user
-    ? [user.location.village || user.location.mandal, user.location.district]
-        .filter(Boolean)
-        .join(", ")
-    : "";
 
   async function load(search = q) {
     setLoading(true);
@@ -200,10 +195,9 @@ export default function JobsPage() {
             <Button
               type="button"
               size="sm"
-              variant={composeOpen ? "outline" : "primary"}
-              onClick={() => (composeOpen ? closeCompose() : setComposeOpen(true))}
+              onClick={() => setComposeOpen(true)}
             >
-              {composeOpen ? "Close" : t(locale, "postJob")}
+              {t(locale, "postJob")}
             </Button>
           ) : undefined
         }
@@ -319,72 +313,72 @@ export default function JobsPage() {
           <form className="compose-panel glass" onSubmit={onCreate}>
             <div className="panel-head">
               <h2 className="section-label">Post a job</h2>
-              <button type="button" className="nav-back" onClick={closeCompose}>
+              <button type="button" className="nav-back" aria-label="Close" onClick={closeCompose}>
                 ✕
               </button>
             </div>
-            <p className="meta !mt-0">
+            <p className="compose-lead meta">
               {isAdmin
                 ? "As admin, your job goes live immediately."
-                : "Submitted jobs need admin approval before they appear in Jobs and Feed."}
+                : "Needs admin approval before it shows in Jobs and Feed."}
             </p>
-            <div className="field-grid cols-2 mt-3">
-              <TextField
-                size="sm"
-                label="Role title"
-                value={form.title}
-                onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-                required
-                minLength={3}
-              />
-              <TextField
-                size="sm"
-                label="Company / office"
-                value={form.company}
-                onChange={(e) => setForm((p) => ({ ...p, company: e.target.value }))}
-                required
-                minLength={2}
-              />
-              <TextField
-                size="sm"
-                label="Salary (optional)"
-                value={form.salary}
-                onChange={(e) => setForm((p) => ({ ...p, salary: e.target.value }))}
-                placeholder="₹18,000 – ₹25,000"
-              />
-            </div>
-            <TextArea
-              className="mt-3"
-              label="Description"
-              value={form.description}
-              onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-              placeholder="Duties, hours, who to contact"
-              required
-              minLength={10}
-            />
-            <ImageUploadField
-              label="Job photos (optional)"
-              maxImages={6}
-              resetKey={uploadReset}
-              onFramedUrlsChange={setFramedUrls}
-              cardPreview={(urls) => (
-                <JobCardBody
-                  title={form.title}
-                  company={form.company}
-                  salary={form.salary}
-                  description={form.description}
-                  place={placeLabel}
-                  mediaUrls={urls}
-                  expanded
+            <div className="compose-body">
+              <div className="form-section">
+                <p className="form-section-title">Basics</p>
+                <div className="field-grid cols-2">
+                  <TextField
+                    size="sm"
+                    label="Role title"
+                    value={form.title}
+                    onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                    required
+                    minLength={3}
+                  />
+                  <TextField
+                    size="sm"
+                    label="Company / office"
+                    value={form.company}
+                    onChange={(e) => setForm((p) => ({ ...p, company: e.target.value }))}
+                    required
+                    minLength={2}
+                  />
+                  <TextField
+                    className="span-2"
+                    size="sm"
+                    label="Salary (optional)"
+                    value={form.salary}
+                    onChange={(e) => setForm((p) => ({ ...p, salary: e.target.value }))}
+                    placeholder="₹18,000 – ₹25,000"
+                  />
+                  <TextArea
+                    className="span-2"
+                    size="sm"
+                    label="Description"
+                    value={form.description}
+                    onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                    placeholder="Duties, hours, who to contact"
+                    required
+                    minLength={10}
+                    rows={3}
+                  />
+                </div>
+              </div>
+              <div className="form-section">
+                <p className="form-section-title">Photos (optional)</p>
+                <ImageUploadField
+                  label="Job photos"
+                  maxImages={4}
+                  resetKey={uploadReset}
+                  onFramedUrlsChange={setFramedUrls}
                 />
-              )}
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={busy}>
-                {busy ? "Submitting…" : isAdmin ? "Publish job" : "Submit for approval"}
-              </Button>
+              </div>
+            </div>
+            <div className="compose-actions">
               <Button type="button" size="sm" variant="ghost" onClick={closeCompose}>
                 Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={busy}>
+                {busy ? "Submitting…" : isAdmin ? "Publish job" : "Submit for approval"}
               </Button>
             </div>
           </form>

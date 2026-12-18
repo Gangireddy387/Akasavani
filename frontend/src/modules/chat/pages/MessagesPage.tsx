@@ -97,6 +97,9 @@ export default function MessagesPage() {
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingPreview, setPendingPreview] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
   const [attachPreview, setAttachPreview] = useState<{
     url: string;
     name: string;
@@ -475,7 +478,11 @@ export default function MessagesPage() {
       return;
     }
     setPendingFile(file);
-    if (file.type.startsWith("image/") || file.type.startsWith("video/")) {
+    if (
+      file.type.startsWith("image/") ||
+      file.type.startsWith("video/") ||
+      file.type.startsWith("audio/")
+    ) {
       setPendingPreview((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return URL.createObjectURL(file);
@@ -485,6 +492,36 @@ export default function MessagesPage() {
         if (prev) URL.revokeObjectURL(prev);
         return null;
       });
+    }
+  }
+
+  async function toggleVoiceNote() {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordChunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size) recordChunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(recordChunksRef.current, { type: "audio/webm" });
+        const file = new File([blob], `voice-${Date.now()}.webm`, {
+          type: "audio/webm",
+        });
+        onPickFile(file);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+      setError("");
+    } catch {
+      setError("Microphone permission needed for voice notes");
     }
   }
 
@@ -1575,7 +1612,16 @@ export default function MessagesPage() {
                               </span>
                             </button>
                           )}
-                          {m.attachmentKind === "file" && href && (
+                          {m.attachmentKind === "file" &&
+                            href &&
+                            (m.attachmentMime || "").startsWith("audio/") && (
+                              <audio className="chat-voice-player" controls preload="metadata" src={href}>
+                                Voice note
+                              </audio>
+                            )}
+                          {m.attachmentKind === "file" &&
+                            href &&
+                            !(m.attachmentMime || "").startsWith("audio/") && (
                             <button
                               type="button"
                               className="chat-attach-file"
@@ -1705,6 +1751,16 @@ export default function MessagesPage() {
                     disabled={!token}
                     onFocus={() => setEmojiOpen(false)}
                   />
+                  <button
+                    type="button"
+                    className={`chat-tool-btn ${recording ? "is-recording" : ""}`}
+                    aria-label={recording ? "Stop voice note" : "Record voice note"}
+                    aria-pressed={recording}
+                    disabled={uploading}
+                    onClick={() => void toggleVoiceNote()}
+                  >
+                    {recording ? "■" : "🎙"}
+                  </button>
                   <button
                     type="button"
                     className="chat-tool-btn"

@@ -50,38 +50,113 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
 
   const q = String(req.query.q || "").trim();
   const role = String(req.query.role || "").trim();
+  const district = String(req.query.district || "").trim();
+  const mandal = String(req.query.mandal || "").trim();
+  const village = String(req.query.village || "").trim();
+  const pendingRole =
+    String(req.query.pendingRole || "").trim() === "1" ||
+    String(req.query.pendingRole || "").toLowerCase() === "true";
   const clauses: string[] = [];
   const params: unknown[] = [];
 
   if (q) {
     params.push(`%${q}%`);
-    clauses.push(`(name ILIKE $${params.length} OR phone ILIKE $${params.length})`);
+    clauses.push(
+      `(name ILIKE $${params.length} OR email ILIKE $${params.length} OR phone ILIKE $${params.length})`,
+    );
   }
   if (role) {
     params.push(role);
     clauses.push(`role = $${params.length}`);
   }
+  if (district) {
+    params.push(district);
+    clauses.push(`district ILIKE $${params.length}`);
+  }
+  if (mandal) {
+    params.push(mandal);
+    clauses.push(`mandal ILIKE $${params.length}`);
+  }
+  if (village) {
+    params.push(village);
+    clauses.push(`village ILIKE $${params.length}`);
+  }
+  if (pendingRole) {
+    clauses.push(`role_status = 'pending' AND requested_role IS NOT NULL`);
+  }
 
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = await query(
     `SELECT * FROM users ${where} ORDER BY
+       CASE WHEN role_status = 'pending' THEN 0 ELSE 1 END,
        CASE role
          WHEN 'super_admin' THEN 0
          WHEN 'admin' THEN 1
          WHEN 'reporter' THEN 2
-         ELSE 3
+         WHEN 'politician' THEN 3
+         ELSE 4
        END,
        name ASC
-     LIMIT 200`,
+     LIMIT 300`,
     params,
   );
 
   res.json({ users: rows.rows.map((r) => publicUser(r)) });
 });
 
+router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+
+  const parsed = z
+    .object({ action: z.enum(["approve", "reject"]) })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "action must be approve or reject" });
+  }
+
+  const targetId = String(req.params.id);
+  const targetRes = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  if (!targetRes.rowCount) return res.status(404).json({ error: "User not found" });
+
+  const target = targetRes.rows[0];
+  if (String(target.role_status) !== "pending" || !target.requested_role) {
+    return res.status(400).json({ error: "No pending role request for this user" });
+  }
+
+  const requested = String(target.requested_role);
+  if (requested !== "reporter" && requested !== "politician") {
+    return res.status(400).json({ error: "Invalid requested role" });
+  }
+
+  if (parsed.data.action === "approve") {
+    await query(
+      `UPDATE users
+       SET role = $2,
+           verified = true,
+           requested_role = NULL,
+           role_status = 'approved'
+       WHERE id = $1`,
+      [targetId, requested],
+    );
+  } else {
+    await query(
+      `UPDATE users
+       SET requested_role = NULL,
+           role_status = 'rejected'
+       WHERE id = $1`,
+      [targetId],
+    );
+  }
+
+  const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  return res.json({ user: publicUser(updated.rows[0]) });
+});
+
 const createReporterSchema = z.object({
   name: z.string().min(2).max(80),
-  phone: z.string().min(10).max(15),
+  email: z.string().trim().email().max(160),
+  phone: z.string().max(15).optional().default(""),
   password: z.string().min(6).max(80),
   state: z.string().min(2).max(80).optional(),
   district: z.string().min(2).max(80).optional(),
@@ -105,9 +180,22 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({ error: "Only super admin can create admins" });
   }
 
-  const existing = await query(`SELECT id FROM users WHERE phone = $1`, [data.phone]);
+  const email = data.email.trim().toLowerCase();
+  const phone = (data.phone || "").trim();
+
+  const existing = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
   if (existing.rowCount) {
-    return res.status(409).json({ error: "Phone already registered" });
+    return res.status(409).json({ error: "Email already registered" });
+  }
+
+  if (phone) {
+    const phoneTaken = await query(
+      `SELECT id FROM users WHERE phone = $1 AND btrim(phone) <> ''`,
+      [phone],
+    );
+    if (phoneTaken.rowCount) {
+      return res.status(409).json({ error: "Phone already registered" });
+    }
   }
 
   const id = nanoid();
@@ -120,12 +208,13 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
 
   await query(
     `INSERT INTO users
-      (id, name, phone, password_hash, state, district, mandal, village, language, verified, role)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$10)`,
+      (id, name, email, phone, password_hash, state, district, mandal, village, language, verified, role)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,$11)`,
     [
       id,
       data.name.trim(),
-      data.phone.trim(),
+      email,
+      phone,
       passwordHash,
       state,
       district,
@@ -248,13 +337,21 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({ error: "Only super admin can assign admin" });
   }
 
-  await query(`UPDATE users SET role = $2, verified = $3 WHERE id = $1`, [
-    targetId,
-    parsed.data.role,
-    parsed.data.role === "reporter" ||
-      parsed.data.role === "admin" ||
-      parsed.data.role === "politician",
-  ]);
+  await query(
+    `UPDATE users
+     SET role = $2,
+         verified = $3,
+         requested_role = NULL,
+         role_status = 'approved'
+     WHERE id = $1`,
+    [
+      targetId,
+      parsed.data.role,
+      parsed.data.role === "reporter" ||
+        parsed.data.role === "admin" ||
+        parsed.data.role === "politician",
+    ],
+  );
 
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
   return res.json({ user: publicUser(updated.rows[0]) });

@@ -113,14 +113,14 @@ export function Select({
         aria-controls={listId}
         onClick={() => !disabled && setOpen((v) => !v)}
         onKeyDown={onTriggerKeyDown}
-        className={`control flex items-center justify-between gap-2 text-left ${
+        className={`control flex w-full min-w-0 items-center justify-between gap-2 text-left ${
           compact ? "control-sm" : ""
         } ${open ? "is-open" : ""} ${error ? "is-error" : ""} ${
           disabled ? "cursor-not-allowed opacity-[var(--state-disabled)]" : "cursor-pointer"
         }`}
       >
         <span
-          className={`truncate font-medium ${
+          className={`min-w-0 truncate font-medium ${
             selected ? "text-[var(--on-surface)]" : "text-[var(--text-soft)]"
           }`}
         >
@@ -150,18 +150,19 @@ export function Select({
           role="listbox"
           tabIndex={-1}
           onKeyDown={onListKeyDown}
-          className="absolute z-50 mt-2 max-h-64 w-full overflow-auto border border-[var(--outline)] bg-[var(--surface)] p-1.5 shadow-[var(--elevation-3)]"
+          className="absolute left-0 right-0 z-50 mt-1.5 max-h-64 min-w-0 max-w-full overflow-x-hidden overflow-y-auto border border-[var(--outline)] bg-[var(--surface)] p-1 shadow-[var(--elevation-3)]"
         >
           {options.map((opt, index) => {
             const isSelected = opt.value === value;
             const isActive = index === activeIndex;
             return (
-              <li key={opt.value} role="option" aria-selected={isSelected}>
+              <li key={opt.value} role="option" aria-selected={isSelected} className="min-w-0">
                 <button
                   type="button"
+                  title={opt.label}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => choose(opt.value)}
-                  className={`list-row flex w-full items-center justify-between gap-3 border-0 px-3 py-2.5 text-left text-sm font-medium transition ${
+                  className={`list-row flex w-full min-w-0 max-w-full items-center justify-between gap-2 border-0 px-2.5 py-2 text-left text-sm font-medium transition ${
                     isSelected
                       ? "is-selected"
                       : isActive
@@ -169,9 +170,9 @@ export function Select({
                         : "text-[var(--on-surface-variant)]"
                   }`}
                 >
-                  <span>{opt.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{opt.label}</span>
                   {isSelected && (
-                    <span className="text-[var(--primary)]" aria-hidden>
+                    <span className="shrink-0 text-[var(--primary)]" aria-hidden>
                       <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                         <path
                           d="M2.5 7.2L5.5 10.2L11.5 3.8"

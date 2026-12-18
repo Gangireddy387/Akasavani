@@ -122,6 +122,10 @@ export default function FeedPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const loadingMoreRef = useRef(false);
   const [livePhase, setLivePhase] = useState<
     "idle" | "preview" | "onair" | "ending" | "review"
   >("idle");
@@ -193,26 +197,54 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function buildFeedQuery(nextScope: Scope, cursor?: string | null) {
+    const query = new URLSearchParams();
+    query.set("limit", "20");
+    if (nextScope === "district" && user?.location.district) {
+      query.set("district", user.location.district);
+    }
+    if (nextScope === "mandal" && user?.location.mandal) {
+      query.set("mandal", user.location.mandal);
+      if (user.location.district) query.set("district", user.location.district);
+    }
+    if (cursor) query.set("cursor", cursor);
+    return `?${query}`;
+  }
+
   async function load(nextScope = scope) {
     if (!token) {
       setLoading(false);
       return;
     }
     setLoading(true);
+    setNextCursor(null);
+    setHasMore(false);
     try {
-      const query = new URLSearchParams();
-      if (nextScope === "district" && user?.location.district) {
-        query.set("district", user.location.district);
-      }
-      if (nextScope === "mandal" && user?.location.mandal) {
-        query.set("mandal", user.location.mandal);
-        if (user.location.district) query.set("district", user.location.district);
-      }
-      const qs = query.toString() ? `?${query}` : "";
-      const data = await api.posts(token, qs);
+      const data = await api.posts(token, buildFeedQuery(nextScope));
       setPosts(dedupePostsById(data.posts));
+      setNextCursor(data.nextCursor || null);
+      setHasMore(Boolean(data.hasMore && data.nextCursor));
+      setFeedIndex(0);
+      scrollFeedToStart();
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMore() {
+    if (!token || !nextCursor || !hasMore || loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    try {
+      const data = await api.posts(token, buildFeedQuery(scope, nextCursor));
+      setPosts((prev) => dedupePostsById([...prev, ...data.posts]));
+      setNextCursor(data.nextCursor || null);
+      setHasMore(Boolean(data.hasMore && data.nextCursor));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load more posts");
+    } finally {
+      loadingMoreRef.current = false;
+      setLoadingMore(false);
     }
   }
 
@@ -292,6 +324,14 @@ export default function FeedPage() {
       return Math.min(prev, visiblePosts.length - 1);
     });
   }, [visiblePosts.length]);
+
+  useEffect(() => {
+    if (!hasMore || loading || loadingMore) return;
+    if (visiblePosts.length === 0) return;
+    if (feedIndex < Math.max(0, visiblePosts.length - 3)) return;
+    void loadMore();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feedIndex, visiblePosts.length, hasMore, loading, loadingMore]);
 
   useEffect(() => {
     function onComposePost() {
@@ -1208,13 +1248,27 @@ export default function FeedPage() {
             />
           </div>
         )}
+        {loadingMore && (
+          <div className="swipe-slide" aria-hidden>
+            <div className="w2-empty glass space-y-3 p-[var(--space-panel)]">
+              <Skeleton className="h-8 w-1/2" />
+              <Skeleton lines={2} />
+            </div>
+          </div>
+        )}
       </div>
       <button
         type="button"
         className="feed-swipe-nav is-next"
         aria-label="Next post"
-        onClick={() => goSlide(1)}
-        disabled={feedTotal <= 1 || feedIndex >= feedTotal - 1}
+        onClick={() => {
+          if (feedIndex >= feedTotal - 1 && hasMore) {
+            void loadMore();
+            return;
+          }
+          goSlide(1);
+        }}
+        disabled={feedTotal <= 1 || (feedIndex >= feedTotal - 1 && !hasMore && !loadingMore)}
       >
         ›
       </button>

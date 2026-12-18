@@ -193,10 +193,9 @@ export default function EventsPage() {
             <Button
               type="button"
               size="sm"
-              variant={composeOpen ? "outline" : "primary"}
-              onClick={() => (composeOpen ? closeCompose() : setComposeOpen(true))}
+              onClick={() => setComposeOpen(true)}
             >
-              {composeOpen ? "Close" : "+ Create event"}
+              + Create event
             </Button>
           ) : undefined
         }
@@ -318,70 +317,71 @@ export default function EventsPage() {
           <form className="compose-panel glass" onSubmit={createEvent}>
             <div className="panel-head">
               <h2 className="section-label">Create local event</h2>
-              <button type="button" className="nav-back" onClick={closeCompose}>
+              <button type="button" className="nav-back" aria-label="Close" onClick={closeCompose}>
                 ✕
               </button>
             </div>
-            <p className="meta !mt-0">Publishing also posts this event to the local feed.</p>
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
-              <TextField
-                label="Title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-              />
-              <TextField
-                label="Venue"
-                value={venue}
-                onChange={(e) => setVenue(e.target.value)}
-                required
-              />
-              <DateField
-                label="Starts at"
-                value={startsAt}
-                onChange={(e) => setStartsAt(e.target.value)}
-                required
-              />
-            </div>
-            <TextArea
-              className="mt-3"
-              label="Description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              hint="At least 5 characters"
-              minLength={5}
-              required
-            />
-            <ImageUploadField
-              label="Event photos (optional)"
-              maxImages={6}
-              resetKey={uploadReset}
-              onFramedUrlsChange={setFramedUrls}
-              cardPreview={(urls) => (
-                <EventCardBody
-                  title={title}
-                  description={description}
-                  venue={venue}
-                  startsAt={startsAt ? new Date(startsAt).toLocaleString() : "Date & time"}
-                  place={placeLabel}
-                  mediaUrls={urls}
-                  expanded
-                />
+            <p className="compose-lead meta">Also appears on the local feed when published.</p>
+            <div className="compose-body">
+              {error && composeOpen && (
+                <Banner tone="danger" size="sm" title="Could not create">
+                  {error}
+                </Banner>
               )}
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="submit" disabled={busy || !token}>
-                {busy ? "Publishing…" : "Publish event"}
-              </Button>
-              <Button type="button" variant="ghost" onClick={closeCompose}>
+              <div className="form-section">
+                <p className="form-section-title">Event details</p>
+                <div className="field-grid cols-2">
+                  <TextField
+                    size="sm"
+                    label="Title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                  />
+                  <TextField
+                    size="sm"
+                    label="Venue"
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    required
+                  />
+                  <DateField
+                    className="span-2"
+                    label="Starts at"
+                    value={startsAt}
+                    onChange={(e) => setStartsAt(e.target.value)}
+                    required
+                  />
+                  <TextArea
+                    className="span-2"
+                    size="sm"
+                    label="Description"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    minLength={5}
+                    required
+                    rows={3}
+                  />
+                </div>
+              </div>
+              <div className="form-section">
+                <p className="form-section-title">Photos (optional)</p>
+                <ImageUploadField
+                  label="Event photos"
+                  maxImages={4}
+                  resetKey={uploadReset}
+                  onFramedUrlsChange={setFramedUrls}
+                />
+              </div>
+            </div>
+            <div className="compose-actions">
+              <Button type="button" size="sm" variant="ghost" onClick={closeCompose}>
                 Cancel
               </Button>
+              <Button type="submit" size="sm" disabled={busy || !token}>
+                {busy ? "Publishing…" : "Publish event"}
+              </Button>
             </div>
-            {error && composeOpen && (
-              <Banner tone="danger" className="mt-3" title="Could not create">
-                {error}
-              </Banner>
-            )}
           </form>
         </div>
       )}

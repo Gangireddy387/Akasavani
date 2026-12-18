@@ -9,15 +9,18 @@
     "start": "node dist/server.js",
     "migrate": "tsx src/shared/database/migrate.ts",
     "seed": "tsx src/seed/seed-database.ts",
+    "create-admin": "tsx src/seed/create-super-admin.ts",
     "db:setup": "npm run migrate && npm run seed"
   },
   "dependencies": {
+    "@sendgrid/mail": "^8.1.6",
     "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
+    "ioredis": "^6.2.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
     "nanoid": "^5.1.5",

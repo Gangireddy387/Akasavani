@@ -362,6 +362,57 @@ export function getIO() {
   return io;
 }
 
+export function emitLocalAlert(alert: unknown) {
+  const district =
+    alert && typeof alert === "object" && "location" in alert
+      ? String((alert as { location?: { district?: string } }).location?.district || "")
+      : "";
+  if (district) {
+    getIO()?.to(districtRoom(district)).emit("alert:created", { alert });
+  }
+  getIO()?.to("locals").emit("alert:created", { alert });
+}
+
+/** Persist + push in-app notifications to everyone in a district (best-effort). */
+export async function notifyDistrictUsers(opts: {
+  district: string;
+  title: string;
+  body: string;
+  href?: string;
+  kind?: string;
+}) {
+  const users = await query<{ id: string }>(
+    `SELECT id FROM users WHERE LOWER(district) = LOWER($1) LIMIT 500`,
+    [opts.district],
+  );
+  for (const row of users.rows) {
+    const id = nanoid();
+    await query(
+      `INSERT INTO notifications (id, user_id, title, body, href, kind)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        id,
+        row.id,
+        opts.title,
+        opts.body,
+        opts.href || null,
+        opts.kind || "info",
+      ],
+    );
+    getIO()?.to(`user:${row.id}`).emit("notification:new", {
+      notification: {
+        id,
+        title: opts.title,
+        body: opts.body,
+        href: opts.href,
+        kind: opts.kind || "info",
+        readAt: null,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  }
+}
+
 export function emitJobPending(job: Job & { posterName?: string; posterPhone?: string }) {
   getIO()?.to("admins").emit("job:pending", { job });
 }

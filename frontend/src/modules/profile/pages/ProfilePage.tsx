@@ -18,6 +18,7 @@ import {
   Chip,
   PageHeader,
   Panel,
+  ProfilePhotoEditor,
   Select,
   TextArea,
   TextField,
@@ -73,6 +74,8 @@ export default function ProfilePage() {
     name: "",
     bio: "",
     avatar: "",
+    upiVpa: "",
+    upiName: "",
     state: "",
     district: "",
     mandal: "",
@@ -92,6 +95,7 @@ export default function ProfilePage() {
   const [locInfo, setLocInfo] = useState<DeviceLocation | null>(null);
   const [busy, setBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saved, setSaved] = useState(false);
@@ -113,6 +117,8 @@ export default function ProfilePage() {
       name: user.name || "",
       bio: user.bio || "",
       avatar: user.avatar || "",
+      upiVpa: user.upiVpa || "",
+      upiName: user.upiName || "",
       state: user.location.state || "",
       district: user.location.district || "",
       mandal: user.location.mandal || "",
@@ -170,27 +176,35 @@ export default function ProfilePage() {
     return "";
   }, [form.avatar, user]);
 
-  async function onUploadPhoto(file: File | null) {
+  function onPickPhoto(file: File | null) {
     if (!file || !token) return;
-    if (!file.type.startsWith("image/")) {
+    if (!file.type.startsWith("image/") && !/\.jfif$/i.test(file.name)) {
       setError("Choose a photo (PNG, JPEG, or WebP)");
       return;
     }
-    if (file.size > 4.5 * 1024 * 1024) {
-      setError("Photo too large (max ~4.5MB)");
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Photo too large (max ~8MB)");
       return;
     }
+    setError("");
+    setPhotoDraft(file);
+    if (photoRef.current) photoRef.current.value = "";
+  }
+
+  async function onApplyPhoto(framedDataUrl: string) {
+    if (!token) return;
     setPhotoBusy(true);
     setError("");
     setSaved(false);
     try {
-      const uploaded = await api.uploadMedia(token, file);
+      const uploaded = await api.uploadImage(token, framedDataUrl, `avatar-${Date.now()}`);
       set("avatar", uploaded.url);
+      setPhotoDraft(null);
+      setStatus("Photo updated — Save profile to keep it");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload photo");
     } finally {
       setPhotoBusy(false);
-      if (photoRef.current) photoRef.current.value = "";
     }
   }
 
@@ -238,6 +252,8 @@ export default function ProfilePage() {
         name: form.name.trim(),
         bio: form.bio.trim(),
         avatar: form.avatar.trim(),
+        upiVpa: form.upiVpa.trim(),
+        upiName: form.upiName.trim(),
         state: form.state.trim(),
         district: form.district.trim(),
         mandal: form.mandal.trim(),
@@ -296,9 +312,9 @@ export default function ProfilePage() {
               <input
                 ref={photoRef}
                 type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
+                accept="image/png,image/jpeg,image/jpg,image/webp,.jfif"
                 className="chat-visually-hidden"
-                onChange={(e) => void onUploadPhoto(e.target.files?.[0] || null)}
+                onChange={(e) => onPickPhoto(e.target.files?.[0] || null)}
               />
               <Button
                 type="button"
@@ -309,13 +325,14 @@ export default function ProfilePage() {
               >
                 {photoBusy ? "Uploading…" : "Upload photo"}
               </Button>
+              <p className="meta !mt-0 text-center">Preview &amp; resize before upload</p>
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-[length:var(--fs-lg)] font-bold text-[var(--text)]">
                 {form.name || user.name}
               </h2>
               <p className="meta !mt-1">
-                {user.phone} · {roleLabel(user.role)}
+                {user.email || user.phone} · {roleLabel(user.role)}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {user.verified && <Chip tone="success">Verified</Chip>}
@@ -330,10 +347,18 @@ export default function ProfilePage() {
                 </Link>
               )}
               <p className="meta mt-2">
-                Upload your own photo (PNG/JPEG/WebP), then Save profile.
+                Choose a photo, adjust crop/zoom, then Save profile.
               </p>
             </div>
           </div>
+
+          <ProfilePhotoEditor
+            open={Boolean(photoDraft)}
+            file={photoDraft}
+            busy={photoBusy}
+            onCancel={() => setPhotoDraft(null)}
+            onApply={onApplyPhoto}
+          />
 
           <div className="field-grid cols-2 mt-5">
             <TextField
@@ -347,10 +372,32 @@ export default function ProfilePage() {
             />
             <TextField
               size="sm"
-              label="Phone"
-              value={user.phone}
+              label="Email"
+              value={user.email}
               disabled
-              hint="Phone is your login ID"
+              hint="Email is your login ID"
+            />
+            <TextField
+              size="sm"
+              label="Phone"
+              value={user.phone || "—"}
+              disabled
+              hint="Optional contact number"
+            />
+            <TextField
+              size="sm"
+              label="UPI ID (for tips)"
+              value={form.upiVpa}
+              onChange={(e) => set("upiVpa", e.target.value)}
+              placeholder="name@upi"
+              hint="Reporters/politicians can receive UPI tips from readers"
+            />
+            <TextField
+              size="sm"
+              label="UPI display name"
+              value={form.upiName}
+              onChange={(e) => set("upiName", e.target.value)}
+              placeholder="Payee name on UPI"
             />
           </div>
         </Panel>

@@ -24,12 +24,14 @@ const CATEGORIES = [
   { value: "community", label: "Community" },
   { value: "party", label: "Party" },
   { value: "civic", label: "Civic" },
+  { value: "ward", label: "Ward / Panchayat" },
 ];
 
 const CREATE_CATEGORIES = [
   { value: "community", label: "Community" },
   { value: "party", label: "Party" },
   { value: "civic", label: "Civic" },
+  { value: "ward", label: "Ward / Panchayat" },
 ];
 
 function categoryTone(category: string) {
@@ -38,6 +40,8 @@ function categoryTone(category: string) {
       return "is-party";
     case "civic":
       return "is-civic";
+    case "ward":
+      return "is-ward";
     default:
       return "is-community";
   }
@@ -63,6 +67,9 @@ export default function CirclesPage() {
   const [createDescription, setCreateDescription] = useState("");
   const [createCategory, setCreateCategory] = useState("community");
   const [createRegion, setCreateRegion] = useState("");
+  const [bulletinTitle, setBulletinTitle] = useState("");
+  const [bulletinBody, setBulletinBody] = useState("");
+  const [bulletinBusy, setBulletinBusy] = useState(false);
 
   const canCreate = canCreateCircle(user);
   const place = [
@@ -152,6 +159,35 @@ export default function CirclesPage() {
       setOpenId(null);
     } finally {
       setPostsLoadingId(null);
+    }
+  }
+
+  async function submitBulletin(circleId: string) {
+    if (!token || !canCreate || bulletinBusy) return;
+    if (bulletinTitle.trim().length < 3 || bulletinBody.trim().length < 3) {
+      setError("Bulletin needs a title and short update");
+      return;
+    }
+    setBulletinBusy(true);
+    setError("");
+    try {
+      const { post } = await api.createPost(token, {
+        title: bulletinTitle.trim(),
+        body: bulletinBody.trim(),
+        type: "general",
+        circleId,
+      });
+      setPostsByCircle((prev) => ({
+        ...prev,
+        [circleId]: [post, ...(prev[circleId] || [])],
+      }));
+      setBulletinTitle("");
+      setBulletinBody("");
+      setStatus("Bulletin posted to this circle");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not post bulletin");
+    } finally {
+      setBulletinBusy(false);
     }
   }
 
@@ -406,6 +442,39 @@ export default function CirclesPage() {
                 </div>
                 {isOpen && (
                   <div className="circles-posts">
+                    {canCreate && (
+                      <div className="circles-bulletin">
+                        <p className="meta !mt-0">
+                          {circle.category === "ward"
+                            ? "Ward / panchayat bulletin"
+                            : "Post an update to this circle"}
+                        </p>
+                        <TextField
+                          size="sm"
+                          label="Title"
+                          value={bulletinTitle}
+                          onChange={(e) => setBulletinTitle(e.target.value)}
+                          placeholder="Today’s notice"
+                        />
+                        <TextArea
+                          size="sm"
+                          label="Update"
+                          value={bulletinBody}
+                          onChange={(e) => setBulletinBody(e.target.value)}
+                          rows={2}
+                          placeholder="Short update for members"
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="mt-2"
+                          disabled={bulletinBusy}
+                          onClick={() => void submitBulletin(circle.id)}
+                        >
+                          {bulletinBusy ? "Posting…" : "Post bulletin"}
+                        </Button>
+                      </div>
+                    )}
                     {postsLoadingId === circle.id ? (
                       <div className="circles-posts-loading">
                         <Spinner size="sm" label="Loading updates" />

@@ -13,8 +13,7 @@ const ViewTransition = (
 ) as ViewTransitionComponent;
 
 /**
- * Crossfade page content on route change via the View Transitions API.
- * Avoids remounting at opacity 0 (that caused the blank flicker).
+ * Short crossfade on route change — kept snappy so Local Services feels instant.
  */
 export function PageTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -28,7 +27,9 @@ export function PageTransition({ children }: { children: ReactNode }) {
       exit="page-crossfade"
       default="none"
     >
-      <div className="page-transition">{children}</div>
+      <div className="page-transition" data-route={pathname}>
+        {children}
+      </div>
     </ViewTransition>
   );
 }

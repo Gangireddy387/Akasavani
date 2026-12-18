@@ -5,12 +5,7 @@ import { mapCircle, mapPost, publicUserFromRow } from "../../shared/database/map
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
 
 const CIRCLE_CREATORS = new Set(["politician", "reporter", "admin", "super_admin"]);
-const CIRCLE_CATEGORIES = new Set(["community", "party", "civic"]);
-
-async function authorForPost(authorId: string) {
-  const author = await query(`SELECT * FROM users WHERE id = $1`, [authorId]);
-  return author.rowCount ? publicUserFromRow(author.rows[0]) : null;
-}
+const CIRCLE_CATEGORIES = new Set(["community", "party", "civic", "ward"]);
 
 const router = Router();
 
@@ -37,7 +32,9 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     return res.status(400).json({ error: "Add a short description" });
   }
   if (!CIRCLE_CATEGORIES.has(category)) {
-    return res.status(400).json({ error: "Category must be community, party, or civic" });
+    return res.status(400).json({
+      error: "Category must be community, party, civic, or ward",
+    });
   }
 
   const id = nanoid();
@@ -93,19 +90,25 @@ router.get("/:id/posts", async (req, res) => {
   const rows = await query(
     `SELECT * FROM posts
      WHERE circle_id = $1 AND COALESCE(hidden, false) = false
-     ORDER BY created_at DESC
+     ORDER BY created_at DESC, id DESC
      LIMIT 20`,
     [circleId],
   );
 
-  const posts = [];
-  for (const r of rows.rows) {
-    const post = mapPost(r);
-    posts.push({
-      ...post,
-      author: await authorForPost(String(r.author_id)),
-    });
-  }
+  const authorIds = Array.from(
+    new Set(rows.rows.map((r) => String(r.author_id)).filter(Boolean)),
+  );
+  const authorsRes = authorIds.length
+    ? await query(`SELECT * FROM users WHERE id = ANY($1::text[])`, [authorIds])
+    : { rows: [] as Record<string, unknown>[] };
+  const authors = new Map(
+    authorsRes.rows.map((u) => [String(u.id), publicUserFromRow(u)]),
+  );
+
+  const posts = rows.rows.map((r) => ({
+    ...mapPost(r),
+    author: authors.get(String(r.author_id)) || null,
+  }));
   res.json({ posts });
 });
 

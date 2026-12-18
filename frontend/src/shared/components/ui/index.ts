@@ -22,6 +22,8 @@ export {
   MediaCover,
   MediaGallery,
   frameImageToDataUrl,
+  frameAvatarToDataUrl,
 } from "./ImageUploadField";
 export type { MediaFit } from "./ImageUploadField";
+export { ProfilePhotoEditor } from "./ProfilePhotoEditor";
 export { AppearancePicker } from "./AppearancePicker";

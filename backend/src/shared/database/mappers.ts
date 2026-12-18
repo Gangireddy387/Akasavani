@@ -29,7 +29,8 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
   return {
     id: String(row.id),
     name: String(row.name),
-    phone: String(row.phone),
+    email: String(row.email || ""),
+    phone: String(row.phone || ""),
     passwordHash: row.password_hash ? String(row.password_hash) : undefined,
     avatar: row.avatar ? String(row.avatar) : undefined,
     bio: row.bio ? String(row.bio) : undefined,
@@ -62,6 +63,13 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     language: (row.language as User["language"]) || "en",
     verified: Boolean(row.verified),
     role: row.role as User["role"],
+    requestedRole: row.requested_role
+      ? (String(row.requested_role) as User["requestedRole"])
+      : null,
+    roleStatus: (row.role_status
+      ? String(row.role_status)
+      : "none") as User["roleStatus"],
+    onboardingDone: Boolean(row.onboarding_done),
     joinedCircleIds: Array.isArray(row.joined_circle_ids)
       ? (row.joined_circle_ids as string[])
       : [],
@@ -72,6 +80,8 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     lastLoginAt: row.last_login_at
       ? new Date(String(row.last_login_at)).toISOString()
       : null,
+    upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
+    upiName: row.upi_name ? String(row.upi_name) : null,
   };
 }
 
@@ -221,6 +231,8 @@ export function publicUserFromRow(row: Record<string, unknown>) {
     bio: showAbout && row.bio ? String(row.bio) : undefined,
     verified: Boolean(row.verified),
     role: String(row.role),
+    upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
+    upiName: row.upi_name ? String(row.upi_name) : null,
     location: locationFromRow({
       state: String(row.state),
       district: String(row.district),

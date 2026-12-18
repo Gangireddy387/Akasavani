@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import { radioSearchRateLimit } from "../../shared/middleware/rateLimit.js";
 
 const router = Router();
 
@@ -17,77 +19,86 @@ function channelIdFromUrl(url: string) {
   return parts[parts.length - 1] || "";
 }
 
-/** Proxy Radio Garden search (free live radio directory). */
-router.get("/search", async (req, res) => {
-  const q = String(req.query.q || "").trim();
-  if (q.length < 2) {
-    res.json({ hits: [] as GardenHit[] });
-    return;
-  }
-  if (q.length > 80) {
-    res.status(400).json({ error: "Query too long" });
-    return;
-  }
-
-  try {
-    const upstream = await fetch(
-      `https://radio.garden/api/search?q=${encodeURIComponent(q)}`,
-      {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": "AkasavaniRadio/1.0",
-        },
-      }
-    );
-
-    if (!upstream.ok) {
-      res.status(502).json({ error: "Radio Garden search unavailable" });
+/**
+ * Proxy Radio Garden search (authenticated + rate-limited).
+ * Public access would let anyone burn our upstream quota.
+ */
+router.get(
+  "/search",
+  requireAuth,
+  radioSearchRateLimit,
+  async (req: AuthRequest, res) => {
+    const q = String(req.query.q || "").trim();
+    if (q.length < 2) {
+      res.json({ hits: [] as GardenHit[] });
+      return;
+    }
+    if (q.length > 80) {
+      res.status(400).json({ error: "Query too long" });
       return;
     }
 
-    const data = (await upstream.json()) as {
-      hits?: { hits?: Array<{ _source?: { page?: Record<string, unknown> } }> };
-    };
+    try {
+      const upstream = await fetch(
+        `https://radio.garden/api/search?q=${encodeURIComponent(q)}`,
+        {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "AkasavaniRadio/1.0",
+          },
+          signal: AbortSignal.timeout(8_000),
+        },
+      );
 
-    const hits: GardenHit[] = [];
-    for (const row of data.hits?.hits || []) {
-      const page = row._source?.page || {};
-      const url = String(page.url || "");
-      const type = String(page.type || "");
-      const id = channelIdFromUrl(url);
-      if (!id || !url) continue;
+      if (!upstream.ok) {
+        res.status(502).json({ error: "Radio Garden search unavailable" });
+        return;
+      }
 
-      const place =
-        page.place && typeof page.place === "object"
-          ? (page.place as { id?: string; title?: string })
-          : undefined;
-      const country =
-        page.country && typeof page.country === "object"
-          ? (page.country as { title?: string })
-          : undefined;
+      const data = (await upstream.json()) as {
+        hits?: { hits?: Array<{ _source?: { page?: Record<string, unknown> } }> };
+      };
 
-      hits.push({
-        id,
-        title: String(page.title || "Station"),
-        subtitle: String(
-          page.subtitle ||
-            [place?.title, country?.title].filter(Boolean).join(", ") ||
-            ""
-        ),
-        type,
-        url,
-        placeId: place?.id,
-        country: country?.title,
-      });
+      const hits: GardenHit[] = [];
+      for (const row of data.hits?.hits || []) {
+        const page = row._source?.page || {};
+        const url = String(page.url || "");
+        const type = String(page.type || "");
+        const id = channelIdFromUrl(url);
+        if (!id || !url) continue;
 
-      if (hits.length >= 24) break;
+        const place =
+          page.place && typeof page.place === "object"
+            ? (page.place as { id?: string; title?: string })
+            : undefined;
+        const country =
+          page.country && typeof page.country === "object"
+            ? (page.country as { title?: string })
+            : undefined;
+
+        hits.push({
+          id,
+          title: String(page.title || "Station"),
+          subtitle: String(
+            page.subtitle ||
+              [place?.title, country?.title].filter(Boolean).join(", ") ||
+              "",
+          ),
+          type,
+          url,
+          placeId: place?.id,
+          country: country?.title,
+        });
+
+        if (hits.length >= 24) break;
+      }
+
+      res.json({ hits });
+    } catch (err) {
+      console.error("[radio/search]", err);
+      res.status(502).json({ error: "Could not reach Radio Garden" });
     }
-
-    res.json({ hits });
-  } catch (err) {
-    console.error("[radio/search]", err);
-    res.status(502).json({ error: "Could not reach Radio Garden" });
-  }
-});
+  },
+);
 
 export default router;

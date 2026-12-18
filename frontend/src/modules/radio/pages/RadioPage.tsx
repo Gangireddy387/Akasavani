@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { api } from "@/shared/services/api-client";
 import {
   Banner,
-  Button,
   EmptyState,
   PageHeader,
   Panel,
@@ -128,7 +128,7 @@ function StationCard({
 }
 
 export default function RadioPage() {
-  const { locale } = useAuth();
+  const { locale, token } = useAuth();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -138,6 +138,11 @@ export default function RadioPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [stateFilter, setStateFilter] = useState<string>("All");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const channelHits = useMemo(
     () =>
@@ -166,13 +171,19 @@ export default function RadioPage() {
       setSearching(false);
       return;
     }
+    if (!token) {
+      setHits([]);
+      setSearchError("Sign in to search live radio");
+      setSearching(false);
+      return;
+    }
 
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setSearching(true);
       setSearchError("");
       try {
-        const data = await api.radioSearch(q);
+        const data = await api.radioSearch(token, q);
         if (!cancelled) setHits(data.hits || []);
       } catch (err) {
         if (cancelled) return;
@@ -187,7 +198,7 @@ export default function RadioPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, token]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -244,7 +255,7 @@ export default function RadioPage() {
   }
 
   return (
-    <div className="radio-page">
+    <div className={`radio-page${playing ? " is-playing" : ""}`}>
       <PageHeader
         title={t(locale, "radio")}
         subtitle={t(locale, "radioSubtitle")}
@@ -413,40 +424,60 @@ export default function RadioPage() {
         }}
       />
 
-      {playing && (
-        <div
-          className={`radio-now tone-${playing.tone || "teal"}`}
-          role="region"
-          aria-label={t(locale, "radioNowPlaying")}
-        >
-          <div className="radio-now-art" aria-hidden>
-            <IconRadio size={22} />
-            <WaveBars active={isPlaying} />
-          </div>
-          <div className="radio-now-copy">
-            <p className="radio-now-label">{t(locale, "radioNowPlaying")}</p>
-            <strong className="radio-now-title">{playing.title}</strong>
-            <p className="radio-now-sub">{playing.subtitle}</p>
-            {loadError && <p className="radio-now-error">{loadError}</p>}
-          </div>
-          <div className="radio-now-actions">
-            <Button type="button" onClick={togglePlay}>
-              {isPlaying ? "Pause" : "Play"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={stopPlay}>
-              Stop
-            </Button>
-            <a
-              className="btn btn-secondary"
-              href={gardenOpenUrl(playing.gardenPath)}
-              target="_blank"
-              rel="noopener noreferrer"
+      {mounted &&
+        playing &&
+        createPortal(
+          <div className="radio-now-dock" role="presentation">
+            <div
+              className={`radio-now tone-${playing.tone || "teal"}${isPlaying ? " is-live" : ""}`}
+              role="region"
+              aria-label={t(locale, "radioNowPlaying")}
             >
-              Open
-            </a>
-          </div>
-        </div>
-      )}
+              <div className="radio-now-main">
+                <div className="radio-now-art" aria-hidden>
+                  <IconRadio size={22} />
+                  <WaveBars active={isPlaying} />
+                </div>
+                <div className="radio-now-copy">
+                  <p className="radio-now-label">
+                    <span className="radio-now-live-dot" aria-hidden />
+                    {isPlaying ? "Live now" : t(locale, "radioNowPlaying")}
+                  </p>
+                  <strong className="radio-now-title">{playing.title}</strong>
+                  <p className="radio-now-sub">{playing.subtitle}</p>
+                </div>
+                <div className="radio-now-actions">
+                  <button
+                    type="button"
+                    className="radio-now-play"
+                    onClick={togglePlay}
+                    aria-label={isPlaying ? "Pause" : "Play"}
+                  >
+                    {isPlaying ? "❚❚" : "▶"}
+                  </button>
+                  <button
+                    type="button"
+                    className="radio-now-stop"
+                    onClick={stopPlay}
+                    aria-label="Stop"
+                  >
+                    Stop
+                  </button>
+                  <a
+                    className="radio-now-open"
+                    href={gardenOpenUrl(playing.gardenPath)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Open
+                  </a>
+                </div>
+              </div>
+              {loadError && <p className="radio-now-error">{loadError}</p>}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

@@ -39,150 +39,257 @@ const actionLocationSchema = z
   })
   .optional();
 
-async function enrichPost(postId: string, viewerId?: string) {
-  const postRes = await query(`SELECT * FROM posts WHERE id = $1`, [postId]);
-  if (!postRes.rowCount) return null;
-  const row = postRes.rows[0];
+type LikeRow = {
+  post_id: string;
+  user_id: string;
+  location_label: string | null;
+  lat: number | null;
+  lng: number | null;
+  created_at: string;
+  name: string;
+};
 
-  const likes = await query<{
-    user_id: string;
-    location_label: string | null;
-    lat: number | null;
-    lng: number | null;
-    created_at: string;
-    name: string;
-  }>(
-    `SELECT pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name
+type CommentRow = {
+  post_id: string;
+  id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  author_name: string | null;
+};
+
+/** Opaque keyset cursor: created_at + id (DESC). */
+function encodeFeedCursor(createdAt: string | Date, id: string): string {
+  const t =
+    createdAt instanceof Date
+      ? createdAt.toISOString()
+      : new Date(String(createdAt)).toISOString();
+  return Buffer.from(JSON.stringify({ t, i: id }), "utf8").toString("base64url");
+}
+
+function decodeFeedCursor(raw: unknown): { t: string; i: string } | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as {
+      t?: unknown;
+      i?: unknown;
+    };
+    if (typeof parsed.t !== "string" || typeof parsed.i !== "string") return null;
+    if (Number.isNaN(Date.parse(parsed.t))) return null;
+    return { t: parsed.t, i: parsed.i };
+  } catch {
+    return null;
+  }
+}
+
+function parseFeedLimit(raw: unknown, fallback = 20): number {
+  const n = typeof raw === "string" ? Number(raw) : typeof raw === "number" ? raw : fallback;
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(50, Math.max(1, Math.floor(n)));
+}
+
+/** Batch enrich posts — fixed query count regardless of page size (no N+1). */
+async function enrichPostsBatch(postIds: string[], viewerId?: string) {
+  if (!postIds.length) return [] as Record<string, unknown>[];
+
+  const postsRes = await query(`SELECT * FROM posts WHERE id = ANY($1::text[])`, [postIds]);
+  const byId = new Map(postsRes.rows.map((r) => [String(r.id), r]));
+  const ordered = postIds.map((id) => byId.get(id)).filter(Boolean) as Record<
+    string,
+    unknown
+  >[];
+  if (!ordered.length) return [];
+
+  const authorIds = Array.from(
+    new Set(ordered.map((r) => String(r.author_id)).filter(Boolean)),
+  );
+  const authorsRes = authorIds.length
+    ? await query(`SELECT * FROM users WHERE id = ANY($1::text[])`, [authorIds])
+    : { rows: [] as Record<string, unknown>[] };
+  const authors = new Map(
+    authorsRes.rows.map((u) => [String(u.id), publicUserFromRow(u)]),
+  );
+
+  const likesRes = await query<LikeRow>(
+    `SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name
      FROM post_likes pl
      JOIN users u ON u.id = pl.user_id
-     WHERE pl.post_id = $1
+     WHERE pl.post_id = ANY($1::text[])
      ORDER BY pl.created_at DESC NULLS LAST`,
-    [postId],
+    [postIds],
   );
+  const likesByPost = new Map<string, LikeRow[]>();
+  for (const row of likesRes.rows) {
+    const pid = String(row.post_id);
+    const list = likesByPost.get(pid) || [];
+    list.push(row);
+    likesByPost.set(pid, list);
+  }
 
-  const comments = await query(
-    `SELECT c.id, c.author_id, c.body, c.created_at, u.name AS author_name
+  const commentsRes = await query<CommentRow>(
+    `SELECT c.post_id, c.id, c.author_id, c.body, c.created_at, u.name AS author_name
      FROM post_comments c
      LEFT JOIN users u ON u.id = c.author_id
-     WHERE c.post_id = $1
+     WHERE c.post_id = ANY($1::text[])
      ORDER BY c.created_at ASC`,
-    [postId],
+    [postIds],
   );
-  const author = await query(`SELECT * FROM users WHERE id = $1`, [row.author_id]);
+  const commentsByPost = new Map<string, CommentRow[]>();
+  for (const row of commentsRes.rows) {
+    const pid = String(row.post_id);
+    const list = commentsByPost.get(pid) || [];
+    list.push(row);
+    commentsByPost.set(pid, list);
+  }
 
-  const myLike = viewerId ? likes.rows.find((l) => l.user_id === viewerId) : undefined;
-  const likeIds = likes.rows.map((l) => l.user_id);
-
-  const recentAppreciations = likes.rows
-    .filter((l) => l.location_label)
-    .slice(0, 3)
-    .map((l) => ({
-      label: String(l.location_label),
-      lat: l.lat != null ? Number(l.lat) : null,
-      lng: l.lng != null ? Number(l.lng) : null,
-      userName: l.name,
-      createdAt: l.created_at ? new Date(String(l.created_at)).toISOString() : undefined,
-    }));
-
-  let reportedByMe = false;
-  let reportedFrom = null as null | {
-    label: string;
-    lat?: number | null;
-    lng?: number | null;
-    createdAt?: string;
-  };
-
+  const reportsByPost = new Map<
+    string,
+    {
+      label: string;
+      lat?: number | null;
+      lng?: number | null;
+      createdAt?: string;
+    }
+  >();
   if (viewerId) {
-    const report = await query(
-      `SELECT location_label, lat, lng, created_at FROM post_reports WHERE post_id = $1 AND user_id = $2`,
-      [postId, viewerId],
+    const reports = await query(
+      `SELECT post_id, location_label, lat, lng, created_at
+       FROM post_reports
+       WHERE user_id = $1 AND post_id = ANY($2::text[])`,
+      [viewerId, postIds],
     );
-    if (report.rowCount) {
-      reportedByMe = true;
-      const r = report.rows[0];
-      reportedFrom = {
+    for (const r of reports.rows) {
+      reportsByPost.set(String(r.post_id), {
         label: String(r.location_label || "Unknown location"),
         lat: r.lat != null ? Number(r.lat) : null,
         lng: r.lng != null ? Number(r.lng) : null,
         createdAt: new Date(String(r.created_at)).toISOString(),
-      };
+      });
     }
   }
 
-  const post = mapPost(row, {
-    likes: likeIds,
-    comments: comments.rows.map((c) => ({
-      id: String(c.id),
-      authorId: String(c.author_id),
-      body: String(c.body),
-      createdAt: new Date(String(c.created_at)).toISOString(),
-      author: c.author_name ? { name: String(c.author_name) } : null,
-    })),
-  });
+  const livePostIds = ordered
+    .filter((r) => {
+      const t = String(r.type || "");
+      return t === "live" || t === "press_meet";
+    })
+    .map((r) => String(r.id));
 
-  let myJoinStatus: string | null = null;
-  let joinPendingCount = 0;
-  let approvedJoiners: { id: string; name: string }[] = [];
-  const postType = String(row.type || "");
-  const isLiveType = postType === "live" || postType === "press_meet";
-  const isOnAir = isLiveType && !row.media_url && !row.live_ended;
+  const myJoinByPost = new Map<string, string>();
+  const pendingByPost = new Map<string, number>();
+  const joinersByPost = new Map<string, { id: string; name: string }[]>();
 
-  if (isLiveType) {
+  if (livePostIds.length) {
     try {
       if (viewerId) {
         const mine = await query(
-          `SELECT status FROM live_join_requests WHERE post_id = $1 AND requester_id = $2`,
-          [postId, viewerId],
+          `SELECT post_id, status FROM live_join_requests
+           WHERE requester_id = $1 AND post_id = ANY($2::text[])`,
+          [viewerId, livePostIds],
         );
-        if (mine.rowCount) myJoinStatus = String(mine.rows[0].status);
+        for (const row of mine.rows) {
+          myJoinByPost.set(String(row.post_id), String(row.status));
+        }
       }
-      const pending = await query(
-        `SELECT COUNT(*)::int AS c FROM live_join_requests WHERE post_id = $1 AND status = 'pending'`,
-        [postId],
+      const pending = await query<{ post_id: string; c: number }>(
+        `SELECT post_id, COUNT(*)::int AS c
+         FROM live_join_requests
+         WHERE post_id = ANY($1::text[]) AND status = 'pending'
+         GROUP BY post_id`,
+        [livePostIds],
       );
-      joinPendingCount = Number(pending.rows[0]?.c || 0);
-      const joiners = await query(
-        `SELECT u.id, u.name
-         FROM live_join_requests j
-         JOIN users u ON u.id = j.requester_id
-         WHERE j.post_id = $1 AND j.status = 'approved'
-         ORDER BY j.reviewed_at ASC NULLS LAST
-         LIMIT 12`,
-        [postId],
+      for (const row of pending.rows) {
+        pendingByPost.set(String(row.post_id), Number(row.c || 0));
+      }
+      const joiners = await query<{ post_id: string; id: string; name: string; rn: number }>(
+        `SELECT post_id, id, name, rn FROM (
+           SELECT j.post_id, u.id, u.name,
+                  ROW_NUMBER() OVER (
+                    PARTITION BY j.post_id
+                    ORDER BY j.reviewed_at ASC NULLS LAST
+                  ) AS rn
+           FROM live_join_requests j
+           JOIN users u ON u.id = j.requester_id
+           WHERE j.post_id = ANY($1::text[]) AND j.status = 'approved'
+         ) x
+         WHERE rn <= 12`,
+        [livePostIds],
       );
-      approvedJoiners = joiners.rows.map((j) => ({
-        id: String(j.id),
-        name: String(j.name),
-      }));
+      for (const row of joiners.rows) {
+        const pid = String(row.post_id);
+        const list = joinersByPost.get(pid) || [];
+        list.push({ id: String(row.id), name: String(row.name) });
+        joinersByPost.set(pid, list);
+      }
     } catch {
       /* table may be missing until migrate */
     }
   }
 
-  return {
-    ...post,
-    author: author.rowCount ? publicUserFromRow(author.rows[0]) : null,
-    likeCount: likeIds.length,
-    commentCount: comments.rowCount ?? 0,
-    likedByMe: Boolean(myLike),
-    likedFrom: myLike?.location_label
-      ? {
-          label: String(myLike.location_label),
-          lat: myLike.lat != null ? Number(myLike.lat) : null,
-          lng: myLike.lng != null ? Number(myLike.lng) : null,
-          createdAt: myLike.created_at
-            ? new Date(String(myLike.created_at)).toISOString()
+  return ordered.map((row) => {
+    const postId = String(row.id);
+    const likes = likesByPost.get(postId) || [];
+    const comments = commentsByPost.get(postId) || [];
+    const likeIds = likes.map((l) => l.user_id);
+    const myLike = viewerId ? likes.find((l) => l.user_id === viewerId) : undefined;
+    const reportedFrom = reportsByPost.get(postId) || null;
+
+    const post = mapPost(row, {
+      likes: likeIds,
+      comments: comments.map((c) => ({
+        id: String(c.id),
+        authorId: String(c.author_id),
+        body: String(c.body),
+        createdAt: new Date(String(c.created_at)).toISOString(),
+        author: c.author_name ? { name: String(c.author_name) } : null,
+      })),
+    });
+
+    const postType = String(row.type || "");
+    const isLiveType = postType === "live" || postType === "press_meet";
+    const isOnAir = isLiveType && !row.media_url && !row.live_ended;
+
+    return {
+      ...post,
+      author: authors.get(String(row.author_id)) || null,
+      likeCount: likeIds.length,
+      commentCount: comments.length,
+      likedByMe: Boolean(myLike),
+      likedFrom: myLike?.location_label
+        ? {
+            label: String(myLike.location_label),
+            lat: myLike.lat != null ? Number(myLike.lat) : null,
+            lng: myLike.lng != null ? Number(myLike.lng) : null,
+            createdAt: myLike.created_at
+              ? new Date(String(myLike.created_at)).toISOString()
+              : undefined,
+          }
+        : null,
+      recentAppreciations: likes
+        .filter((l) => l.location_label)
+        .slice(0, 3)
+        .map((l) => ({
+          label: String(l.location_label),
+          lat: l.lat != null ? Number(l.lat) : null,
+          lng: l.lng != null ? Number(l.lng) : null,
+          userName: l.name,
+          createdAt: l.created_at
+            ? new Date(String(l.created_at)).toISOString()
             : undefined,
-        }
-      : null,
-    recentAppreciations,
-    reportedByMe,
-    reportedFrom,
-    isOnAir,
-    myJoinStatus,
-    joinPendingCount,
-    approvedJoiners,
-  };
+        })),
+      reportedByMe: Boolean(reportedFrom),
+      reportedFrom,
+      isOnAir,
+      myJoinStatus: myJoinByPost.get(postId) || null,
+      joinPendingCount: pendingByPost.get(postId) || 0,
+      approvedJoiners: joinersByPost.get(postId) || [],
+    };
+  });
+}
+
+async function enrichPost(postId: string, viewerId?: string) {
+  const [post] = await enrichPostsBatch([postId], viewerId);
+  return post || null;
 }
 
 function mapJoinRequest(row: Record<string, unknown>): LiveJoinRequest {
@@ -248,7 +355,10 @@ function locationClauses(
 }
 
 router.get("/", optionalAuth, async (req: AuthRequest, res) => {
-  const { district, mandal, type, q, circleId } = req.query;
+  const { district, mandal, type, q, circleId, cursor, limit: limitRaw } = req.query;
+  const limit = parseFeedLimit(limitRaw, 20);
+  const cursorKey = decodeFeedCursor(cursor);
+  const isFirstPage = !cursorKey;
   const clauses: string[] = [];
   const params: unknown[] = [];
 
@@ -274,41 +384,73 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
   }
 
   clauses.push(`COALESCE(hidden, false) = false`);
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await query(
-    `SELECT id FROM posts ${where} ORDER BY created_at DESC LIMIT 80`,
-    params,
-  );
 
-  const posts: Record<string, unknown>[] = [];
+  if (cursorKey) {
+    params.push(cursorKey.t, cursorKey.i);
+    clauses.push(
+      `(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::text)`,
+    );
+  }
+
   const typeFilter = typeof type === "string" && type ? type : "";
   const includePosts = !typeFilter || !["job", "event", "civic"].includes(typeFilter);
 
+  let pageRows: { id: string; created_at: string | Date }[] = [];
+  let nextCursor: string | null = null;
+
   if (includePosts) {
-    for (const row of rows.rows) {
-      const enriched = await enrichPost(String(row.id), req.userId);
-      if (enriched) {
-        posts.push({
-          ...enriched,
-          sourceModule: "post",
-        });
-      }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const pageParams = [...params, limit + 1];
+    const rows = await query<{ id: string; created_at: string | Date }>(
+      `SELECT id, created_at FROM posts ${where}
+       ORDER BY created_at DESC, id DESC
+       LIMIT $${pageParams.length}`,
+      pageParams,
+    );
+    pageRows = rows.rows.slice(0, limit);
+    const hasMorePosts = rows.rows.length > limit;
+    nextCursor =
+      hasMorePosts && pageRows.length
+        ? encodeFeedCursor(
+            pageRows[pageRows.length - 1].created_at as string | Date,
+            String(pageRows[pageRows.length - 1].id),
+          )
+        : null;
+  }
+
+  const posts: Record<string, unknown>[] = [];
+
+  if (includePosts && pageRows.length) {
+    const enriched = await enrichPostsBatch(
+      pageRows.map((r) => String(r.id)),
+      req.userId,
+    );
+    for (const item of enriched) {
+      posts.push({
+        ...item,
+        sourceModule: "post",
+      });
     }
   }
 
-  // Mix local Jobs / Events / Civic into the same Way2News-style feed
+  // Mix-ins only on the first page so cursor pages stay posts-only and do not repeat jobs/events.
+  const mixInLimit = 8;
+
+  // Mix local Jobs / Events / Civic into the same Way2News-style feed (first page only)
   const wantJobs = !typeFilter || typeFilter === "job";
   const wantEvents = !typeFilter || typeFilter === "event";
   const wantCivic = !typeFilter || typeFilter === "civic";
+  const wantAlerts = !typeFilter || typeFilter === "alert";
+  const wantClassifieds = !typeFilter || typeFilter === "classified";
   const loc = locationClauses(district, mandal);
 
-  if (wantJobs && !circleId) {
+  if (isFirstPage && wantJobs && !circleId) {
     try {
       const jobWhere = loc.sql
         ? `${loc.sql} AND jobs.status = 'approved'`
         : `WHERE jobs.status = 'approved'`;
       const jobRows = await query(
-        `SELECT * FROM jobs ${jobWhere} ORDER BY created_at DESC LIMIT 40`,
+        `SELECT * FROM jobs ${jobWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
         loc.params,
       );
       for (const row of jobRows.rows) {
@@ -348,9 +490,9 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
     }
   }
 
-  if (wantEvents && !circleId) {
+  if (isFirstPage && wantEvents && !circleId) {
     const eventRows = await query(
-      `SELECT * FROM events ${loc.sql} ORDER BY created_at DESC LIMIT 40`,
+      `SELECT * FROM events ${loc.sql} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
       loc.params,
     );
     for (const row of eventRows.rows) {
@@ -386,9 +528,145 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
     }
   }
 
-  if (wantCivic && !circleId) {
+  if (isFirstPage && wantAlerts && !circleId) {
+    try {
+      const alertClauses: string[] = [];
+      const alertParams: unknown[] = [];
+      if (typeof district === "string" && district) {
+        alertParams.push(district);
+        alertClauses.push(`LOWER(a.district) = LOWER($${alertParams.length})`);
+      }
+      if (typeof mandal === "string" && mandal) {
+        alertParams.push(mandal);
+        alertClauses.push(`LOWER(a.mandal) = LOWER($${alertParams.length})`);
+      }
+      const alertSql = alertClauses.length ? `WHERE ${alertClauses.join(" AND ")}` : "";
+      const alertRows = await query(
+        `SELECT a.*, u.name AS author_name, u.verified AS author_verified
+         FROM local_alerts a
+         LEFT JOIN users u ON u.id = a.author_id
+         ${alertSql}
+         ORDER BY a.created_at DESC LIMIT ${mixInLimit}`,
+        alertParams,
+      );
+      for (const row of alertRows.rows) {
+        const title = String(row.title);
+        const body = String(row.body);
+        if (typeof q === "string" && q.trim()) {
+          const hay = `${title} ${body}`.toLowerCase();
+          if (!hay.includes(q.trim().toLowerCase())) continue;
+        }
+        posts.push({
+          id: `alert:${row.id}`,
+          authorId: row.author_id ? String(row.author_id) : "",
+          type: "alert",
+          title: `⚠ ${title}`,
+          body,
+          location: {
+            state: String(row.state),
+            district: String(row.district),
+            mandal: String(row.mandal || ""),
+            village: String(row.village || ""),
+          },
+          language: "en",
+          likes: [],
+          comments: [],
+          reportCount: 0,
+          verifiedLocal: Boolean(row.author_verified),
+          createdAt: new Date(String(row.created_at)).toISOString(),
+          author: {
+            name: row.author_name ? String(row.author_name) : "Local alert",
+            verified: Boolean(row.author_verified),
+          },
+          likeCount: 0,
+          commentCount: 0,
+          likedByMe: false,
+          sourceModule: "alert",
+          href: "/app/alerts",
+          severity: String(row.severity || "info"),
+          alertKind: String(row.kind || "general"),
+        });
+      }
+    } catch {
+      /* table may be missing until migrate */
+    }
+  }
+
+  if (isFirstPage && wantClassifieds && !circleId) {
+    try {
+      const cClauses: string[] = [`c.status = 'approved'`];
+      const cParams: unknown[] = [];
+      if (typeof district === "string" && district) {
+        cParams.push(district);
+        cClauses.push(`LOWER(c.district) = LOWER($${cParams.length})`);
+      }
+      if (typeof mandal === "string" && mandal) {
+        cParams.push(mandal);
+        cClauses.push(`LOWER(c.mandal) = LOWER($${cParams.length})`);
+      }
+      const cRows = await query(
+        `SELECT c.*, u.name AS poster_name, u.verified AS poster_verified
+         FROM classifieds c
+         LEFT JOIN users u ON u.id = c.posted_by
+         WHERE ${cClauses.join(" AND ")}
+         ORDER BY c.created_at DESC LIMIT ${mixInLimit}`,
+        cParams,
+      );
+      for (const row of cRows.rows) {
+        const title = String(row.title);
+        const description = String(row.description);
+        if (typeof q === "string" && q.trim()) {
+          const hay = `${title} ${description}`.toLowerCase();
+          if (!hay.includes(q.trim().toLowerCase())) continue;
+        }
+        let mediaUrls: string[] = [];
+        try {
+          const raw = row.media_urls;
+          if (Array.isArray(raw)) mediaUrls = raw.map(String);
+          else if (typeof raw === "string") mediaUrls = JSON.parse(raw);
+        } catch {
+          mediaUrls = [];
+        }
+        posts.push({
+          id: `classified:${row.id}`,
+          authorId: row.posted_by ? String(row.posted_by) : "",
+          type: "classified",
+          title,
+          body: [row.price ? `₹ ${row.price}` : "", description].filter(Boolean).join("\n"),
+          mediaUrl: row.media_url ? String(row.media_url) : mediaUrls[0],
+          mediaUrls,
+          location: {
+            state: String(row.state),
+            district: String(row.district),
+            mandal: String(row.mandal || ""),
+            village: String(row.village || ""),
+          },
+          language: "en",
+          likes: [],
+          comments: [],
+          reportCount: 0,
+          verifiedLocal: Boolean(row.poster_verified),
+          createdAt: new Date(String(row.created_at)).toISOString(),
+          author: {
+            name: row.poster_name ? String(row.poster_name) : "Classified",
+            verified: Boolean(row.poster_verified),
+          },
+          likeCount: 0,
+          commentCount: 0,
+          likedByMe: false,
+          sourceModule: "classified",
+          href: "/app/classifieds",
+          salary: row.price ? String(row.price) : undefined,
+        });
+      }
+    } catch {
+      /* table may be missing until migrate */
+    }
+  }
+
+  if (isFirstPage && wantCivic && !circleId) {
     const civicRows = await query(
-      `SELECT * FROM civic_reports ${loc.sql} ORDER BY created_at DESC LIMIT 40`,
+      `SELECT * FROM civic_reports ${loc.sql} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
       loc.params,
     );
     for (const row of civicRows.rows) {
@@ -425,7 +703,11 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
   }
 
   // Approved / live press meets & broadcasts (merged with local feed)
-  if ((!typeFilter || typeFilter === "live" || typeFilter === "press_meet") && !circleId) {
+  if (
+    isFirstPage &&
+    (!typeFilter || typeFilter === "live" || typeFilter === "press_meet") &&
+    !circleId
+  ) {
     try {
       const liveClauses = [
         `s.status IN ('approved', 'live')`,
@@ -446,7 +728,7 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
          LEFT JOIN users u ON u.id = s.host_id
          WHERE ${liveClauses.join(" AND ")}
          ORDER BY CASE WHEN s.status = 'live' THEN 0 ELSE 1 END, s.scheduled_at ASC
-         LIMIT 40`,
+         LIMIT ${mixInLimit}`,
         liveParams,
       );
       for (const row of liveRows.rows) {
@@ -498,7 +780,11 @@ router.get("/", optionalAuth, async (req: AuthRequest, res) => {
       +new Date(String(b.createdAt || 0)) - +new Date(String(a.createdAt || 0)),
   );
 
-  res.json({ posts: posts.slice(0, 100) });
+  res.json({
+    posts,
+    nextCursor,
+    hasMore: Boolean(nextCursor),
+  });
 });
 
 const mediaPath = z
@@ -771,18 +1057,22 @@ router.post("/:id/like", requireAuth, async (req: AuthRequest, res) => {
 
   const nowLiked = !liked.rowCount;
   const enriched = await enrichPost(postId, req.userId);
+  const likeCount = Number(enriched?.likeCount ?? 0);
+  const recentAppreciations = Array.isArray(enriched?.recentAppreciations)
+    ? enriched.recentAppreciations
+    : [];
   emitPostLiked({
     postId,
     userId: String(req.userId),
     liked: nowLiked,
-    likeCount: enriched?.likeCount ?? 0,
-    recentAppreciations: enriched?.recentAppreciations ?? [],
+    likeCount,
+    recentAppreciations,
   });
   res.json({
     likedByMe: nowLiked,
-    likeCount: enriched?.likeCount ?? 0,
+    likeCount,
     likedFrom: enriched?.likedFrom ?? null,
-    recentAppreciations: enriched?.recentAppreciations ?? [],
+    recentAppreciations,
   });
 });
 

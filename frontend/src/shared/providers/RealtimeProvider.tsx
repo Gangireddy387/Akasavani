@@ -102,6 +102,33 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     function onReconnectAttempt() {
       setConnected(false);
     }
+    function onAlertCreated(payload: { alert?: { title?: string; body?: string } }) {
+      const alert = payload?.alert;
+      if (!alert?.title) return;
+      pushAlert(
+        "warning",
+        `Local alert: ${alert.title}`,
+        "/app/alerts",
+        "Local alert",
+      );
+      window.dispatchEvent(new CustomEvent("akasavani-alert-created", { detail: alert }));
+    }
+    function onNotificationNew(payload: {
+      notification?: {
+        id: string;
+        title: string;
+        body: string;
+        href?: string;
+        kind: string;
+        readAt: string | null;
+        createdAt: string;
+      };
+    }) {
+      const n = payload?.notification;
+      if (!n?.id) return;
+      pushAlert("info", n.title, n.href, "Akasavani");
+      window.dispatchEvent(new CustomEvent("akasavani-notification", { detail: n }));
+    }
     function onJobPending(payload: { job?: Job & { posterName?: string } }) {
       if (!isAdmin || !payload?.job) return;
       const job = payload.job;
@@ -262,6 +289,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
     socket.on("connect", onConnect);
     socket.on("disconnect", onDisconnect);
+    socket.on("alert:created", onAlertCreated);
+    socket.on("notification:new", onNotificationNew);
     socket.io.on("reconnect_attempt", onReconnectAttempt);
     socket.on("job:pending", onJobPending);
     socket.on("job:status", onJobStatus);
@@ -286,6 +315,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     return () => {
       socket.off("connect", onConnect);
       socket.off("disconnect", onDisconnect);
+      socket.off("alert:created", onAlertCreated);
+      socket.off("notification:new", onNotificationNew);
       socket.io.off("reconnect_attempt", onReconnectAttempt);
       socket.off("job:pending", onJobPending);
       socket.off("job:status", onJobStatus);

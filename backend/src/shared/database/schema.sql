@@ -4,7 +4,8 @@
 CREATE TABLE IF NOT EXISTS users (
   id            TEXT PRIMARY KEY,
   name          TEXT NOT NULL,
-  phone         TEXT NOT NULL UNIQUE,
+  email         TEXT NOT NULL UNIQUE,
+  phone         TEXT DEFAULT '',
   password_hash TEXT NOT NULL,
   avatar        TEXT,
   bio           TEXT,
@@ -15,6 +16,9 @@ CREATE TABLE IF NOT EXISTS users (
   language      TEXT NOT NULL DEFAULT 'en',
   verified      BOOLEAN NOT NULL DEFAULT FALSE,
   role          TEXT NOT NULL DEFAULT 'citizen',
+  requested_role       TEXT,
+  role_status          TEXT NOT NULL DEFAULT 'none',
+  onboarding_done      BOOLEAN NOT NULL DEFAULT FALSE,
   chat_theme           TEXT NOT NULL DEFAULT 'leaf',
   chat_people_scope    TEXT NOT NULL DEFAULT 'village',
   chat_message_privacy TEXT NOT NULL DEFAULT 'everyone',
@@ -23,6 +27,15 @@ CREATE TABLE IF NOT EXISTS users (
   chat_show_photo      BOOLEAN NOT NULL DEFAULT TRUE,
   chat_ringtone        TEXT NOT NULL DEFAULT 'classic',
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS email_otps (
+  email       TEXT PRIMARY KEY,
+  code_hash   TEXT NOT NULL,
+  purpose     TEXT NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_theme TEXT NOT NULL DEFAULT 'leaf';

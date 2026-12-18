@@ -81,6 +81,37 @@ export function MediaGallery({
   );
 }
 
+/** Square avatar crop with pan + zoom (1–3). */
+export async function frameAvatarToDataUrl(
+  sourceUrl: string,
+  posX: number,
+  posY: number,
+  zoom = 1,
+  outSize = 512,
+): Promise<string> {
+  const img = await loadImage(sourceUrl);
+  const canvas = document.createElement("canvas");
+  canvas.width = outSize;
+  canvas.height = outSize;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas unavailable");
+
+  ctx.fillStyle = "#eef3f5";
+  ctx.fillRect(0, 0, outSize, outSize);
+
+  const z = Math.min(3, Math.max(1, zoom));
+  const scale = Math.max(outSize / img.width, outSize / img.height) * z;
+  const drawW = img.width * scale;
+  const drawH = img.height * scale;
+  const maxOx = Math.max(0, drawW - outSize);
+  const maxOy = Math.max(0, drawH - outSize);
+  const ox = -maxOx * (posX / 100);
+  const oy = -maxOy * (posY / 100);
+
+  ctx.drawImage(img, ox, oy, drawW, drawH);
+  return canvas.toDataURL("image/jpeg", 0.92);
+}
+
 /** Draw source into a 16:9 canvas with cover/contain + focal point. */
 export async function frameImageToDataUrl(
   sourceUrl: string,

@@ -212,10 +212,9 @@ export default function CivicPage() {
             <Button
               type="button"
               size="sm"
-              variant={composeOpen ? "outline" : "primary"}
-              onClick={() => (composeOpen ? closeCompose() : setComposeOpen(true))}
+              onClick={() => setComposeOpen(true)}
             >
-              {composeOpen ? "Close" : `+ ${t(locale, "openIssue")}`}
+              {`+ ${t(locale, "openIssue")}`}
             </Button>
           ) : undefined
         }
@@ -382,56 +381,58 @@ export default function CivicPage() {
           <form className="compose-panel glass" onSubmit={submit}>
             <div className="panel-head">
               <h2 className="section-label">{t(locale, "openIssue")}</h2>
-              <button type="button" className="nav-back" onClick={closeCompose}>
+              <button type="button" className="nav-back" aria-label="Close" onClick={closeCompose}>
                 ✕
               </button>
             </div>
-            <Select
-              className="mt-3"
-              label="Category"
-              options={categories}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-            <TextField
-              className="mt-3"
-              label="Issue title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              required
-            />
-            <TextArea
-              className="mt-3"
-              label="Details"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe the problem and location landmark"
-              required
-            />
-            <ImageUploadField
-              label="Photos of issue (optional)"
-              maxImages={6}
-              resetKey={uploadReset}
-              onFramedUrlsChange={setFramedUrls}
-              removeLabel="Remove photo"
-              cardPreview={(urls) => (
-                <CivicCardBody
-                  title={title}
-                  description={description}
-                  category={category}
-                  status="open"
-                  place={placeLabel}
-                  mediaUrls={urls}
-                  expanded
+            <p className="compose-lead meta">Roads, water, power, and other local problems.</p>
+            <div className="compose-body">
+              <div className="form-section">
+                <p className="form-section-title">Issue</p>
+                <div className="field-grid cols-2">
+                  <Select
+                    size="sm"
+                    label="Category"
+                    options={categories}
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  />
+                  <TextField
+                    size="sm"
+                    label="Issue title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    required
+                  />
+                  <TextArea
+                    className="span-2"
+                    size="sm"
+                    label="Details"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Describe the problem and a nearby landmark"
+                    required
+                    rows={3}
+                  />
+                </div>
+              </div>
+              <div className="form-section">
+                <p className="form-section-title">Photos (optional)</p>
+                <ImageUploadField
+                  label="Photos of issue"
+                  maxImages={4}
+                  resetKey={uploadReset}
+                  onFramedUrlsChange={setFramedUrls}
+                  removeLabel="Remove photo"
                 />
-              )}
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="submit" disabled={busy}>
-                {busy ? "Submitting…" : "Submit report"}
-              </Button>
-              <Button type="button" variant="ghost" onClick={closeCompose}>
+              </div>
+            </div>
+            <div className="compose-actions">
+              <Button type="button" size="sm" variant="ghost" onClick={closeCompose}>
                 Cancel
+              </Button>
+              <Button type="submit" size="sm" disabled={busy}>
+                {busy ? "Submitting…" : "Submit report"}
               </Button>
             </div>
           </form>

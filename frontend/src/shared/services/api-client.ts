@@ -38,6 +38,16 @@ export type ClientLocation = {
   label?: string;
 };
 
+export type NotificationItem = {
+  id: string;
+  title: string;
+  body: string;
+  href?: string;
+  kind: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
 function authHeaders(token?: string | null): HeadersInit {
@@ -78,7 +88,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   health: () => request<{ ok: boolean }>("/health"),
 
-  radioSearch: (q: string) =>
+  radioSearch: (token: string, q: string) =>
     request<{
       hits: Array<{
         id: string;
@@ -89,14 +99,45 @@ export const api = {
         placeId?: string;
         country?: string;
       }>;
-    }>(`/radio/search?q=${encodeURIComponent(q)}`),
+    }>(`/radio/search?q=${encodeURIComponent(q)}`, {
+      headers: authHeaders(token),
+    }),
 
 
-  login: (phone: string, password: string, location?: ClientLocation | null) =>
+  login: (email: string, password: string, location?: ClientLocation | null) =>
     request<{ token: string; user: User }>("/auth/login", {
       method: "POST",
       headers: authHeaders(),
-      body: JSON.stringify({ phone, password, location: location || undefined }),
+      body: JSON.stringify({ email, password, location: location || undefined }),
+    }),
+
+  requestLoginOtp: (email: string) =>
+    request<{
+      ok: boolean;
+      email: string;
+      delivered: boolean;
+      expiresInSec: number;
+      message?: string;
+    }>("/auth/otp/request", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ email, purpose: "login" }),
+    }),
+
+  verifyLoginOtp: (
+    email: string,
+    code: string,
+    location?: ClientLocation | null,
+  ) =>
+    request<{ token: string; user: User }>("/auth/otp/verify", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        email,
+        code,
+        purpose: "login",
+        location: location || undefined,
+      }),
     }),
 
   register: (payload: Record<string, string>, location?: ClientLocation | null) =>
@@ -109,12 +150,21 @@ export const api = {
   me: (token: string) =>
     request<{ user: User }>("/auth/me", { headers: authHeaders(token) }),
 
+  completeOnboarding: (token: string) =>
+    request<{ user: User }>("/auth/me/onboarding-done", {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
   updateProfile: (
     token: string,
     payload: {
       name: string;
       bio?: string;
       avatar?: string;
+      phone?: string;
+      upiVpa?: string;
+      upiName?: string;
       state: string;
       district: string;
       mandal?: string;
@@ -140,7 +190,10 @@ export const api = {
     }),
 
   posts: (token?: string | null, query = "") =>
-    request<{ posts: Post[] }>(`/posts${query}`, { headers: authHeaders(token) }),
+    request<{ posts: Post[]; nextCursor?: string | null; hasMore?: boolean }>(
+      `/posts${query}`,
+      { headers: authHeaders(token) },
+    ),
 
   createPost: (
     token: string,
@@ -450,6 +503,76 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  alerts: (opts?: { district?: string; mandal?: string; village?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.district) params.set("district", opts.district);
+    if (opts?.mandal) params.set("mandal", opts.mandal);
+    if (opts?.village) params.set("village", opts.village);
+    const qs = params.toString();
+    return request<{ alerts: unknown[] }>(`/alerts${qs ? `?${qs}` : ""}`);
+  },
+
+  createAlert: (
+    token: string,
+    body: {
+      title: string;
+      body: string;
+      kind?: string;
+      severity?: string;
+      mandal?: string;
+      village?: string;
+    },
+  ) =>
+    request<{ alert: unknown }>("/alerts", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  classifieds: (opts?: { district?: string; q?: string; category?: string }) => {
+    const params = new URLSearchParams();
+    if (opts?.district) params.set("district", opts.district);
+    if (opts?.q) params.set("q", opts.q);
+    if (opts?.category) params.set("category", opts.category);
+    const qs = params.toString();
+    return request<{ classifieds: unknown[] }>(`/classifieds${qs ? `?${qs}` : ""}`);
+  },
+
+  createClassified: (
+    token: string,
+    body: {
+      title: string;
+      price?: string;
+      category?: string;
+      description: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ classified: unknown }>("/classifieds", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  notifications: (token: string) =>
+    request<{ notifications: NotificationItem[]; unreadCount: number }>(
+      "/notifications",
+      { headers: authHeaders(token) },
+    ),
+
+  markNotificationRead: (token: string, id: string) =>
+    request<{ ok: boolean }>(`/notifications/${id}/read`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  markAllNotificationsRead: (token: string) =>
+    request<{ ok: boolean }>("/notifications/read-all", {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
   events: (query = "") => request<{ events: EventItem[] }>(`/events${query}`),
 
   createEvent: (
@@ -500,11 +623,23 @@ export const api = {
       headers: authHeaders(token),
     }),
 
+  reviewRoleRequest: (
+    token: string,
+    id: string,
+    action: "approve" | "reject",
+  ) =>
+    request<{ user: User }>(`/admin/users/${id}/role-request`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ action }),
+    }),
+
   createReporter: (
     token: string,
     payload: {
       name: string;
-      phone: string;
+      email: string;
+      phone?: string;
       password: string;
       state?: string;
       district?: string;

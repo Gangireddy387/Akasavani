@@ -55,4 +55,14 @@ export const env = {
     host: process.env.DB_HOST || "localhost",
     port: Number(process.env.DB_PORT) || 5432,
   },
+
+  // SendGrid (email login OTP + welcome mail)
+  sendgrid: {
+    apiKey: (process.env.SENDGRID_API_KEY || "").trim(),
+    fromEmail: (process.env.SENDGRID_FROM_EMAIL || "").trim(),
+    fromName: (process.env.SENDGRID_FROM_NAME || "Akasavani").trim(),
+    get configured() {
+      return Boolean(this.apiKey && this.fromEmail);
+    },
+  },
 };

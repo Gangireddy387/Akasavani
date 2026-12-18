@@ -1,0 +1,143 @@
+import { Router } from "express";
+import { nanoid } from "nanoid";
+import { z } from "zod";
+import { query } from "../../shared/database/postgres.js";
+import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+
+const router = Router();
+
+const CATEGORIES = [
+  "general",
+  "goods",
+  "vehicles",
+  "property",
+  "services",
+  "agriculture",
+  "tuition",
+  "other",
+] as const;
+
+function mapClassified(row: Record<string, unknown>) {
+  let mediaUrls: string[] = [];
+  try {
+    const raw = row.media_urls;
+    if (Array.isArray(raw)) mediaUrls = raw.map(String);
+    else if (typeof raw === "string") mediaUrls = JSON.parse(raw);
+  } catch {
+    mediaUrls = [];
+  }
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    price: row.price ? String(row.price) : undefined,
+    category: String(row.category || "general"),
+    description: String(row.description),
+    mediaUrl: row.media_url ? String(row.media_url) : mediaUrls[0],
+    mediaUrls,
+    status: String(row.status || "approved"),
+    location: {
+      state: String(row.state),
+      district: String(row.district),
+      mandal: String(row.mandal || ""),
+      village: String(row.village || ""),
+    },
+    postedBy: row.posted_by ? String(row.posted_by) : null,
+    posterName: row.poster_name ? String(row.poster_name) : null,
+    posterPhone: row.poster_phone ? String(row.poster_phone) : null,
+    createdAt: new Date(String(row.created_at)).toISOString(),
+  };
+}
+
+router.get("/", async (req, res) => {
+  const district = String(req.query.district || "").trim();
+  const q = String(req.query.q || "").trim();
+  const category = String(req.query.category || "").trim();
+  const clauses: string[] = [`c.status = 'approved'`];
+  const params: unknown[] = [];
+
+  if (district) {
+    params.push(district);
+    clauses.push(`LOWER(c.district) = LOWER($${params.length})`);
+  }
+  if (category) {
+    params.push(category);
+    clauses.push(`LOWER(c.category) = LOWER($${params.length})`);
+  }
+  if (q) {
+    params.push(`%${q}%`);
+    clauses.push(
+      `(c.title ILIKE $${params.length} OR c.description ILIKE $${params.length})`,
+    );
+  }
+
+  const where = `WHERE ${clauses.join(" AND ")}`;
+  const rows = await query(
+    `SELECT c.*, u.name AS poster_name, u.phone AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     ${where}
+     ORDER BY c.created_at DESC
+     LIMIT 100`,
+    params,
+  );
+  res.json({ classifieds: rows.rows.map((r) => mapClassified(r)) });
+});
+
+const createSchema = z.object({
+  title: z.string().min(3).max(120),
+  price: z.string().max(40).optional(),
+  category: z.enum(CATEGORIES).optional().default("general"),
+  description: z.string().min(10).max(2000),
+  mediaUrl: z.string().optional().or(z.literal("")),
+  mediaUrls: z.array(z.string().min(1)).max(6).optional(),
+});
+
+router.post("/", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = createSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const userRes = await query(`SELECT * FROM users WHERE id = $1`, [req.userId]);
+  if (!userRes.rowCount) return res.status(404).json({ error: "User not found" });
+  const user = userRes.rows[0];
+
+  const mediaUrls = (parsed.data.mediaUrls || [])
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  if (!mediaUrls.length && parsed.data.mediaUrl?.trim()) {
+    mediaUrls.push(parsed.data.mediaUrl.trim());
+  }
+
+  const id = nanoid();
+  await query(
+    `INSERT INTO classifieds
+      (id, title, price, category, description, media_url, media_urls, status,
+       state, district, mandal, village, posted_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'approved',$8,$9,$10,$11,$12)`,
+    [
+      id,
+      parsed.data.title.trim(),
+      parsed.data.price?.trim() || null,
+      parsed.data.category,
+      parsed.data.description.trim(),
+      mediaUrls[0] || null,
+      JSON.stringify(mediaUrls),
+      user.state,
+      user.district,
+      user.mandal,
+      user.village,
+      user.id,
+    ],
+  );
+
+  const row = await query(
+    `SELECT c.*, u.name AS poster_name, u.phone AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     WHERE c.id = $1`,
+    [id],
+  );
+  res.status(201).json({ classified: mapClassified(row.rows[0]) });
+});
+
+export default router;
