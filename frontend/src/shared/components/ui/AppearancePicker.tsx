@@ -4,11 +4,7 @@ import { useAppearance } from "@/shared/providers/AppearanceProvider";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { appearanceToChatTheme, type AppearanceId } from "@/shared/appearance/themes";
 
-export function AppearancePicker({
-  compact = false,
-}: {
-  compact?: boolean;
-}) {
+export function AppearancePicker() {
   const { appearance, themes, setAppearance, setScheme } = useAppearance();
   const { user, token, updateProfile } = useAuth();
 
@@ -38,15 +34,13 @@ export function AppearancePicker({
   }
 
   return (
-    <div className={`appearance-picker ${compact ? "is-compact" : ""}`}>
-      {!compact && (
-        <div className="appearance-picker-head">
-          <h2 className="section-label">Appearance</h2>
-          <p className="meta !mt-0">
-            Saved to your account — other people on this device keep their own look.
-          </p>
-        </div>
-      )}
+    <div className="appearance-picker">
+      <div className="appearance-picker-head">
+        <h2 className="section-label">Appearance</h2>
+        <p className="meta !mt-0">
+          Saved to your account — other people on this device keep their own look.
+        </p>
+      </div>
 
       <div className="appearance-grid" role="radiogroup" aria-label="Appearance">
         {themes.map((theme) => {
@@ -66,7 +60,7 @@ export function AppearancePicker({
                 ))}
               </span>
               <span className="appearance-name">{theme.name}</span>
-              {!compact && <span className="appearance-tag">{theme.tagline}</span>}
+              <span className="appearance-tag">{theme.tagline}</span>
             </button>
           );
         })}

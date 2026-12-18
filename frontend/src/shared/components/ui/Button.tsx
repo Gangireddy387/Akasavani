@@ -43,7 +43,7 @@ export function Button({
   return (
     <button
       type={props.type || "button"}
-      className={`inline-flex items-center justify-center gap-2 rounded-full font-bold transition disabled:cursor-not-allowed disabled:opacity-[var(--state-disabled)] ${variants[variant]} ${sizeClass} ${className}`}
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-full font-bold transition disabled:cursor-not-allowed disabled:opacity-[var(--state-disabled)] ${variants[variant]} ${sizeClass} ${className}`}
       {...props}
     >
       {children}

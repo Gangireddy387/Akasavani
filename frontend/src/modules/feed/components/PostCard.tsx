@@ -684,7 +684,6 @@ export function PostCard({
               controls
               playsInline
               preload="metadata"
-              poster=""
             />
           )}
           {mediaList.length > 1 && !videoSrc && (
