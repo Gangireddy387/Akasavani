@@ -7,7 +7,6 @@ import { fileURLToPath } from "url";
 import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { registerModules } from "./modules/index.js";
-import { HttpError } from "./shared/http/HttpError.js";
 import { logger, requestContextMiddleware } from "./shared/logging/logger.js";
 import { apiRateLimit } from "./shared/middleware/rateLimit.js";
 import { uploadGuard } from "./shared/middleware/uploadGuard.js";
@@ -80,9 +79,6 @@ export function createApp() {
     ) => {
       if (err?.message?.startsWith("CORS blocked")) {
         return res.status(403).json({ error: "Origin not allowed" });
-      }
-      if (err instanceof HttpError) {
-        return res.status(err.status).json({ error: err.expose ? err.message : "Server error" });
       }
       if (err instanceof ZodError) {
         return res.status(400).json({ error: "Invalid request", details: err.flatten() });

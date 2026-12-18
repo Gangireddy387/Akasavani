@@ -168,12 +168,3 @@ export interface LiveSession {
   hostName?: string;
   hostPhone?: string;
 }
-
-export interface DbShape {
-  users: User[];
-  posts: Post[];
-  circles: Circle[];
-  jobs: Job[];
-  events: EventItem[];
-  civicReports: CivicReport[];
-}

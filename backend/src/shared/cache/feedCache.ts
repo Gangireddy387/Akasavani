@@ -61,13 +61,9 @@ export async function invalidateFeedCache(district?: string | null): Promise<voi
   if (district && district.trim()) {
     const d = district.trim().toLowerCase();
     await cacheDeleteByPrefix(`feed:v3:d:${d}:`);
-    await cacheDeleteByPrefix(`feed:v2:d:${d}:`);
-    await cacheDeleteByPrefix(`feed:v1:d:${d}:`);
     return;
   }
   await cacheDeleteByPrefix("feed:v3:");
-  await cacheDeleteByPrefix("feed:v2:");
-  await cacheDeleteByPrefix("feed:v1:");
 }
 
 /** Strip viewer-only fields before writing the shared cache. */
