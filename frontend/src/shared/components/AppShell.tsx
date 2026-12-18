@@ -20,6 +20,7 @@ import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { NotificationCenter } from "@/shared/components/NotificationCenter";
 import { OnboardingGuide } from "@/shared/components/OnboardingGuide";
 import { PageTransition } from "@/shared/components/PageTransition";
+import { RouteLoader } from "@/shared/components/RouteLoader";
 import { useRealtime } from "@/shared/providers/RealtimeProvider";
 
 const PREFETCH_ROUTES = [
@@ -157,7 +158,17 @@ function NavItems({
               pendingActive && !routeActive ? "is-pending" : ""
             }`}
             onPointerDown={() => onNavigate?.(tab.href)}
-            onClick={() => onNavigate?.(tab.href)}
+            onClick={(e) => {
+              const targetHash = hashOnly(tab.href);
+              const samePath = pathOnly(tab.href) === pathname;
+              // Hash tabs (admin sections) — swap in place, no route skeleton.
+              if (samePath && targetHash) {
+                e.preventDefault();
+                window.history.replaceState(null, "", `${pathname}#${targetHash}`);
+                window.dispatchEvent(new HashChangeEvent("hashchange"));
+              }
+              onNavigate?.(tab.href);
+            }}
           >
             <span className="nav-icon">
               <BottomNavIcon name={tab.glyph} active={active} />
@@ -211,6 +222,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { connected } = useRealtime();
   const [hash, setHash] = useState("");
   const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [showRouteLoader, setShowRouteLoader] = useState(false);
   const showBack = pathname !== "/app";
   const isAdmin = canManageReporters(user);
   const canPost = canPublishFeed(user);
@@ -232,13 +244,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const userRole = roleLabel(user?.role);
 
   function markNavigate(href: string) {
-    if (pathOnly(href) === pathname && (!hashOnly(href) || hashOnly(href) === (hash || "jobs"))) {
+    const nextPath = pathOnly(href);
+    const nextHash = hashOnly(href);
+    // Same route + hash tab (e.g. /app/admin#broadcasts) — keep page mounted.
+    if (nextPath === pathname) {
       setPendingHref(null);
+      setShowRouteLoader(false);
+      if (nextHash) setHash(nextHash);
       return;
     }
     setPendingHref(href);
     startTransition(() => {
-      router.prefetch(pathOnly(href));
+      router.prefetch(nextPath);
     });
   }
 
@@ -279,7 +296,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setPendingHref(null);
+    setShowRouteLoader(false);
   }, [pathname, hash]);
+
+  useEffect(() => {
+    if (!pendingHref) {
+      setShowRouteLoader(false);
+      return;
+    }
+    // Show skeleton almost immediately so navigation feels intentional.
+    const showTimer = window.setTimeout(() => setShowRouteLoader(true), 40);
+    // Never leave the shell stuck on skeleton if route/hash events are missed.
+    const clearTimer = window.setTimeout(() => {
+      setPendingHref(null);
+      setShowRouteLoader(false);
+    }, 2200);
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [pendingHref]);
 
   useEffect(() => {
     for (const route of PREFETCH_ROUTES) {
@@ -512,8 +548,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </aside>
 
-        <main className="app-main">
-          <PageTransition>{children}</PageTransition>
+        <main className={`app-main ${pendingHref ? "is-navigating" : ""}`}>
+          {pendingHref ? (
+            <div className="route-loading-bar" aria-hidden />
+          ) : null}
+          {showRouteLoader && pendingHref ? (
+            <RouteLoader title={contextLabel} href={pendingHref} />
+          ) : (
+            <PageTransition>{children}</PageTransition>
+          )}
         </main>
       </div>
 

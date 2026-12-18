@@ -1411,12 +1411,199 @@ svg {
 }
 
 .app-main {
+  position: relative;
   min-width: 0;
   min-height: 0;
   height: 100%;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.route-loading-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  height: 1.5px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+}
+
+.route-loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 28%;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--primary) 55%, transparent) 30%,
+    var(--primary) 50%,
+    color-mix(in srgb, var(--sky) 80%, var(--primary)) 70%,
+    transparent 100%
+  );
+  animation: route-loading-slide 1.05s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes route-loading-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(360%);
+  }
+}
+
+.route-skel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.15rem 0.1rem 1.25rem;
+  animation: route-skel-in 180ms ease both;
+}
+
+@keyframes route-skel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.route-skel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.route-skel-feed,
+.route-skel-list,
+.route-skel-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.route-skel-post,
+.route-skel-list-row,
+.route-skel-profile-hero,
+.route-skel-field {
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-radius: 1rem;
+  padding: 0.9rem;
+}
+
+.route-skel-post-head,
+.route-skel-list-row,
+.route-skel-profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.route-skel-post-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.route-skel-avatar {
+  width: 2.5rem !important;
+  height: 2.5rem !important;
+  min-height: 2.5rem !important;
+  border-radius: 999px !important;
+  flex-shrink: 0;
+}
+
+.route-skel-avatar.lg {
+  width: 4rem !important;
+  height: 4rem !important;
+  min-height: 4rem !important;
+}
+
+.route-skel-media {
+  display: block;
+  width: 100%;
+  height: 10rem !important;
+  min-height: 10rem !important;
+  border-radius: 0.85rem !important;
+}
+
+.route-skel-actions {
+  display: flex;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
+}
+
+.route-skel-actions .ui-skeleton {
+  border-radius: 999px !important;
+}
+
+.route-skel-chat {
+  display: grid;
+  gap: 0.85rem;
+  min-height: 18rem;
+}
+
+@media (min-width: 768px) {
+  .route-skel-chat {
+    grid-template-columns: minmax(12rem, 0.9fr) 1.4fr;
+  }
+}
+
+.route-skel-chat-aside,
+.route-skel-chat-main {
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  border-radius: 1rem;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.route-skel-chat-bubbles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.route-skel-bubble {
+  display: block;
+  height: 2.6rem !important;
+  min-height: 2.6rem !important;
+  border-radius: 1rem !important;
+  width: 68%;
+}
+
+.route-skel-bubble.is-right {
+  align-self: flex-end;
+  width: 54%;
+}
+
+.route-skel-bubble.short {
+  width: 42%;
+  height: 2rem !important;
+  min-height: 2rem !important;
+}
+
+.route-skel-profile-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (min-width: 768px) {
+  .route-skel-profile-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 /* Slim scrollbars — default OS thumbs are too chunky in the app chrome */
@@ -1607,8 +1794,37 @@ svg {
 }
 
 .bottom-nav a.is-pending {
+  position: relative;
   background: color-mix(in srgb, var(--sky-soft) 70%, transparent);
   color: var(--sky-deep);
+}
+
+.bottom-nav a.is-pending::after {
+  content: "";
+  position: absolute;
+  top: 0.4rem;
+  right: calc(50% - 1.5rem);
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 40%, transparent);
+  animation: ui-nav-dot 1s ease-out infinite;
+}
+
+@keyframes ui-nav-dot {
+  0% {
+    transform: scale(0.7);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 40%, transparent);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0.45rem color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+  100% {
+    transform: scale(0.7);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent);
+  }
 }
 
 .bottom-nav .bn-char,
@@ -2163,11 +2379,57 @@ svg {
 }
 
 .ui-spinner {
-  display: inline-block;
-  border: 2px solid var(--outline-strong);
-  border-top-color: var(--primary);
-  animation: ui-spin var(--duration-slow) linear infinite;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
   vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.ui-spinner-svg {
+  display: block;
+  transform-origin: center;
+  animation: ui-spinner-rotate 1.15s linear infinite;
+}
+
+.ui-spinner-track,
+.ui-spinner-arc {
+  fill: none;
+  stroke-width: 2.75;
+  stroke-linecap: round;
+}
+
+.ui-spinner-track {
+  stroke: color-mix(in srgb, var(--on-surface) 8%, transparent);
+}
+
+.ui-spinner-arc {
+  stroke: var(--primary);
+  stroke-dasharray: 28 72;
+  transform-origin: center;
+  filter: drop-shadow(0 0 0.35rem color-mix(in srgb, var(--primary) 22%, transparent));
+  animation: ui-spinner-dash 1.15s cubic-bezier(0.55, 0.15, 0.35, 0.95) infinite;
+}
+
+@keyframes ui-spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ui-spinner-dash {
+  0% {
+    stroke-dasharray: 8 92;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 42 58;
+    stroke-dashoffset: -18;
+  }
+  100% {
+    stroke-dasharray: 8 92;
+    stroke-dashoffset: -100;
+  }
 }
 
 @keyframes ui-spin {
@@ -2459,6 +2721,35 @@ svg {
 
 .nav-link.is-pending {
   opacity: 0.92;
+}
+
+.nav-link.is-pending .nav-icon {
+  position: relative;
+}
+
+.nav-link.is-pending .nav-icon::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--primary) 28%, transparent) 0%,
+    transparent 72%
+  );
+  animation: ui-nav-pulse 1s ease-in-out infinite;
+}
+
+@keyframes ui-nav-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.92);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
 }
 
 .nav-link.is-active .nav-icon,

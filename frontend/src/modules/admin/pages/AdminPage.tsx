@@ -264,10 +264,25 @@ export default function AdminPage() {
       router.replace("/app/profile");
       return;
     }
+    let cancelled = false;
     setLoading(true);
+    const safety = window.setTimeout(() => {
+      if (!cancelled) setLoading(false);
+    }, 8000);
     Promise.all([loadUsers(), loadReports(), loadPendingJobs(), loadPendingBroadcasts()])
-      .catch((err) => setError(err instanceof Error ? err.message : "Could not load admin"))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not load admin");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+        window.clearTimeout(safety);
+      });
+    return () => {
+      cancelled = true;
+      window.clearTimeout(safety);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.role]);
 
