@@ -2,7 +2,7 @@
 
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { appearanceToChatTheme } from "@/shared/appearance/themes";
+import { appearanceToChatTheme, type AppearanceId } from "@/shared/appearance/themes";
 
 export function AppearancePicker({
   compact = false,
@@ -12,10 +12,11 @@ export function AppearancePicker({
   const { appearance, themes, setAppearance, setScheme } = useAppearance();
   const { user, token, updateProfile } = useAuth();
 
-  async function pickAppearance(id: (typeof themes)[number]["id"]) {
+  async function pickAppearance(id: AppearanceId) {
+    const nextScheme = id === "night" ? "dark" : "light";
     setAppearance(id);
     // Night theme is the dark look — no separate Dark toggle
-    setScheme(id === "night" ? "dark" : "light");
+    setScheme(nextScheme);
     if (!token || !user) return;
     try {
       await updateProfile({
@@ -27,10 +28,12 @@ export function AppearancePicker({
         mandal: user.location.mandal,
         village: user.location.village,
         language: user.language,
+        appearance: id,
+        colorScheme: nextScheme,
         chatTheme: appearanceToChatTheme(id),
       });
     } catch {
-      /* local appearance still applied */
+      /* local appearance still applied for this account */
     }
   }
 
@@ -40,7 +43,7 @@ export function AppearancePicker({
         <div className="appearance-picker-head">
           <h2 className="section-label">Appearance</h2>
           <p className="meta !mt-0">
-            Pick a look for the app and Messages. Use Night for a dark chat style.
+            Saved to your account — other people on this device keep their own look.
           </p>
         </div>
       )}

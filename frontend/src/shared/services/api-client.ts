@@ -26,8 +26,6 @@ export type {
   Job,
   LiveJoinRequest,
   LiveSession,
-  Locale,
-  Location,
   Post,
   User,
 } from "@/shared/types/models";
@@ -180,6 +178,8 @@ export const api = {
       mandal?: string;
       village?: string;
       language?: string;
+      appearance?: string;
+      colorScheme?: "light" | "dark";
       chatTheme?: string;
       chatPeopleScope?: "village" | "mandal" | "district";
       chatMessagePrivacy?: "everyone" | "contacts" | "nobody";

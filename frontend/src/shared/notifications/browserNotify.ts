@@ -15,10 +15,6 @@ export function getNotifyPref(): NotifyPref {
   return Notification.permission as NotifyPref;
 }
 
-export function isNotifyEnabled(): boolean {
-  return getNotifyPref() === "granted";
-}
-
 export async function requestNotifyPermission(): Promise<NotifyPref> {
   if (typeof window === "undefined" || !("Notification" in window)) return "denied";
   try {
@@ -33,14 +29,6 @@ export async function requestNotifyPermission(): Promise<NotifyPref> {
 export function disableNotifyPreference() {
   try {
     localStorage.setItem(PREF_KEY, "denied");
-  } catch {
-    /* ignore */
-  }
-}
-
-export function enableNotifyPreference() {
-  try {
-    localStorage.setItem(PREF_KEY, "granted");
   } catch {
     /* ignore */
   }

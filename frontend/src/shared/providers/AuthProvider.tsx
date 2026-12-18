@@ -12,6 +12,7 @@ import {
 import { api } from "@/shared/services/api-client";
 import type { Locale, User } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
+import { useAppearance } from "@/shared/providers/AppearanceProvider";
 
 const TOKEN_KEY = "akasavani_token";
 const LOCALE_KEY = "akasavani_locale";
@@ -29,6 +30,8 @@ export type ProfileUpdatePayload = {
   village?: string;
   language?: Locale;
   chatTheme?: string;
+  appearance?: string;
+  colorScheme?: "light" | "dark";
   chatPeopleScope?: "village" | "mandal" | "district";
   chatMessagePrivacy?: "everyone" | "contacts" | "nobody";
   chatReadReceipts?: boolean;
@@ -89,10 +92,24 @@ function clearTabToken() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { syncAccount } = useAppearance();
   const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [loading, setLoading] = useState(true);
+
+  const applyUserSession = useCallback(
+    (nextUser: User) => {
+      setUser(nextUser);
+      syncAccount({
+        id: nextUser.id,
+        appearance: nextUser.appearance,
+        colorScheme: nextUser.colorScheme,
+        chatTheme: nextUser.chatTheme,
+      });
+    },
+    [syncAccount],
+  );
 
   useEffect(() => {
     document.documentElement.lang = locale === "te" ? "te" : locale === "hi" ? "hi" : "en";
@@ -111,7 +128,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me(savedToken)
       .then(({ user }) => {
         setToken(savedToken);
-        setUser(user);
+        applyUserSession(user);
         // Profile language is source of truth; fall back to last local choice
         const next = (user.language as Locale) || savedLocale || "en";
         setLocaleState(next);
@@ -122,20 +139,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (localStorage.getItem(TOKEN_KEY) === savedToken) {
           localStorage.removeItem(TOKEN_KEY);
         }
+        syncAccount(null);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [applyUserSession, syncAccount]);
 
   const login = useCallback(async (email: string, password: string) => {
     const location = await getDeviceLocation();
     const { token, user } = await api.login(email, password, location);
     writeTabToken(token);
     setToken(token);
-    setUser(user);
+    applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, []);
+  }, [applyUserSession]);
 
   const requestLoginOtp = useCallback(async (email: string) => {
     const result = await api.requestLoginOtp(email);
@@ -147,40 +165,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { token, user } = await api.verifyLoginOtp(email, code, location);
     writeTabToken(token);
     setToken(token);
-    setUser(user);
+    applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, []);
+  }, [applyUserSession]);
 
   const register = useCallback(async (payload: Record<string, string>) => {
     const location = await getDeviceLocation();
     const { token, user } = await api.register(payload, location);
     writeTabToken(token);
     setToken(token);
-    setUser(user);
+    applyUserSession(user);
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, []);
+  }, [applyUserSession]);
 
   const logout = useCallback(() => {
     clearTabToken();
     setToken(null);
     setUser(null);
-  }, []);
+    syncAccount(null);
+  }, [syncAccount]);
 
   const updateProfile = useCallback(
     async (payload: ProfileUpdatePayload) => {
       if (!token) throw new Error("Not signed in");
       const { user } = await api.updateProfile(token, payload);
-      setUser(user);
+      applyUserSession(user);
       const nextLocale = (user.language as Locale) || payload.language || "en";
       setLocaleState(nextLocale);
       localStorage.setItem(LOCALE_KEY, nextLocale);
       return user;
     },
-    [token],
+    [token, applyUserSession],
   );
 
   const setLocale = useCallback((next: Locale) => {
@@ -191,28 +210,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     if (!token) return;
     const { user } = await api.me(token);
-    setUser(user);
-  }, [token]);
+    applyUserSession(user);
+  }, [token, applyUserSession]);
 
   const completeOnboarding = useCallback(async () => {
     if (!token) return;
     const { user } = await api.completeOnboarding(token);
-    setUser(user);
-  }, [token]);
+    applyUserSession(user);
+  }, [token, applyUserSession]);
 
   const loadSampleData = useCallback(async () => {
     if (!token) return;
     const { user } = await api.loadSampleData(token);
-    setUser(user);
+    applyUserSession(user);
     window.dispatchEvent(new Event("akasavani-feed-scope"));
-  }, [token]);
+  }, [token, applyUserSession]);
 
   const clearSampleData = useCallback(async () => {
     if (!token) return;
     const { user } = await api.clearSampleData(token);
-    setUser(user);
+    applyUserSession(user);
     window.dispatchEvent(new Event("akasavani-feed-scope"));
-  }, [token]);
+  }, [token, applyUserSession]);
 
   const value = useMemo(
     () => ({

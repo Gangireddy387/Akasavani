@@ -94,19 +94,20 @@ export default function AlertsPage() {
             </Button>
           ) : undefined
         }
+        toolbar={
+          <div className="service-board-toolbar">
+            <p className="meta service-board-count">
+              {loading
+                ? "Loading…"
+                : `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`}
+              {user?.location.district ? ` · ${user.location.district}` : ""}
+            </p>
+          </div>
+        }
       />
 
       {error && <Banner tone="danger" size="sm" title={error} />}
       {status && <Toast tone="success" onClose={() => setStatus("")}>{status}</Toast>}
-
-      <Panel className="service-board-toolbar">
-        <p className="meta service-board-count">
-          {loading
-            ? "Loading…"
-            : `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`}
-          {user?.location.district ? ` · ${user.location.district}` : ""}
-        </p>
-      </Panel>
 
       {compose && (
         <Panel as="form" className="easy-form service-board-compose" onSubmit={onCreate}>

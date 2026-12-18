@@ -1,4 +1,4 @@
-export type SouthState =
+type SouthState =
   | "Telangana"
   | "Andhra Pradesh"
   | "Karnataka"
@@ -450,7 +450,7 @@ export const SOUTH_RADIO_PICKS: RadioStation[] = [
   },
 ];
 
-export const SOUTH_STATE_ORDER: SouthState[] = [
+const SOUTH_STATE_ORDER: SouthState[] = [
   "Telangana",
   "Andhra Pradesh",
   "Karnataka",
@@ -488,10 +488,4 @@ export function stationsByState(stations: RadioStation[] = SOUTH_RADIO_PICKS) {
     state,
     stations: stations.filter((s) => s.state === state),
   })).filter((g) => g.stations.length > 0);
-}
-
-export function stationInitials(title: string) {
-  const parts = title.replace(/[^a-zA-Z0-9\s]/g, " ").trim().split(/\s+/);
-  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-  return title.slice(0, 2).toUpperCase();
 }

@@ -9,7 +9,7 @@ import type {
   User,
 } from "../types/models.js";
 
-export function locationFromRow(row: {
+function locationFromRow(row: {
   state: string;
   district: string;
   mandal: string;
@@ -74,6 +74,8 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     onboardingDone: Boolean(row.onboarding_done),
     sampleDataActive: Boolean(row.sample_data_active),
     sampleDataCleared: Boolean(row.sample_data_cleared),
+    appearance: row.appearance ? String(row.appearance) : "coastal",
+    colorScheme: row.color_scheme ? String(row.color_scheme) : "light",
     joinedCircleIds: Array.isArray(row.joined_circle_ids)
       ? (row.joined_circle_ids as string[])
       : [],

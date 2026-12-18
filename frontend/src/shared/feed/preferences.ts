@@ -2,9 +2,9 @@ export type FeedContentKey = "posts" | "jobs" | "events" | "civic" | "live";
 
 export type FeedContentPrefs = Record<FeedContentKey, boolean>;
 
-export const FEED_CONTENT_KEY = "akasavani_feed_content";
+const FEED_CONTENT_KEY = "akasavani_feed_content";
 
-export const DEFAULT_FEED_CONTENT: FeedContentPrefs = {
+const DEFAULT_FEED_CONTENT: FeedContentPrefs = {
   posts: true,
   jobs: true,
   events: true,

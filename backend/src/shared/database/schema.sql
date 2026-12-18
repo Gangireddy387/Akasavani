@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS users (
   onboarding_done      BOOLEAN NOT NULL DEFAULT FALSE,
   sample_data_active   BOOLEAN NOT NULL DEFAULT FALSE,
   sample_data_cleared  BOOLEAN NOT NULL DEFAULT FALSE,
+  appearance           TEXT NOT NULL DEFAULT 'coastal',
+  color_scheme         TEXT NOT NULL DEFAULT 'light',
   chat_theme           TEXT NOT NULL DEFAULT 'leaf',
   chat_people_scope    TEXT NOT NULL DEFAULT 'village',
   chat_message_privacy TEXT NOT NULL DEFAULT 'everyone',

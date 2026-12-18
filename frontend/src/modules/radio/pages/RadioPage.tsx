@@ -284,7 +284,6 @@ export default function RadioPage() {
           onChange={setQuery}
           onSearch={() => setQuery((q) => q.trim())}
           placeholder={t(locale, "radioSearchHint")}
-          buttonLabel={t(locale, "search")}
           aria-label={t(locale, "search")}
         />
         <div className="radio-city-row" role="list" aria-label="South India cities">

@@ -1119,7 +1119,6 @@ export default function AdminPage() {
             onChange={setQ}
             onSearch={() => void loadUsers(q)}
             placeholder="Search name, email, or phone"
-            buttonLabel="Search"
           />
           <div className="field-grid cols-2 admin-people-filters">
           <Select

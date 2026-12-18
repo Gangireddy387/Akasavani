@@ -1,4 +1,4 @@
-export type LocalityParts = {
+type LocalityParts = {
   state: string;
   district: string;
   mandal: string;

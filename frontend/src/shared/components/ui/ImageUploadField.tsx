@@ -94,7 +94,7 @@ export async function frameAvatarToDataUrl(
 }
 
 /** Draw source into a 16:9 canvas with cover/contain + focal point. */
-export async function frameImageToDataUrl(
+async function frameImageToDataUrl(
   sourceUrl: string,
   fit: MediaFit,
   posX: number,

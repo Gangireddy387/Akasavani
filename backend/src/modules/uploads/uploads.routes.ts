@@ -11,7 +11,7 @@ import { publicMediaUrl } from "../../shared/security/mediaSign.js";
 const router = Router();
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const uploadsDir = path.resolve(__dirname, "../../../data/uploads");
+const uploadsDir = path.resolve(__dirname, "../../../data/uploads");
 
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });

@@ -25,11 +25,11 @@ const MODULE_LABEL: Record<ShareModule, string> = {
 };
 
 /** Build a WhatsApp share URL (works on mobile + desktop wa.me). */
-export function whatsappShareUrl(text: string) {
+function whatsappShareUrl(text: string) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
-export function getAppOrigin() {
+function getAppOrigin() {
   if (typeof window !== "undefined" && window.location?.origin) {
     return window.location.origin;
   }
@@ -54,7 +54,7 @@ export function districtBrandLine(district?: string | null, module?: ShareModule
  * Public share landing URL (WhatsApp-friendly) with district branding params.
  * Opens `/share` which deep-links into the app module.
  */
-export function buildDistrictDeepLink(opts: {
+function buildDistrictDeepLink(opts: {
   module: ShareModule;
   id: string;
   district?: string | null;
@@ -86,7 +86,7 @@ export function buildAppDeepPath(opts: {
   return qs ? `${base}?${qs}` : base;
 }
 
-export function buildListingShareText(opts: {
+function buildListingShareText(opts: {
   title: string;
   detail: string;
   place?: string;
@@ -145,7 +145,7 @@ export async function shareAkasavaniItem(opts: {
 }
 
 /** Prefer Web Share, then WhatsApp, then clipboard. */
-export async function shareWithWhatsApp(opts: {
+async function shareWithWhatsApp(opts: {
   title: string;
   text: string;
   url?: string;

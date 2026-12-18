@@ -37,6 +37,9 @@ export interface User {
   sampleDataActive?: boolean;
   /** User removed sample pack; auto-seed will not run again */
   sampleDataCleared?: boolean;
+  /** App chrome look — stored per account */
+  appearance?: string;
+  colorScheme?: "light" | "dark" | string;
   joinedCircleIds: string[];
   createdAt: string;
   lastLat?: number | null;
@@ -205,7 +208,7 @@ export interface ChatRequest {
   toUser?: ChatPerson;
 }
 
-export type ChatReceiptStatus = "sent" | "delivered" | "read";
+type ChatReceiptStatus = "sent" | "delivered" | "read";
 
 export interface ChatMessage {
   id: string;

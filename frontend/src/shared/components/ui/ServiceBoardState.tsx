@@ -57,7 +57,7 @@ export function ServiceBoardSkeleton({
 }
 
 /** Shared empty chrome — same dashed panel + action slot across Local Services. */
-export function ServiceBoardEmpty({
+function ServiceBoardEmpty({
   title,
   description,
   action,

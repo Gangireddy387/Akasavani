@@ -67,7 +67,7 @@ export default function ProfilePage() {
     loadSampleData,
     clearSampleData,
   } = useAuth();
-  const { setAppearance } = useAppearance();
+  const { appearance, scheme, setAppearance, setScheme } = useAppearance();
   const router = useRouter();
   const photoRef = useRef<HTMLInputElement>(null);
 
@@ -260,6 +260,8 @@ export default function ProfilePage() {
         mandal: form.mandal.trim(),
         village: form.village.trim(),
         language: form.language,
+        appearance,
+        colorScheme: scheme,
         chatTheme: form.chatTheme,
         chatPeopleScope: form.chatPeopleScope,
         chatMessagePrivacy: form.chatMessagePrivacy,
@@ -559,6 +561,7 @@ export default function ProfilePage() {
                 onClick={() => {
                   set("chatTheme", theme.id);
                   setAppearance(theme.appearance);
+                  setScheme(theme.id === "night" ? "dark" : "light");
                 }}
               >
                 <span className="chat-theme-preview" aria-hidden>

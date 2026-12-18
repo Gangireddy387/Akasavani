@@ -91,6 +91,8 @@ export const DEFAULT_APPEARANCE: AppearanceId = "coastal";
 export const DEFAULT_SCHEME: ColorScheme = "light";
 export const APPEARANCE_KEY = "akasavani_appearance";
 export const SCHEME_KEY = "akasavani_scheme";
+/** Last signed-in account id — used for FOUC-free boot of that account's look */
+export const APPEARANCE_ACCOUNT_KEY = "akasavani_appearance_account";
 
 const APPEARANCE_IDS = new Set(APPEARANCES.map((t) => t.id));
 
@@ -104,4 +106,20 @@ export function isColorScheme(v: string | null | undefined): v is ColorScheme {
 
 export function appearanceToChatTheme(id: AppearanceId): string {
   return APPEARANCES.find((t) => t.id === id)?.chatTheme || "leaf";
+}
+
+/** Best-effort reverse map when older accounts only have chat_theme. */
+export function chatThemeToAppearance(chatTheme?: string | null): AppearanceId {
+  const id = String(chatTheme || "").toLowerCase();
+  if (id === "default") return "leaf";
+  const match = APPEARANCES.find((t) => t.chatTheme === id || t.id === id);
+  return match?.id || DEFAULT_APPEARANCE;
+}
+
+export function accountAppearanceKey(userId: string) {
+  return `${APPEARANCE_KEY}:${userId}`;
+}
+
+export function accountSchemeKey(userId: string) {
+  return `${SCHEME_KEY}:${userId}`;
 }

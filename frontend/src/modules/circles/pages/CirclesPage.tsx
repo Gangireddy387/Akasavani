@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, type Circle, type Post } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
-import { canCreateCircle, roleLabel } from "@/shared/utils/roles";
+import { canCreateCircle } from "@/shared/utils/roles";
 import {
   Banner,
   Button,
@@ -248,34 +248,63 @@ export default function CirclesPage() {
             </Button>
           ) : undefined
         }
+        toolbar={
+          <div className="circles-toolbar service-board-toolbar">
+            <div className="circles-scope" role="tablist" aria-label="Circle list">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === "all"}
+                className={`circles-scope-btn ${scope === "all" ? "is-active" : ""}`}
+                onClick={() => setScope("all")}
+              >
+                Discover
+                <em>{circles.length}</em>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={scope === "joined"}
+                className={`circles-scope-btn ${scope === "joined" ? "is-active" : ""}`}
+                onClick={() => setScope("joined")}
+              >
+                Joined
+                <em>{joinedCount}</em>
+              </button>
+            </div>
+            <div className="service-board-toolbar-main">
+              <SearchField
+                className="service-board-search"
+                value={q}
+                onChange={setQ}
+                onSearch={() => void load(q, category)}
+                placeholder="Search by name or region"
+              />
+            </div>
+            <div className="circles-chips" role="group" aria-label="Filter by type">
+              {CATEGORIES.map((c) => (
+                <button
+                  key={c.value || "all"}
+                  type="button"
+                  className={`circles-chip ${category === c.value ? "is-active" : ""} ${c.value ? categoryTone(c.value) : ""}`}
+                  onClick={() => {
+                    setCategory(c.value);
+                    void load(q, c.value);
+                  }}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <p className="meta service-board-count">
+              {loading
+                ? "Loading…"
+                : `${visible.length} circle${visible.length === 1 ? "" : "s"}`}
+              {scope === "joined" ? " · joined by you" : place ? ` · ${place}` : ""}
+            </p>
+          </div>
+        }
       />
-
-      <section className="circles-intro glass" aria-label="About circles">
-        <div className="circles-intro-copy">
-          <p className="circles-intro-kicker">How Circles work</p>
-          <h2 className="circles-intro-title">
-            {canCreate
-              ? `Create a circle as ${roleLabel(user?.role)}`
-              : "Join what matters in your area"}
-          </h2>
-          <p className="circles-intro-body">
-            {canCreate
-              ? "Start a party, community, or civic circle. Locals can join and follow updates from that group."
-              : "Politicians and reporters create circles. Citizens join them to follow updates — separate from the main local feed."}
-          </p>
-          {place && <p className="circles-intro-place">Your area · {place}</p>}
-        </div>
-        <div className="circles-intro-stats" aria-label="Circle counts">
-          <div>
-            <strong>{loading ? "…" : circles.length}</strong>
-            <span>Nearby</span>
-          </div>
-          <div>
-            <strong>{joinedCount}</strong>
-            <span>Joined</span>
-          </div>
-        </div>
-      </section>
 
       {canCreate && createOpen && (
         <Panel className="circles-create">
@@ -340,62 +369,6 @@ export default function CirclesPage() {
           </form>
         </Panel>
       )}
-
-      <Panel className="circles-toolbar service-board-toolbar">
-        <div className="circles-scope" role="tablist" aria-label="Circle list">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scope === "all"}
-            className={`circles-scope-btn ${scope === "all" ? "is-active" : ""}`}
-            onClick={() => setScope("all")}
-          >
-            Discover
-            <em>{circles.length}</em>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scope === "joined"}
-            className={`circles-scope-btn ${scope === "joined" ? "is-active" : ""}`}
-            onClick={() => setScope("joined")}
-          >
-            Joined
-            <em>{joinedCount}</em>
-          </button>
-        </div>
-        <div className="service-board-toolbar-main">
-          <SearchField
-            className="service-board-search"
-            value={q}
-            onChange={setQ}
-            onSearch={() => void load(q, category)}
-            placeholder="Search by name or region"
-            buttonLabel="Search"
-          />
-        </div>
-        <div className="circles-chips" role="group" aria-label="Filter by type">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.value || "all"}
-              type="button"
-              className={`circles-chip ${category === c.value ? "is-active" : ""} ${c.value ? categoryTone(c.value) : ""}`}
-              onClick={() => {
-                setCategory(c.value);
-                void load(q, c.value);
-              }}
-            >
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <p className="meta service-board-count">
-          {loading
-            ? "Loading…"
-            : `${visible.length} circle${visible.length === 1 ? "" : "s"}`}
-          {scope === "joined" ? " · joined by you" : place ? ` · ${place}` : ""}
-        </p>
-      </Panel>
 
       {error && (
         <Banner tone="danger" size="sm" title="Circles">

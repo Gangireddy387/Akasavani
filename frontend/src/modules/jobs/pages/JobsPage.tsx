@@ -12,7 +12,6 @@ import {
   ImageUploadField,
   MediaGallery,
   PageHeader,
-  Panel,
   SearchField,
   ServiceBoardBody,
   TextArea,
@@ -230,6 +229,25 @@ export default function JobsPage() {
             </Button>
           ) : undefined
         }
+        toolbar={
+          <div className="service-board-toolbar">
+            <div className="service-board-toolbar-main">
+              <SearchField
+                className="service-board-search"
+                value={q}
+                onChange={setQ}
+                onSearch={() => void load(q)}
+                placeholder="Search roles or companies"
+              />
+            </div>
+            <p className="meta service-board-count">
+              {loading
+                ? t(locale, "loading")
+                : `${jobs.length} ${t(locale, "jobsOpen")}`}
+              {user?.location.district ? ` · ${user.location.district}` : ""}
+            </p>
+          </div>
+        }
       />
 
       {error && (
@@ -243,25 +261,6 @@ export default function JobsPage() {
         </Banner>
       )}
       {status && <Toast tone="success">{status}</Toast>}
-
-      <Panel className="service-board-toolbar">
-        <div className="service-board-toolbar-main">
-          <SearchField
-            className="service-board-search"
-            value={q}
-            onChange={setQ}
-            onSearch={() => void load(q)}
-            placeholder="Search roles or companies"
-            buttonLabel={t(locale, "search")}
-          />
-        </div>
-        <p className="meta service-board-count">
-          {loading
-            ? t(locale, "loading")
-            : `${jobs.length} ${t(locale, "jobsOpen")}`}
-          {user?.location.district ? ` · ${user.location.district}` : ""}
-        </p>
-      </Panel>
 
       <ServiceBoardBody
         loading={loading}

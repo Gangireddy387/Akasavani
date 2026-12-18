@@ -12,7 +12,6 @@ import {
   ImageUploadField,
   MediaGallery,
   PageHeader,
-  Panel,
   SearchField,
   ServiceBoardBody,
   TextArea,
@@ -226,6 +225,23 @@ export default function EventsPage() {
             </Button>
           ) : undefined
         }
+        toolbar={
+          <div className="service-board-toolbar">
+            <div className="service-board-toolbar-main">
+              <SearchField
+                className="service-board-search"
+                value={q}
+                onChange={setQ}
+                onSearch={() => undefined}
+                placeholder="Search events or venues"
+              />
+            </div>
+            <p className="meta service-board-count">
+              {loading ? "Loading…" : `${visible.length} upcoming`}
+              {placeLabel ? ` · ${placeLabel}` : ""}
+            </p>
+          </div>
+        }
       />
 
       {error && (
@@ -239,23 +255,6 @@ export default function EventsPage() {
         </Banner>
       )}
       {status && <Toast tone="success">{status}</Toast>}
-
-      <Panel className="service-board-toolbar">
-        <div className="service-board-toolbar-main">
-          <SearchField
-            className="service-board-search"
-            value={q}
-            onChange={setQ}
-            onSearch={() => undefined}
-            placeholder="Search events or venues"
-            buttonLabel="Search"
-          />
-        </div>
-        <p className="meta service-board-count">
-          {loading ? "Loading…" : `${visible.length} upcoming`}
-          {placeLabel ? ` · ${placeLabel}` : ""}
-        </p>
-      </Panel>
 
       <ServiceBoardBody
         loading={loading}

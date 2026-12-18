@@ -17,7 +17,7 @@ const router = Router();
 router.use(publicReadRateLimit);
 
 /** Politicians must schedule at least 5 minutes ahead */
-export const MIN_LEAD_MS = 5 * 60 * 1000;
+const MIN_LEAD_MS = 5 * 60 * 1000;
 /** Host may start from 10 min before schedule until 3 hours after */
 const START_EARLY_MS = 10 * 60 * 1000;
 const START_LATE_MS = 3 * 60 * 60 * 1000;

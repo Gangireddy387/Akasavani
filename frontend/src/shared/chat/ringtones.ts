@@ -1,4 +1,4 @@
-export const RINGTONE_IDS = [
+const RINGTONE_IDS = [
   "classic",
   "pulse",
   "chime",

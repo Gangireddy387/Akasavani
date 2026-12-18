@@ -19,7 +19,7 @@ export const viewport: Viewport = {
   themeColor: "#0a3540",
 };
 
-const appearanceBoot = `(function(){try{var ok={coastal:1,monsoon:1,harbor:1,leaf:1,classic:1,ocean:1,dusk:1,warm:1,night:1};var a=localStorage.getItem('akasavani_appearance');var s=localStorage.getItem('akasavani_scheme');document.documentElement.setAttribute('data-appearance',ok[a]?a:'coastal');document.documentElement.setAttribute('data-scheme',s==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-appearance','coastal');document.documentElement.setAttribute('data-scheme','light');}})();`;
+const appearanceBoot = `(function(){try{var ok={coastal:1,monsoon:1,harbor:1,leaf:1,classic:1,ocean:1,dusk:1,warm:1,night:1};var uid=localStorage.getItem('akasavani_appearance_account');var a=uid?localStorage.getItem('akasavani_appearance:'+uid):null;if(!ok[a])a=localStorage.getItem('akasavani_appearance');var s=uid?localStorage.getItem('akasavani_scheme:'+uid):null;if(s!=='dark'&&s!=='light')s=localStorage.getItem('akasavani_scheme');document.documentElement.setAttribute('data-appearance',ok[a]?a:'coastal');document.documentElement.setAttribute('data-scheme',s==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-appearance','coastal');document.documentElement.setAttribute('data-scheme','light');}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

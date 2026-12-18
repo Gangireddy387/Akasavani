@@ -37,20 +37,24 @@ export function PageHeader({
   title,
   subtitle,
   actions,
+  toolbar,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  /** Search / filters live in the same panel — avoids stacked glass cards */
+  toolbar?: ReactNode;
 }) {
   return (
-    <Panel>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+    <Panel className={toolbar ? "page-header-board" : ""}>
+      <div className="page-header-top flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
           <h1 className="page-title">{title}</h1>
           {subtitle && <p className="page-sub">{subtitle}</p>}
         </div>
         {actions && <div className="action-row shrink-0">{actions}</div>}
       </div>
+      {toolbar ? <div className="page-header-toolbar">{toolbar}</div> : null}
     </Panel>
   );
 }

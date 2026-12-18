@@ -29,6 +29,7 @@ const PREFETCH_ROUTES = [
   "/app/messages",
   "/app/circles",
   "/app/radio",
+  "/app/services",
   "/app/jobs",
   "/app/events",
   "/app/civic",
@@ -36,6 +37,15 @@ const PREFETCH_ROUTES = [
   "/app/classifieds",
   "/app/admin",
   "/app/profile",
+];
+
+const SERVICE_PATHS = [
+  "/app/services",
+  "/app/jobs",
+  "/app/events",
+  "/app/civic",
+  "/app/alerts",
+  "/app/classifieds",
 ];
 
 type NavGlyph =
@@ -66,13 +76,12 @@ const discoverTabs: NavTab[] = [
   { href: "/app/radio", key: "radio", short: "Radio", glyph: "radio" },
 ];
 
-const serviceTabs: NavTab[] = [
-  { href: "/app/jobs", key: "jobs", short: "Jobs", glyph: "jobs" },
-  { href: "/app/events", key: "events", short: "Events", glyph: "events" },
-  { href: "/app/civic", key: "civic", short: "Civic", glyph: "civic" },
-  { href: "/app/alerts", key: "alerts", short: "Alerts", glyph: "alerts" },
-  { href: "/app/classifieds", key: "classifieds", short: "Market", glyph: "classifieds" },
-];
+const servicesTab: NavTab = {
+  href: "/app/services",
+  key: "services",
+  short: "Services",
+  glyph: "jobs",
+};
 
 const radioTab: NavTab = {
   href: "/app/radio",
@@ -116,6 +125,10 @@ function isActivePath(pathname: string, href: string, hash = "") {
   const base = pathOnly(href);
   const targetHash = hashOnly(href);
   if (base === "/app") return pathname === "/app" && !targetHash;
+  // Local services hub covers all service destinations in the side menu.
+  if (base === "/app/services") {
+    return SERVICE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  }
   const pathMatch = pathname === base || pathname.startsWith(`${base}/`);
   if (!pathMatch) return false;
   if (!targetHash) return true;
@@ -142,9 +155,15 @@ function NavItems({
     <>
       {tabs.map((tab) => {
         const routeActive = isActivePath(pathname, tab.href, hash);
+        const pendingBase = pendingHref ? pathOnly(pendingHref) : "";
+        const tabBase = pathOnly(tab.href);
         const pendingActive = Boolean(
           pendingHref &&
-            pathOnly(pendingHref) === pathOnly(tab.href) &&
+            (tabBase === "/app/services"
+              ? SERVICE_PATHS.some(
+                  (p) => pendingBase === p || pendingBase.startsWith(`${p}/`),
+                )
+              : pendingBase === tabBase) &&
             (hashOnly(tab.href)
               ? (hashOnly(pendingHref) || "jobs") === hashOnly(tab.href)
               : true),
@@ -206,6 +225,7 @@ function pageContext(pathname: string, locale: Locale, hash: string): string {
   }
   if (pathname.startsWith("/app/messages")) return t(locale, "messages");
   if (pathname.startsWith("/app/circles")) return t(locale, "circles");
+  if (pathname.startsWith("/app/services")) return t(locale, "services");
   if (pathname.startsWith("/app/jobs")) return t(locale, "jobs");
   if (pathname.startsWith("/app/events")) return t(locale, "events");
   if (pathname.startsWith("/app/civic")) return t(locale, "civic");
@@ -282,9 +302,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.dispatchEvent(new CustomEvent("akasavani-compose-live"));
   }
 
+  // Phone bottom bar: Services stays reachable for every role (Admin replaces Radio).
   const mobileTabs: NavTab[] = isAdmin
-    ? [discoverTabs[0], discoverTabs[1], radioTab, manageTab, profileTab]
-    : [discoverTabs[0], discoverTabs[1], radioTab, serviceTabs[2], profileTab];
+    ? [discoverTabs[0], discoverTabs[1], servicesTab, manageTab, profileTab]
+    : [discoverTabs[0], discoverTabs[1], servicesTab, radioTab, profileTab];
 
   useEffect(() => {
     function syncHash() {
@@ -507,7 +528,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <SideGroup label={t(locale, "services")}>
             <NavItems
-              tabs={serviceTabs}
+              tabs={[servicesTab]}
               pathname={pathname}
               locale={locale}
               pendingHref={pendingHref}
@@ -518,9 +539,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {isAdmin && (
             <SideGroup label={t(locale, "manage")}>
               <NavItems
-                tabs={manageTabs}
+                tabs={[manageTab]}
                 pathname={pathname}
-                hash={hash}
                 locale={locale}
                 pendingHref={pendingHref}
                 onNavigate={markNavigate}

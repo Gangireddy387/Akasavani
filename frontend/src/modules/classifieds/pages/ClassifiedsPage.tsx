@@ -186,6 +186,43 @@ export default function ClassifiedsPage() {
             + Post listing
           </Button>
         }
+        toolbar={
+          <div className="service-board-toolbar">
+            <div className="service-board-toolbar-main has-aside">
+              <SearchField
+                className="service-board-search"
+                value={q}
+                onChange={setQ}
+                onSearch={() => void load(q)}
+                placeholder="Search listings"
+              />
+              <div className="service-board-toolbar-field">
+                <Select
+                  size="sm"
+                  label="Category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  options={[
+                    { value: "", label: "All" },
+                    { value: "goods", label: "Goods" },
+                    { value: "vehicles", label: "Vehicles" },
+                    { value: "property", label: "Property" },
+                    { value: "services", label: "Services" },
+                    { value: "agriculture", label: "Agriculture" },
+                    { value: "tuition", label: "Tuition" },
+                    { value: "other", label: "Other" },
+                  ]}
+                />
+              </div>
+            </div>
+            <p className="meta service-board-count">
+              {loading
+                ? "Loading…"
+                : `${items.length} listing${items.length === 1 ? "" : "s"}`}
+              {user?.location.district ? ` · ${user.location.district}` : ""}
+            </p>
+          </div>
+        }
       />
 
       {error && <Banner tone="danger" size="sm" title={error} />}
@@ -194,43 +231,6 @@ export default function ClassifiedsPage() {
           {status}
         </Toast>
       )}
-
-      <Panel className="service-board-toolbar">
-        <div className="service-board-toolbar-main has-aside">
-          <SearchField
-            className="service-board-search"
-            value={q}
-            onChange={setQ}
-            onSearch={() => void load(q)}
-            placeholder="Search listings"
-            buttonLabel="Search"
-          />
-          <div className="service-board-toolbar-field">
-            <Select
-              size="sm"
-              label="Category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              options={[
-                { value: "", label: "All" },
-                { value: "goods", label: "Goods" },
-                { value: "vehicles", label: "Vehicles" },
-                { value: "property", label: "Property" },
-                { value: "services", label: "Services" },
-                { value: "agriculture", label: "Agriculture" },
-                { value: "tuition", label: "Tuition" },
-                { value: "other", label: "Other" },
-              ]}
-            />
-          </div>
-        </div>
-        <p className="meta service-board-count">
-          {loading
-            ? "Loading…"
-            : `${items.length} listing${items.length === 1 ? "" : "s"}`}
-          {user?.location.district ? ` · ${user.location.district}` : ""}
-        </p>
-      </Panel>
 
       {compose && (
         <Panel as="form" className="easy-form service-board-compose" onSubmit={onSubmit}>

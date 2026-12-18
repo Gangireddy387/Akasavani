@@ -29,7 +29,7 @@ export type IncomingChatCall = {
 
 const PENDING_ACCEPT_KEY = "akasavani_pending_call_accept";
 
-export function stashPendingCallAccept(call: IncomingChatCall) {
+function stashPendingCallAccept(call: IncomingChatCall) {
   try {
     sessionStorage.setItem(PENDING_ACCEPT_KEY, JSON.stringify(call));
   } catch {

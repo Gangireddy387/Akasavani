@@ -7,14 +7,12 @@ export function SearchField({
   onChange,
   onSearch,
   placeholder = "Search…",
-  buttonLabel = "Search",
   className = "",
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange"> & {
   value: string;
   onChange: (value: string) => void;
   onSearch: () => void;
-  buttonLabel?: string;
 }) {
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -29,8 +27,8 @@ export function SearchField({
       className={`ui-search ${hasValue ? "has-value" : ""} ${className}`}
       role="search"
     >
-      <span className="ui-search-icon" aria-hidden>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+      <button type="submit" className="ui-search-icon" aria-label="Search">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>
           <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
           <path
             d="M16.2 16.2 20 20"
@@ -39,7 +37,7 @@ export function SearchField({
             strokeLinecap="round"
           />
         </svg>
-      </span>
+      </button>
       <input
         type="search"
         value={value}
@@ -70,9 +68,6 @@ export function SearchField({
           </svg>
         </button>
       )}
-      <button type="submit" className="ui-search-submit">
-        {buttonLabel}
-      </button>
     </form>
   );
 }

@@ -1,7 +1,5 @@
 import type { User } from "@/shared/types/models";
 
-export type AppRole = "citizen" | "reporter" | "admin" | "super_admin" | "politician";
-
 const POSTING_ROLES = new Set(["reporter", "admin", "super_admin", "politician"]);
 const MANAGER_ROLES = new Set(["super_admin", "admin"]);
 

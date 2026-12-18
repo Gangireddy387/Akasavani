@@ -335,6 +335,18 @@ const CHAT_THEMES = [
   "night",
 ] as const;
 
+const APPEARANCES = [
+  "coastal",
+  "monsoon",
+  "harbor",
+  "leaf",
+  "classic",
+  "ocean",
+  "dusk",
+  "warm",
+  "night",
+] as const;
+
 const CHAT_RINGTONES = [
   "classic",
   "pulse",
@@ -371,6 +383,8 @@ const updateProfileSchema = z.object({
   mandal: z.string().max(80).optional().default(""),
   village: z.string().max(80).optional().default(""),
   language: z.enum(["en", "te", "hi"]).optional().default("en"),
+  appearance: z.enum(APPEARANCES).optional(),
+  colorScheme: z.enum(["light", "dark"]).optional(),
   chatTheme: z.enum(CHAT_THEMES).optional(),
   chatPeopleScope: z.enum(["village", "mandal", "district"]).optional(),
   chatMessagePrivacy: z.enum(["everyone", "contacts", "nobody"]).optional(),
@@ -428,7 +442,9 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
          chat_ringtone = COALESCE($19, chat_ringtone),
          last_lat = COALESCE($20, last_lat),
          last_lng = COALESCE($21, last_lng),
-         last_location_label = COALESCE($22, last_location_label)
+         last_location_label = COALESCE($22, last_location_label),
+         appearance = COALESCE($23, appearance),
+         color_scheme = COALESCE($24, color_scheme)
      WHERE id = $1`,
     [
       req.userId,
@@ -453,6 +469,8 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
       data.location?.lat ?? null,
       data.location?.lng ?? null,
       data.location?.label || null,
+      data.appearance ?? null,
+      data.colorScheme ?? null,
     ],
   );
 

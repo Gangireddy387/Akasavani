@@ -39,6 +39,9 @@ export interface User {
   sampleDataActive?: boolean;
   /** User dismissed sample pack; do not auto-seed again */
   sampleDataCleared?: boolean;
+  /** App chrome look (coastal, monsoon, warm, night, …) — per account */
+  appearance?: string;
+  colorScheme?: "light" | "dark" | string;
   joinedCircleIds: string[];
   createdAt: string;
   lastLat?: number | null;
