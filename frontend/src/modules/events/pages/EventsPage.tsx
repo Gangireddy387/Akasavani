@@ -241,14 +241,17 @@ export default function EventsPage() {
       {status && <Toast tone="success">{status}</Toast>}
 
       <Panel className="service-board-toolbar">
-        <SearchField
-          value={q}
-          onChange={setQ}
-          onSearch={() => undefined}
-          placeholder="Search events or venues"
-          buttonLabel="Search"
-        />
-        <p className="meta service-board-count !mt-2">
+        <div className="service-board-toolbar-main">
+          <SearchField
+            className="service-board-search"
+            value={q}
+            onChange={setQ}
+            onSearch={() => undefined}
+            placeholder="Search events or venues"
+            buttonLabel="Search"
+          />
+        </div>
+        <p className="meta service-board-count">
           {loading ? "Loading…" : `${visible.length} upcoming`}
           {placeLabel ? ` · ${placeLabel}` : ""}
         </p>

@@ -9,6 +9,7 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const CIRCLE_CREATORS = new Set(["politician", "reporter", "admin", "super_admin"]);
 const CIRCLE_CATEGORIES = new Set(["community", "party", "civic", "ward"]);
@@ -59,7 +60,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   res.status(201).json({ circle: mapCircle(created.rows[0]) });
 });
 
-router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const { category, q } = req.query;
   const district = String(req.query.district || req.query.region || "").trim();
   const clauses: string[] = [];
@@ -67,7 +68,17 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
 
   if (district) {
     params.push(`%${district}%`);
-    clauses.push(`region ILIKE $${params.length}`);
+    const districtIdx = params.length;
+    if (req.userId) {
+      params.push(req.userId);
+      const userIdx = params.length;
+      // Include your own sample circles and memberships even if region text differs.
+      clauses.push(
+        `(region ILIKE $${districtIdx} OR sample_owner_id = $${userIdx} OR id IN (SELECT circle_id FROM user_circles WHERE user_id = $${userIdx}))`,
+      );
+    } else {
+      clauses.push(`region ILIKE $${districtIdx}`);
+    }
   }
   if (typeof category === "string" && category.trim()) {
     params.push(category.trim().toLowerCase());
@@ -79,6 +90,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
       `(name ILIKE $${params.length} OR description ILIKE $${params.length} OR region ILIKE $${params.length})`,
     );
   }
+  appendSampleVisibility(clauses, params, "sample_owner_id", req.userId);
 
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
   const rows = await query(
@@ -88,10 +100,17 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   res.json({ circles: rows.rows.map((r) => mapCircle(r)) });
 });
 
-router.get("/:id", optionalAuth, async (req, res) => {
+router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   const rows = await query(`SELECT * FROM circles WHERE id = $1`, [req.params.id]);
   if (!rows.rowCount) return res.status(404).json({ error: "Circle not found" });
-  res.json({ circle: mapCircle(rows.rows[0]) });
+  const circle = rows.rows[0];
+  if (
+    Boolean(circle.is_sample) &&
+    String(circle.sample_owner_id || "") !== String(req.userId || "")
+  ) {
+    return res.status(404).json({ error: "Circle not found" });
+  }
+  res.json({ circle: mapCircle(circle) });
 });
 
 router.get("/:id/posts", requireAuth, async (req, res) => {

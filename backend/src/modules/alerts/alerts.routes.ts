@@ -17,6 +17,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socket.js";
+import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -53,7 +54,7 @@ function mapAlert(row: Record<string, unknown>) {
   };
 }
 
-router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const district = String(req.query.district || "").trim();
   const mandal = String(req.query.mandal || "").trim();
   const village = String(req.query.village || "").trim();
@@ -74,6 +75,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
     params.push(village);
     clauses.push(`LOWER(a.village) = LOWER($${params.length})`);
   }
+  appendSampleVisibility(clauses, params, "a.author_id", req.userId, "a.is_sample");
 
   const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
   const where = clauses.length

@@ -19,6 +19,7 @@ import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { NotificationCenter } from "@/shared/components/NotificationCenter";
 import { OnboardingGuide } from "@/shared/components/OnboardingGuide";
+import { SampleDataBanner } from "@/shared/components/SampleDataBanner";
 import { PageTransition } from "@/shared/components/PageTransition";
 import { RouteLoader } from "@/shared/components/RouteLoader";
 import { useRealtime } from "@/shared/providers/RealtimeProvider";
@@ -549,6 +550,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
 
         <main className={`app-main ${pendingHref ? "is-navigating" : ""}`}>
+          <SampleDataBanner />
           {pendingHref ? (
             <div className="route-loading-bar" aria-hidden />
           ) : null}

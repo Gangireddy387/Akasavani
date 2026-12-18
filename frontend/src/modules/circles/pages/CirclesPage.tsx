@@ -232,7 +232,7 @@ export default function CirclesPage() {
   }
 
   return (
-    <div className="page-stack circles-page">
+    <div className="page-stack circles-page service-board">
       <PageHeader
         title={t(locale, "circles")}
         subtitle="Follow parties, civic groups, and local communities near you."
@@ -265,14 +265,14 @@ export default function CirclesPage() {
           </p>
           {place && <p className="circles-intro-place">Your area · {place}</p>}
         </div>
-        <div className="circles-intro-stats">
+        <div className="circles-intro-stats" aria-label="Circle counts">
           <div>
-            <strong>{circles.length}</strong>
-            <span>Nearby circles</span>
+            <strong>{loading ? "…" : circles.length}</strong>
+            <span>Nearby</span>
           </div>
           <div>
             <strong>{joinedCount}</strong>
-            <span>You joined</span>
+            <span>Joined</span>
           </div>
         </div>
       </section>
@@ -341,31 +341,32 @@ export default function CirclesPage() {
         </Panel>
       )}
 
-      <Panel className="circles-toolbar">
-        <div className="circles-toolbar-top">
-          <div className="circles-scope" role="tablist" aria-label="Circle list">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === "all"}
-              className={`circles-scope-btn ${scope === "all" ? "is-active" : ""}`}
-              onClick={() => setScope("all")}
-            >
-              Discover
-              <em>{circles.length}</em>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={scope === "joined"}
-              className={`circles-scope-btn ${scope === "joined" ? "is-active" : ""}`}
-              onClick={() => setScope("joined")}
-            >
-              Joined
-              <em>{joinedCount}</em>
-            </button>
-          </div>
+      <Panel className="circles-toolbar service-board-toolbar">
+        <div className="circles-scope" role="tablist" aria-label="Circle list">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "all"}
+            className={`circles-scope-btn ${scope === "all" ? "is-active" : ""}`}
+            onClick={() => setScope("all")}
+          >
+            Discover
+            <em>{circles.length}</em>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === "joined"}
+            className={`circles-scope-btn ${scope === "joined" ? "is-active" : ""}`}
+            onClick={() => setScope("joined")}
+          >
+            Joined
+            <em>{joinedCount}</em>
+          </button>
+        </div>
+        <div className="service-board-toolbar-main">
           <SearchField
+            className="service-board-search"
             value={q}
             onChange={setQ}
             onSearch={() => void load(q, category)}
@@ -388,6 +389,12 @@ export default function CirclesPage() {
             </button>
           ))}
         </div>
+        <p className="meta service-board-count">
+          {loading
+            ? "Loading…"
+            : `${visible.length} circle${visible.length === 1 ? "" : "s"}`}
+          {scope === "joined" ? " · joined by you" : place ? ` · ${place}` : ""}
+        </p>
       </Panel>
 
       {error && (

@@ -15,6 +15,7 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
+import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -78,6 +79,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     params.push(category);
     clauses.push(`LOWER(c.category) = LOWER($${params.length})`);
   }
+  appendSampleVisibility(clauses, params, "c.posted_by", req.userId, "c.is_sample");
   if (q) {
     params.push(`%${q}%`);
     clauses.push(
@@ -165,6 +167,88 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     [id],
   );
   res.status(201).json({ classified: mapClassified(row.rows[0]) });
+});
+
+const updateSchema = z.object({
+  title: z.string().min(3).max(120),
+  price: z.string().max(40).optional(),
+  category: z.enum(CATEGORIES).optional().default("general"),
+  description: z.string().min(10).max(2000),
+  mediaUrl: z.string().optional().or(z.literal("")),
+  mediaUrls: z.array(z.string().min(1)).max(6).optional(),
+});
+
+router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  if (!id) return res.status(400).json({ error: "Listing id required" });
+
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const existing = await query(`SELECT * FROM classifieds WHERE id = $1`, [id]);
+  if (!existing.rowCount) return res.status(404).json({ error: "Listing not found" });
+
+  const row = existing.rows[0];
+  const actor = await query(`SELECT id, role FROM users WHERE id = $1`, [req.userId]);
+  if (!actor.rowCount) return res.status(401).json({ error: "Unauthorized" });
+
+  const role = String(actor.rows[0].role || "");
+  const isOwner = String(row.posted_by || "") === String(req.userId);
+  const isAdmin = role === "admin" || role === "super_admin";
+  if (!isOwner && !isAdmin) {
+    return res.status(403).json({ error: "You can only edit your own listings" });
+  }
+
+  const mediaUrls = (parsed.data.mediaUrls || [])
+    .map((u) => u.trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  if (!mediaUrls.length && parsed.data.mediaUrl?.trim()) {
+    mediaUrls.push(parsed.data.mediaUrl.trim());
+  }
+
+  const keepExistingMedia = mediaUrls.length === 0;
+  let nextMediaUrls: string[] = mediaUrls;
+  let nextMediaUrl: string | null = mediaUrls[0] || null;
+  if (keepExistingMedia) {
+    try {
+      const raw = row.media_urls;
+      if (Array.isArray(raw)) nextMediaUrls = raw.map(String);
+      else if (typeof raw === "string") nextMediaUrls = JSON.parse(raw);
+    } catch {
+      nextMediaUrls = [];
+    }
+    nextMediaUrl = row.media_url ? String(row.media_url) : nextMediaUrls[0] || null;
+  }
+
+  await query(
+    `UPDATE classifieds
+     SET title = $2,
+         price = $3,
+         category = $4,
+         description = $5,
+         media_url = $6,
+         media_urls = $7::jsonb
+     WHERE id = $1`,
+    [
+      id,
+      parsed.data.title.trim(),
+      parsed.data.price?.trim() || null,
+      parsed.data.category,
+      parsed.data.description.trim(),
+      nextMediaUrl,
+      JSON.stringify(nextMediaUrls),
+    ],
+  );
+
+  const updated = await query(
+    `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     WHERE c.id = $1`,
+    [id],
+  );
+  res.json({ classified: mapClassified(updated.rows[0]) });
 });
 
 export default router;

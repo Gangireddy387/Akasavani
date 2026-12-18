@@ -83,7 +83,7 @@ export default function AlertsPage() {
   }
 
   return (
-    <div className="page-stack">
+    <div className="page-stack service-board">
       <PageHeader
         title="Local alerts"
         subtitle="Water cuts, exams, strikes, and urgent local notices"
@@ -99,8 +99,17 @@ export default function AlertsPage() {
       {error && <Banner tone="danger" size="sm" title={error} />}
       {status && <Toast tone="success" onClose={() => setStatus("")}>{status}</Toast>}
 
+      <Panel className="service-board-toolbar">
+        <p className="meta service-board-count">
+          {loading
+            ? "Loading…"
+            : `${alerts.length} alert${alerts.length === 1 ? "" : "s"}`}
+          {user?.location.district ? ` · ${user.location.district}` : ""}
+        </p>
+      </Panel>
+
       {compose && (
-        <Panel as="form" className="mt-3 easy-form" onSubmit={onCreate}>
+        <Panel as="form" className="easy-form service-board-compose" onSubmit={onCreate}>
           <div className="panel-head">
             <div>
               <h2 className="section-label">Post alert</h2>
@@ -178,7 +187,7 @@ export default function AlertsPage() {
         emptyTitle="No alerts yet"
         emptyDescription="Verified reporters and politicians can post district notices here."
       >
-        <div className="mt-3 grid gap-2">
+        <div className="service-board-list is-dense">
           {alerts.map((a) => (
             <article key={a.id} className={`alert-card severity-${a.severity}`}>
               <div className="alert-card-top">
@@ -195,25 +204,26 @@ export default function AlertsPage() {
                   .join(" · ")}
                 {a.authorName ? ` · ${a.authorName}` : ""}
               </p>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="mt-2"
-                onClick={() =>
-                  void shareAkasavaniItem({
-                    module: "alert",
-                    id: a.id,
-                    title: a.title,
-                    detail: a.body,
-                    district: a.location.district,
-                    mandal: a.location.mandal,
-                    place: a.location.district,
-                  })
-                }
-              >
-                Share on WhatsApp
-              </Button>
+              <div className="classified-card-actions">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    void shareAkasavaniItem({
+                      module: "alert",
+                      id: a.id,
+                      title: a.title,
+                      detail: a.body,
+                      district: a.location.district,
+                      mandal: a.location.mandal,
+                      place: a.location.district,
+                    })
+                  }
+                >
+                  Share on WhatsApp
+                </Button>
+              </div>
             </article>
           ))}
         </div>

@@ -245,14 +245,17 @@ export default function JobsPage() {
       {status && <Toast tone="success">{status}</Toast>}
 
       <Panel className="service-board-toolbar">
-        <SearchField
-          value={q}
-          onChange={setQ}
-          onSearch={() => void load(q)}
-          placeholder="Search roles or companies"
-          buttonLabel={t(locale, "search")}
-        />
-        <p className="meta service-board-count !mt-2">
+        <div className="service-board-toolbar-main">
+          <SearchField
+            className="service-board-search"
+            value={q}
+            onChange={setQ}
+            onSearch={() => void load(q)}
+            placeholder="Search roles or companies"
+            buttonLabel={t(locale, "search")}
+          />
+        </div>
+        <p className="meta service-board-count">
           {loading
             ? t(locale, "loading")
             : `${jobs.length} ${t(locale, "jobsOpen")}`}

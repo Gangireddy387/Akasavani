@@ -57,7 +57,16 @@ function readFeedScope(): FeedScope {
 }
 
 export default function ProfilePage() {
-  const { user, token, locale, updateProfile, logout, setLocale } = useAuth();
+  const {
+    user,
+    token,
+    locale,
+    updateProfile,
+    logout,
+    setLocale,
+    loadSampleData,
+    clearSampleData,
+  } = useAuth();
   const { setAppearance } = useAppearance();
   const router = useRouter();
   const photoRef = useRef<HTMLInputElement>(null);
@@ -285,13 +294,18 @@ export default function ProfilePage() {
             : "Use Detect to refresh locality from GPS";
 
   return (
-    <div className="page-stack">
+    <div className="page-stack profile-page">
       <PageHeader
         title={t(locale, "profile")}
         subtitle="Name, About, chat theme, locality, and language — available for every role"
+        actions={
+          <Button type="submit" form="profile-settings-form" size="sm" disabled={busy}>
+            {busy ? "Saving…" : "Save profile"}
+          </Button>
+        }
       />
 
-      <form onSubmit={onSave} className="page-stack">
+      <form id="profile-settings-form" onSubmit={onSave} className="page-stack profile-settings-form">
         <Panel>
           <div className="flex flex-wrap items-center gap-4">
             <div className="profile-photo-wrap">
@@ -743,6 +757,65 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
+            <h2 className="section-label">Sample data tour</h2>
+          </div>
+          <p className="meta !mt-0">
+            Try Feed, Jobs, Events, Civic, Alerts, and Classifieds with private sample content.
+            Only you can see it. Remove it when you are ready for real neighbourhood posts.
+          </p>
+          <div className="action-row mt-3">
+            {user.sampleDataActive ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="tonal"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError("");
+                  try {
+                    await clearSampleData();
+                    setStatus("Sample data removed.");
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : "Could not remove sample data",
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Remove sample data
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setError("");
+                  try {
+                    await loadSampleData();
+                    setStatus("Sample data loaded — only visible to you.");
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : "Could not load sample data",
+                    );
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Load sample data
+              </Button>
+            )}
+          </div>
+        </Panel>
+
+        <Panel>
+          <div className="panel-head">
             <h2 className="section-label">Feed settings</h2>
           </div>
           <p className="meta !mt-0">
@@ -815,21 +888,23 @@ export default function ProfilePage() {
           </Banner>
         )}
 
-        <div className="action-row">
-          <Button type="submit" size="sm" disabled={busy}>
-            {busy ? "Saving…" : "Save profile"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              logout();
-              router.push("/");
-            }}
-          >
-            {t(locale, "logout")}
-          </Button>
+        <div className="profile-save-bar">
+          <div className="profile-save-bar-inner">
+            <Button type="submit" size="sm" disabled={busy}>
+              {busy ? "Saving…" : "Save profile"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                logout();
+                router.push("/");
+              }}
+            >
+              {t(locale, "logout")}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

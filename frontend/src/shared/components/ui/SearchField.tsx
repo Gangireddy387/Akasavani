@@ -1,7 +1,6 @@
 "use client";
 
 import type { FormEvent, InputHTMLAttributes } from "react";
-import { Button } from "./Button";
 
 export function SearchField({
   value,
@@ -22,28 +21,58 @@ export function SearchField({
     onSearch();
   }
 
+  const hasValue = value.trim().length > 0;
+
   return (
     <form
       onSubmit={submit}
-      className={`flex min-h-[2.75rem] items-center gap-2 rounded-[var(--radius-md)] border border-[var(--outline)] bg-[var(--surface-variant)] p-1 pl-2.5 transition focus-within:border-[color-mix(in_srgb,var(--primary)_40%,transparent)] focus-within:bg-[var(--surface)] focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--primary)_12%,transparent)] ${className}`}
+      className={`ui-search ${hasValue ? "has-value" : ""} ${className}`}
+      role="search"
     >
-      <span
-        className="shrink-0 text-[length:var(--fs-lg)] leading-none text-[var(--primary)]"
-        aria-hidden
-      >
-        ⌕
+      <span className="ui-search-icon" aria-hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+          <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
+          <path
+            d="M16.2 16.2 20 20"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        </svg>
       </span>
       <input
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="min-w-0 flex-1 border-0 bg-transparent px-1.5 py-2 text-[length:var(--fs-md)] text-[var(--on-surface)] outline-none placeholder:text-[var(--text-soft)]"
+        className="ui-search-input"
+        autoComplete="off"
+        enterKeyHint="search"
         {...props}
       />
-      <Button type="submit" variant="primary" size="sm" className="shrink-0">
+      {hasValue && (
+        <button
+          type="button"
+          className="ui-search-clear"
+          aria-label="Clear search"
+          onClick={() => {
+            onChange("");
+            onSearch();
+          }}
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden>
+            <path
+              d="M7 7l10 10M17 7 7 17"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+      )}
+      <button type="submit" className="ui-search-submit">
         {buttonLabel}
-      </Button>
+      </button>
     </form>
   );
 }

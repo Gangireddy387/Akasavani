@@ -18,13 +18,14 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitJobPending } from "../../shared/realtime/socket.js";
+import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
 
 const AUTO_APPROVE_ROLES = new Set(["admin", "super_admin"]);
 
-router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const { district, q, cursor, limit: limitRaw } = req.query;
   const limit = parseLimit(limitRaw, 40, 100);
   const cursorKey = decodeKeysetCursor(cursor);
@@ -41,6 +42,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
       `(title ILIKE $${params.length} OR company ILIKE $${params.length} OR description ILIKE $${params.length})`,
     );
   }
+  appendSampleVisibility(clauses, params, "posted_by", req.userId);
 
   const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
   const where = `WHERE ${clauses.join(" AND ")}${keyset}`;

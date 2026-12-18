@@ -33,6 +33,10 @@ export interface User {
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
   onboardingDone?: boolean;
+  /** Private tour / sample pack is loaded for this user */
+  sampleDataActive?: boolean;
+  /** User removed sample pack; auto-seed will not run again */
+  sampleDataCleared?: boolean;
   joinedCircleIds: string[];
   createdAt: string;
   lastLat?: number | null;

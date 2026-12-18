@@ -72,6 +72,8 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
       ? String(row.role_status)
       : "none") as User["roleStatus"],
     onboardingDone: Boolean(row.onboarding_done),
+    sampleDataActive: Boolean(row.sample_data_active),
+    sampleDataCleared: Boolean(row.sample_data_cleared),
     joinedCircleIds: Array.isArray(row.joined_circle_ids)
       ? (row.joined_circle_ids as string[])
       : [],

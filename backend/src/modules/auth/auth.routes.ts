@@ -13,6 +13,10 @@ import {
 import { authRateLimit } from "../../shared/middleware/rateLimit.js";
 import { issueEmailOtp, normalizeEmail, verifyEmailOtp } from "../../shared/mail/otp.js";
 import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
+import {
+  clearSampleDataForUser,
+  seedSampleDataForUser,
+} from "../../shared/sampleData/seedSampleData.js";
 
 const router = Router();
 router.use(authRateLimit);
@@ -138,6 +142,15 @@ router.post("/register", async (req, res) => {
     console.warn("[mail] welcome email failed", err);
   });
 
+  await seedSampleDataForUser(id, {
+    state: data.state,
+    district: data.district,
+    mandal: data.mandal || "",
+    village: data.village || "",
+  }).catch((err) => {
+    console.warn("[sample-data] seed on register failed", err);
+  });
+
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
   return res.status(201).json({ token: signToken(id), user: safeUser(user) });
@@ -162,6 +175,15 @@ router.post("/login", async (req, res) => {
   if (!ok) return res.status(401).json({ error: "Invalid email or password" });
 
   await saveLoginLocation(String(row.id), location);
+
+  await seedSampleDataForUser(String(row.id), {
+    state: String(row.state || ""),
+    district: String(row.district || ""),
+    mandal: String(row.mandal || ""),
+    village: String(row.village || ""),
+  }).catch((err) => {
+    console.warn("[sample-data] seed on login failed", err);
+  });
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Invalid email or password" });
@@ -241,6 +263,15 @@ router.post("/otp/verify", async (req, res) => {
   await query(`UPDATE users SET verified = true WHERE id = $1`, [row.id]);
   await saveLoginLocation(String(row.id), parsed.data.location);
 
+  await seedSampleDataForUser(String(row.id), {
+    state: String(row.state || ""),
+    district: String(row.district || ""),
+    mandal: String(row.mandal || ""),
+    village: String(row.village || ""),
+  }).catch((err) => {
+    console.warn("[sample-data] seed on otp login failed", err);
+  });
+
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Could not sign in" });
   return res.json({ token: signToken(user.id), user: safeUser(user) });
@@ -258,6 +289,40 @@ router.post("/me/onboarding-done", requireAuth, async (req: AuthRequest, res) =>
   const user = await loadUserWithCircles(req.userId!);
   if (!user) return res.status(404).json({ error: "User not found" });
   return res.json({ user: safeUser(user) });
+});
+
+router.post("/me/sample-data", requireAuth, async (req: AuthRequest, res) => {
+  const raw = await query(`SELECT * FROM users WHERE id = $1`, [req.userId]);
+  if (!raw.rowCount) return res.status(404).json({ error: "User not found" });
+  const row = raw.rows[0];
+  const loc = {
+    state: String(row.state || "").trim() || "Andhra Pradesh",
+    district: String(row.district || "").trim(),
+    mandal: String(row.mandal || "").trim(),
+    village: String(row.village || "").trim(),
+  };
+  if (!loc.district) {
+    return res.status(400).json({
+      error: "Set your district in Profile before loading sample data",
+    });
+  }
+  const result = await seedSampleDataForUser(String(req.userId), loc, { force: true });
+  if (!result.seeded && result.reason && result.reason !== "already_active") {
+    return res.status(400).json({
+      error: "Could not load sample data",
+      reason: result.reason,
+    });
+  }
+  const user = await loadUserWithCircles(req.userId!);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  return res.json({ user: safeUser(user), ok: true, seeded: result.seeded });
+});
+
+router.delete("/me/sample-data", requireAuth, async (req: AuthRequest, res) => {
+  await clearSampleDataForUser(String(req.userId));
+  const user = await loadUserWithCircles(req.userId!);
+  if (!user) return res.status(404).json({ error: "User not found" });
+  return res.json({ user: safeUser(user), ok: true });
 });
 
 const CHAT_THEMES = [

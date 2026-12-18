@@ -154,6 +154,18 @@ export const api = {
       headers: authHeaders(token),
     }),
 
+  loadSampleData: (token: string) =>
+    request<{ user: User; ok: boolean }>("/auth/me/sample-data", {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  clearSampleData: (token: string) =>
+    request<{ user: User; ok: boolean }>("/auth/me/sample-data", {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
   updateProfile: (
     token: string,
     payload: {
@@ -592,6 +604,24 @@ export const api = {
   ) =>
     request<{ classified: unknown }>("/classifieds", {
       method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  updateClassified: (
+    token: string,
+    id: string,
+    body: {
+      title: string;
+      price?: string;
+      category?: string;
+      description: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ classified: unknown }>(`/classifieds/${encodeURIComponent(id)}`, {
+      method: "PATCH",
       headers: authHeaders(token),
       body: JSON.stringify(body),
     }),

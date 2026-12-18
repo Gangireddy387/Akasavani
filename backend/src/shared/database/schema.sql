@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS users (
   requested_role       TEXT,
   role_status          TEXT NOT NULL DEFAULT 'none',
   onboarding_done      BOOLEAN NOT NULL DEFAULT FALSE,
+  sample_data_active   BOOLEAN NOT NULL DEFAULT FALSE,
+  sample_data_cleared  BOOLEAN NOT NULL DEFAULT FALSE,
   chat_theme           TEXT NOT NULL DEFAULT 'leaf',
   chat_people_scope    TEXT NOT NULL DEFAULT 'village',
   chat_message_privacy TEXT NOT NULL DEFAULT 'everyone',

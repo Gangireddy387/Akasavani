@@ -49,6 +49,8 @@ interface AuthState {
   register: (payload: Record<string, string>) => Promise<void>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
   completeOnboarding: () => Promise<void>;
+  loadSampleData: () => Promise<void>;
+  clearSampleData: () => Promise<void>;
   logout: () => void;
   setLocale: (locale: Locale) => void;
   refresh: () => Promise<void>;
@@ -198,6 +200,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(user);
   }, [token]);
 
+  const loadSampleData = useCallback(async () => {
+    if (!token) return;
+    const { user } = await api.loadSampleData(token);
+    setUser(user);
+    window.dispatchEvent(new Event("akasavani-feed-scope"));
+  }, [token]);
+
+  const clearSampleData = useCallback(async () => {
+    if (!token) return;
+    const { user } = await api.clearSampleData(token);
+    setUser(user);
+    window.dispatchEvent(new Event("akasavani-feed-scope"));
+  }, [token]);
+
   const value = useMemo(
     () => ({
       user,
@@ -210,6 +226,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       updateProfile,
       completeOnboarding,
+      loadSampleData,
+      clearSampleData,
       logout,
       setLocale,
       refresh,
@@ -225,6 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       updateProfile,
       completeOnboarding,
+      loadSampleData,
+      clearSampleData,
       logout,
       setLocale,
       refresh,

@@ -13,6 +13,7 @@ import {
   ImageUploadField,
   MediaGallery,
   PageHeader,
+  Panel,
   Select,
   ServiceBoardBody,
   TextArea,
@@ -235,51 +236,56 @@ export default function CivicPage() {
       )}
       {status && <Toast tone="success">{status}</Toast>}
 
-      <div className="service-board-filters" role="group" aria-label={t(locale, "filterReports")}>
-        <button
-          type="button"
-          className={`service-filter-chip ${!filterCategory ? "is-active" : ""}`}
-          onClick={() => setFilterCategory("")}
+      <Panel className="service-board-toolbar">
+        <div
+          className="service-board-filters"
+          role="group"
+          aria-label={t(locale, "filterReports")}
         >
-          {t(locale, "allTypes")}
-        </button>
-        {categories.map((c) => (
           <button
-            key={c.value}
             type="button"
-            className={`service-filter-chip ${filterCategory === c.value ? "is-active" : ""}`}
-            onClick={() => setFilterCategory(c.value)}
+            className={`service-filter-chip ${!filterCategory ? "is-active" : ""}`}
+            onClick={() => setFilterCategory("")}
           >
-            {c.label}
+            {t(locale, "allTypes")}
           </button>
-        ))}
-      </div>
-      <div className="service-board-filters" role="group" aria-label="Filter by status">
-        <button
-          type="button"
-          className={`service-filter-chip ${!filterStatus ? "is-active" : ""}`}
-          onClick={() => setFilterStatus("")}
-        >
-          {t(locale, "allStatus")}
-        </button>
-        {statusOptions.map((s) => (
+          {categories.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              className={`service-filter-chip ${filterCategory === c.value ? "is-active" : ""}`}
+              onClick={() => setFilterCategory(c.value)}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="service-board-filters" role="group" aria-label="Filter by status">
           <button
-            key={s.value}
             type="button"
-            className={`service-filter-chip ${filterStatus === s.value ? "is-active" : ""}`}
-            onClick={() => setFilterStatus(s.value)}
+            className={`service-filter-chip ${!filterStatus ? "is-active" : ""}`}
+            onClick={() => setFilterStatus("")}
           >
-            {s.label}
+            {t(locale, "allStatus")}
           </button>
-        ))}
-      </div>
-
-      <p className="meta service-board-count">
-        {loading
-          ? "Loading…"
-          : `${visible.length} report${visible.length === 1 ? "" : "s"}`}
-        {placeLabel ? ` · ${placeLabel}` : ""}
-      </p>
+          {statusOptions.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              className={`service-filter-chip ${filterStatus === s.value ? "is-active" : ""}`}
+              onClick={() => setFilterStatus(s.value)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <p className="meta service-board-count">
+          {loading
+            ? "Loading…"
+            : `${visible.length} report${visible.length === 1 ? "" : "s"}`}
+          {placeLabel ? ` · ${placeLabel}` : ""}
+        </p>
+      </Panel>
 
       <ServiceBoardBody
         loading={loading}

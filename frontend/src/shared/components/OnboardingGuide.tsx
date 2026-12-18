@@ -37,6 +37,10 @@ function stepsForRole(role?: string, pendingRole?: string | null): Step[] {
         title: "Radio & live",
         body: "Listen to South India radio, and go live when something important is happening.",
       },
+      {
+        title: "Try with sample data",
+        body: "Private sample posts help you explore first. Remove them from the banner or Profile when you want a clean feed.",
+      },
     ];
   }
 
@@ -59,6 +63,10 @@ function stepsForRole(role?: string, pendingRole?: string | null): Step[] {
         title: "Stay reachable",
         body: "Messages and profile privacy keep you connected without leaving your district.",
       },
+      {
+        title: "Try with sample data",
+        body: "Private sample posts help you explore first. Remove them from the banner or Profile when you want a clean feed.",
+      },
     ];
   }
 
@@ -80,6 +88,10 @@ function stepsForRole(role?: string, pendingRole?: string | null): Step[] {
     {
       title: "Local services",
       body: "Jobs, Events, Civic, Alerts, and Classifieds help your village get things done — share on WhatsApp anytime.",
+    },
+    {
+      title: "Try with sample data",
+      body: "We loaded private sample posts for you so every feature feels real. When you are ready, tap Remove sample data on the banner or in Profile.",
     },
   ];
 }

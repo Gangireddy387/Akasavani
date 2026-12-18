@@ -28,6 +28,8 @@ import {
   recordPostView,
   togglePostLike,
 } from "./engagementWrites.js";
+import { appendPublicOnlySampleFilter } from "../../shared/sampleData/sampleVisibility.js";
+import { loadViewerSampleFeedCards } from "../../shared/sampleData/viewerSampleFeed.js";
 import {
   encodeFeedCursor,
   decodeFeedCursor,
@@ -513,9 +515,19 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   const cached = await getCachedFeed(cacheKey);
   if (cached) {
-    const posts = req.userId
+    let posts = req.userId
       ? await overlayViewerFeedState(cached.posts, req.userId)
       : cached.posts;
+    if (req.userId && !cursor) {
+      const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
+      if (samples.length) {
+        const seen = new Set(posts.map((p) => String(p.id)));
+        posts = [
+          ...samples.filter((s) => !seen.has(String(s.id))),
+          ...posts,
+        ];
+      }
+    }
     res.setHeader("X-Feed-Cache", "HIT");
     res.json({
       posts,
@@ -552,6 +564,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   }
 
   clauses.push(`COALESCE(hidden, false) = false`);
+  appendPublicOnlySampleFilter(clauses);
 
   if (cursorKey) {
     params.push(cursorKey.t, cursorKey.i);
@@ -617,8 +630,8 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   if (isFirstPage && wantJobs && !circleId) {
     try {
       const jobWhere = loc.sql
-        ? `${loc.sql} AND jobs.status = 'approved'`
-        : `WHERE jobs.status = 'approved'`;
+        ? `${loc.sql} AND jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`
+        : `WHERE jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`;
       const jobRows = await query(
         `SELECT * FROM jobs ${jobWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
         loc.params,
@@ -661,8 +674,11 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   }
 
   if (isFirstPage && wantEvents && !circleId) {
+    const eventWhere = loc.sql
+      ? `${loc.sql} AND COALESCE(is_sample, false) = false`
+      : `WHERE COALESCE(is_sample, false) = false`;
     const eventRows = await query(
-      `SELECT * FROM events ${loc.sql} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
+      `SELECT * FROM events ${eventWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
       loc.params,
     );
     for (const row of eventRows.rows) {
@@ -710,7 +726,8 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         alertParams.push(mandal);
         alertClauses.push(`LOWER(a.mandal) = LOWER($${alertParams.length})`);
       }
-      const alertSql = alertClauses.length ? `WHERE ${alertClauses.join(" AND ")}` : "";
+      alertClauses.push(`COALESCE(a.is_sample, false) = false`);
+      const alertSql = `WHERE ${alertClauses.join(" AND ")}`;
       const alertRows = await query(
         `SELECT a.*, u.name AS author_name, u.verified AS author_verified
          FROM local_alerts a
@@ -764,7 +781,10 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   if (isFirstPage && wantClassifieds && !circleId) {
     try {
-      const cClauses: string[] = [`c.status = 'approved'`];
+      const cClauses: string[] = [
+        `c.status = 'approved'`,
+        `COALESCE(c.is_sample, false) = false`,
+      ];
       const cParams: unknown[] = [];
       if (typeof district === "string" && district) {
         cParams.push(district);
@@ -835,8 +855,11 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   }
 
   if (isFirstPage && wantCivic && !circleId) {
+    const civicWhere = loc.sql
+      ? `${loc.sql} AND COALESCE(is_sample, false) = false`
+      : `WHERE COALESCE(is_sample, false) = false`;
     const civicRows = await query(
-      `SELECT * FROM civic_reports ${loc.sql} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
+      `SELECT * FROM civic_reports ${civicWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
       loc.params,
     );
     for (const row of civicRows.rows) {
@@ -957,9 +980,20 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   };
   await setCachedFeed(cacheKey, publicPayload);
 
-  const outPosts = req.userId
+  let outPosts = req.userId
     ? await overlayViewerFeedState(publicPayload.posts, req.userId)
     : publicPayload.posts;
+
+  if (req.userId && isFirstPage) {
+    const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
+    if (samples.length) {
+      const seen = new Set(outPosts.map((p) => String(p.id)));
+      outPosts = [
+        ...samples.filter((s) => !seen.has(String(s.id))),
+        ...outPosts,
+      ];
+    }
+  }
 
   res.setHeader("X-Feed-Cache", "MISS");
   res.json({
@@ -975,8 +1009,17 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   if (!postId || postId.includes(":")) {
     return res.status(404).json({ error: "Post not found" });
   }
-  const row = await query(`SELECT id, hidden FROM posts WHERE id = $1`, [postId]);
+  const row = await query(
+    `SELECT id, hidden, is_sample, author_id FROM posts WHERE id = $1`,
+    [postId],
+  );
   if (!row.rowCount || Boolean(row.rows[0].hidden)) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+  if (
+    Boolean(row.rows[0].is_sample) &&
+    String(row.rows[0].author_id) !== String(req.userId || "")
+  ) {
     return res.status(404).json({ error: "Post not found" });
   }
   const post = await enrichPost(postId, req.userId);

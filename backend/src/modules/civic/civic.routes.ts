@@ -16,11 +16,12 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
+import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
 
-router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const { district, status, cursor, limit: limitRaw } = req.query;
   const limit = parseLimit(limitRaw, 40, 100);
   const cursorKey = decodeKeysetCursor(cursor);
@@ -35,6 +36,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
     params.push(status);
     clauses.push(`status = $${params.length}`);
   }
+  appendSampleVisibility(clauses, params, "user_id", req.userId);
 
   const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
   const where = clauses.length
