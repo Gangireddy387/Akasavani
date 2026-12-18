@@ -71,6 +71,25 @@ export async function cacheSetJson(
   }
 }
 
+/**
+ * SET key NX EX ttl — returns true if this process won the slot.
+ * Used for view dedupe when Redis is up; callers fall back locally if false/null.
+ */
+export async function cacheSetNx(
+  key: string,
+  ttlSec: number,
+  value = "1",
+): Promise<boolean | null> {
+  const redis = getRedis();
+  if (!redis) return null;
+  try {
+    const ok = await redis.set(key, value, "EX", Math.max(1, ttlSec), "NX");
+    return ok === "OK";
+  } catch {
+    return null;
+  }
+}
+
 /** Delete keys matching prefix* (SCAN + DEL). */
 export async function cacheDeleteByPrefix(prefix: string): Promise<number> {
   const redis = getRedis();

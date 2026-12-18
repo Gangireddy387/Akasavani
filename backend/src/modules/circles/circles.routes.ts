@@ -2,12 +2,19 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { query } from "../../shared/database/postgres.js";
 import { mapCircle, mapPost, publicUserFromRow } from "../../shared/database/mappers.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 
 const CIRCLE_CREATORS = new Set(["politician", "reporter", "admin", "super_admin"]);
 const CIRCLE_CATEGORIES = new Set(["community", "party", "civic", "ward"]);
 
 const router = Router();
+router.use(publicReadRateLimit);
 
 router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const userRes = await query(`SELECT * FROM users WHERE id = $1`, [req.userId]);
@@ -52,11 +59,16 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   res.status(201).json({ circle: mapCircle(created.rows[0]) });
 });
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const { category, q } = req.query;
+  const district = String(req.query.district || req.query.region || "").trim();
   const clauses: string[] = [];
   const params: unknown[] = [];
 
+  if (district) {
+    params.push(`%${district}%`);
+    clauses.push(`region ILIKE $${params.length}`);
+  }
   if (typeof category === "string" && category.trim()) {
     params.push(category.trim().toLowerCase());
     clauses.push(`LOWER(category) = $${params.length}`);
@@ -76,13 +88,13 @@ router.get("/", async (req, res) => {
   res.json({ circles: rows.rows.map((r) => mapCircle(r)) });
 });
 
-router.get("/:id", async (req, res) => {
+router.get("/:id", optionalAuth, async (req, res) => {
   const rows = await query(`SELECT * FROM circles WHERE id = $1`, [req.params.id]);
   if (!rows.rowCount) return res.status(404).json({ error: "Circle not found" });
   res.json({ circle: mapCircle(rows.rows[0]) });
 });
 
-router.get("/:id/posts", async (req, res) => {
+router.get("/:id/posts", requireAuth, async (req, res) => {
   const circleId = String(req.params.id);
   const circle = await query(`SELECT id FROM circles WHERE id = $1`, [circleId]);
   if (!circle.rowCount) return res.status(404).json({ error: "Circle not found" });

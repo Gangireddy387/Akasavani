@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
 import { mapUser } from "../../shared/database/mappers.js";
+import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
   requireAuth,
   signToken,
@@ -246,6 +247,7 @@ router.post("/otp/verify", async (req, res) => {
 });
 
 router.get("/me", requireAuth, async (req: AuthRequest, res) => {
+  await recalculateTrustScore(String(req.userId)).catch(() => undefined);
   const user = await loadUserWithCircles(req.userId!);
   if (!user) return res.status(404).json({ error: "User not found" });
   return res.json({ user: safeUser(user) });

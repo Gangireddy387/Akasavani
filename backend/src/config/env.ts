@@ -39,6 +39,14 @@ export const env = {
   /** Protect /uploads with HMAC query signatures in production */
   protectUploads: process.env.PROTECT_UPLOADS === "true" || isProd,
   mediaUrlTtlSec: Number(process.env.MEDIA_URL_TTL_SEC) || 60 * 60 * 24,
+  /**
+   * Optional CDN / object-store public origin for media (no trailing slash).
+   * Example: https://cdn.akasavani.com or https://xxx.cloudfront.net
+   * DB still stores /uploads/… — API responses rewrite to this base.
+   */
+  cdnBaseUrl: (process.env.CDN_BASE_URL || process.env.MEDIA_CDN_URL || "")
+    .trim()
+    .replace(/\/$/, ""),
 
   // WebRTC TURN (optional — improves call/live connectivity behind strict NATs)
   turn: {
@@ -74,4 +82,11 @@ export const env = {
   redisUrl: (process.env.REDIS_URL || "").trim(),
   /** Shared feed page TTL (seconds). Short = fresher likes; long = less DB. */
   feedCacheTtlSec: Math.max(5, Number(process.env.FEED_CACHE_TTL_SEC) || 30),
+  /**
+   * District jobs/alerts digest flush interval (seconds).
+   * Urgent alerts still notify immediately; jobs + normal alerts batch.
+   */
+  digestIntervalSec: Math.max(60, Number(process.env.DIGEST_INTERVAL_SEC) || 900),
+  /** Flush a district early once this many events are queued. */
+  digestFlushAt: Math.max(2, Number(process.env.DIGEST_FLUSH_AT) || 5),
 };

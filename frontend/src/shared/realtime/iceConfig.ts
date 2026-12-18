@@ -36,8 +36,8 @@ export function getIceConfiguration(): RTCConfiguration {
   return cached || localIceConfiguration();
 }
 
-/** Prefetch ICE from backend (TURN from server env). Safe to call multiple times. */
-export function refreshIceConfiguration(): Promise<RTCConfiguration> {
+/** Prefetch ICE from backend (TURN from server env). Auth required for TURN. */
+export function refreshIceConfiguration(token?: string | null): Promise<RTCConfiguration> {
   if (cached) return Promise.resolve(cached);
   if (fetchPromise) return fetchPromise;
 
@@ -46,7 +46,10 @@ export function refreshIceConfiguration(): Promise<RTCConfiguration> {
     "",
   );
 
-  fetchPromise = fetch(`${base}/webrtc/ice`)
+  const headers: HeadersInit = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  fetchPromise = fetch(`${base}/webrtc/ice`, { headers })
     .then(async (res) => {
       if (!res.ok) throw new Error("ice fetch failed");
       const data = (await res.json()) as RTCConfiguration;

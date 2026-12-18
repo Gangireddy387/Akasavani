@@ -39,18 +39,29 @@ export function createApp() {
   app.use(express.json({ limit: "8mb" }));
   app.use("/api", apiRateLimit);
 
-  // Sign /uploads URLs in JSON so protected media still works in <img>/<video>
-  app.use((req, res, next) => {
-    if (!env.protectUploads) return next();
+  // Sign / CDN-rewrite /uploads URLs in JSON so <img>/<video> hit the public edge
+  app.use((_req, res, next) => {
+    if (!env.protectUploads && !env.cdnBaseUrl) return next();
     const original = res.json.bind(res);
     res.json = ((body: unknown) => original(signJsonMediaPayload(body))) as typeof res.json;
     next();
   });
 
-  app.use("/uploads", uploadGuard, express.static(uploadsPath, {
-    fallthrough: false,
-    maxAge: env.isProd ? "1h" : 0,
-  }));
+  app.use(
+    "/uploads",
+    uploadGuard,
+    express.static(uploadsPath, {
+      fallthrough: false,
+      // Long cache for CDN origin-pull / browsers (filenames are content-unique)
+      maxAge: env.isProd || env.cdnBaseUrl ? "7d" : 0,
+      setHeaders(res) {
+        res.setHeader("Cache-Control", "public, max-age=604800, immutable");
+        if (env.cdnBaseUrl) {
+          res.setHeader("Access-Control-Allow-Origin", "*");
+        }
+      },
+    }),
+  );
 
   registerModules(app);
 

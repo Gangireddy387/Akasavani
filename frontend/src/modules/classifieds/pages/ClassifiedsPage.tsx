@@ -3,17 +3,17 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { shareWithWhatsApp, buildListingShareText } from "@/shared/utils/whatsappShare";
+import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import {
   Banner,
   Button,
-  EmptyState,
   ImageUploadField,
   MediaGallery,
   PageHeader,
   Panel,
   SearchField,
   Select,
+  ServiceBoardBody,
   TextArea,
   TextField,
   Toast,
@@ -55,7 +55,7 @@ export default function ClassifiedsPage() {
     if (!user) return;
     setLoading(true);
     try {
-      const data = await api.classifieds({
+      const data = await api.classifieds(token, {
         district: user.location.district,
         q: search,
         category: category || undefined,
@@ -223,15 +223,20 @@ export default function ClassifiedsPage() {
         </Panel>
       )}
 
-      {loading ? (
-        <p className="meta mt-3">Loading…</p>
-      ) : items.length === 0 ? (
-        <EmptyState
-          className="mt-3"
-          title="No listings nearby"
-          description="Be the first to post something for your mandal."
-        />
-      ) : (
+      <ServiceBoardBody
+        loading={loading}
+        isEmpty={items.length === 0}
+        variant="list"
+        emptyTitle="No listings nearby"
+        emptyDescription="Be the first to post something for your mandal."
+        emptyAction={
+          token ? (
+            <Button type="button" size="sm" onClick={() => setCompose(true)}>
+              + Post a listing
+            </Button>
+          ) : undefined
+        }
+      >
         <div className="mt-3 grid gap-3">
           {items.map((item) => {
             const media =
@@ -260,14 +265,14 @@ export default function ClassifiedsPage() {
                       size="sm"
                       variant="ghost"
                       onClick={() =>
-                        void shareWithWhatsApp({
+                        void shareAkasavaniItem({
+                          module: "classified",
+                          id: item.id,
                           title: item.title,
-                          text: buildListingShareText({
-                            title: item.title,
-                            detail: `${item.price ? `₹ ${item.price}\n` : ""}${item.description}`,
-                            place: item.location.district,
-                            label: "Akasavani Classifieds",
-                          }),
+                          detail: `${item.price ? `₹ ${item.price}\n` : ""}${item.description}`,
+                          district: item.location.district,
+                          mandal: item.location.mandal,
+                          place: item.location.district,
                         })
                       }
                     >
@@ -288,7 +293,7 @@ export default function ClassifiedsPage() {
             );
           })}
         </div>
-      )}
+      </ServiceBoardBody>
     </div>
   );
 }

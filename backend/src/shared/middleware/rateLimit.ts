@@ -1,5 +1,5 @@
 import { rateLimit } from "express-rate-limit";
-import type { Request } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { env } from "../../config/env.js";
 import type { AuthRequest } from "./auth.middleware.js";
 
@@ -17,7 +17,41 @@ export const apiRateLimit = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: "Too many requests — slow down" },
+  // Monitors / LBs poll health often — never 429 them
+  skip: (req) => {
+    const raw = (req.originalUrl || req.url || "").split("?")[0];
+    return (
+      raw === "/api/health" ||
+      raw.startsWith("/api/health/") ||
+      raw === "/health" ||
+      raw.startsWith("/health/")
+    );
+  },
 });
+
+/**
+ * Stricter cap for public Local Services list GETs (jobs / events / civic / alerts / classifieds).
+ * Stacked on top of apiRateLimit — keyed by IP (+ user when present).
+ */
+const publicReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.isProd ? 60 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many list requests — slow down" },
+  keyGenerator: (req: Request) => {
+    const userId = (req as AuthRequest).userId;
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    return userId ? `public-read:${userId}` : `public-read:${ip}`;
+  },
+  validate: { keyGeneratorIpFallback: false },
+});
+
+/** Apply public-read limit to GET only — writes stay on the global API budget. */
+export function publicReadRateLimit(req: Request, res: Response, next: NextFunction) {
+  if (req.method !== "GET") return next();
+  return publicReadLimiter(req, res, next);
+}
 
 /** Tighter cap for Radio Garden proxy — keyed per authenticated user. */
 export const radioSearchRateLimit = rateLimit({

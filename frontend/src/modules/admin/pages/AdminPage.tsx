@@ -27,6 +27,21 @@ import {
 
 type AdminTab = "jobs" | "broadcasts" | "reports" | "members" | "team";
 
+const TAB_HOTKEYS: Record<string, AdminTab> = {
+  "1": "jobs",
+  "2": "broadcasts",
+  "3": "reports",
+  "4": "members",
+  "5": "team",
+};
+
+function isTypingTarget(el: EventTarget | null) {
+  if (!(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  return el.isContentEditable;
+}
+
 const ADMIN_TABS: {
   id: AdminTab;
   label: string;
@@ -127,6 +142,9 @@ export default function AdminPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ postId: string; title: string } | null>(
     null,
   );
@@ -153,6 +171,7 @@ export default function AdminPage() {
 
   function goTab(next: AdminTab) {
     setTab(next);
+    setSelectedIds([]);
     if (typeof window !== "undefined") {
       const url = `/app/admin#${next}`;
       window.history.replaceState(null, "", url);
@@ -161,6 +180,37 @@ export default function AdminPage() {
       router.replace(`/app/admin#${next}`);
     }
   }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  function selectAllOnTab() {
+    if (tab === "jobs") {
+      setSelectedIds(pendingJobs.map((j) => j.id));
+      return;
+    }
+    if (tab === "broadcasts") {
+      setSelectedIds(pendingBroadcasts.map((s) => s.id));
+      return;
+    }
+    if (tab === "team") {
+      setSelectedIds(
+        users
+          .filter((u) => u.roleStatus === "pending" && u.requestedRole)
+          .map((u) => u.id),
+      );
+    }
+  }
+
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const canBulkModerate = tab === "jobs" || tab === "broadcasts" || tab === "team";
+  const pendingRoleUsers = useMemo(
+    () => users.filter((u) => u.roleStatus === "pending" && u.requestedRole),
+    [users],
+  );
 
   const activeMeta = useMemo(
     () => ADMIN_TABS.find((item) => item.id === tab) || ADMIN_TABS[0],
@@ -261,12 +311,13 @@ export default function AdminPage() {
   }, []);
 
   async function reviewBroadcast(id: string, next: "approved" | "rejected") {
-    if (!token || busyId) return;
+    if (!token || busyId || bulkBusy) return;
     setBusyId(id);
     setError("");
     try {
       const { session } = await api.setLiveSessionStatus(token, id, next);
       setPendingBroadcasts((prev) => prev.filter((s) => s.id !== session.id));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
       setStatus(
         next === "approved"
           ? `Approved ${session.kind === "press_meet" ? "press meet" : "live"}: ${session.title}`
@@ -280,12 +331,13 @@ export default function AdminPage() {
   }
 
   async function reviewJob(id: string, next: "approved" | "rejected") {
-    if (!token || busyId) return;
+    if (!token || busyId || bulkBusy) return;
     setBusyId(id);
     setError("");
     try {
       const { job } = await api.setJobStatus(token, id, next);
       setPendingJobs((prev) => prev.filter((j) => j.id !== job.id));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
       setStatus(
         next === "approved"
           ? `Approved job: ${job.title}`
@@ -338,12 +390,13 @@ export default function AdminPage() {
   }
 
   async function reviewRoleRequest(id: string, action: "approve" | "reject") {
-    if (!token || roleBusyId) return;
+    if (!token || roleBusyId || bulkBusy) return;
     setRoleBusyId(id);
     setError("");
     try {
       const { user: updated } = await api.reviewRoleRequest(token, id, action);
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
       setStatus(
         action === "approve"
           ? `Approved ${updated.name} as ${roleLabel(updated.role)}`
@@ -354,6 +407,92 @@ export default function AdminPage() {
     } finally {
       setRoleBusyId(null);
     }
+  }
+
+  async function recomputeTrust(id: string) {
+    if (!token || roleBusyId || bulkBusy) return;
+    setRoleBusyId(id);
+    setError("");
+    try {
+      const { user: updated, trust } = await api.recomputeTrust(token, id);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setStatus(
+        `${updated.name}: trust ${trust.score} · ${trust.badge}${
+          updated.verified ? " · verified" : ""
+        }`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not recompute trust");
+    } finally {
+      setRoleBusyId(null);
+    }
+  }
+
+  async function toggleVerified(target: User) {
+    if (!token || roleBusyId || bulkBusy) return;
+    setRoleBusyId(target.id);
+    setError("");
+    try {
+      const next = !target.verified;
+      const { user: updated } = await api.setUserVerified(token, target.id, next, true);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setStatus(
+        next
+          ? `Verified ${updated.name} (locked)`
+          : `Removed verified badge from ${updated.name}`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update verified badge");
+    } finally {
+      setRoleBusyId(null);
+    }
+  }
+
+  async function bulkModerate(action: "approve" | "reject") {
+    if (!token || bulkBusy || !canBulkModerate) return;
+    const ids = selectedIds.length
+      ? selectedIds
+      : tab === "jobs"
+        ? pendingJobs.map((j) => j.id)
+        : tab === "broadcasts"
+          ? pendingBroadcasts.map((s) => s.id)
+          : pendingRoleUsers.map((u) => u.id);
+    if (!ids.length) {
+      setError("Nothing to moderate on this tab.");
+      return;
+    }
+    setBulkBusy(true);
+    setError("");
+    let ok = 0;
+    const failed: string[] = [];
+    for (const id of ids) {
+      try {
+        if (tab === "jobs") {
+          const next = action === "approve" ? "approved" : "rejected";
+          const { job } = await api.setJobStatus(token, id, next);
+          setPendingJobs((prev) => prev.filter((j) => j.id !== job.id));
+          ok += 1;
+        } else if (tab === "broadcasts") {
+          const next = action === "approve" ? "approved" : "rejected";
+          const { session } = await api.setLiveSessionStatus(token, id, next);
+          setPendingBroadcasts((prev) => prev.filter((s) => s.id !== session.id));
+          ok += 1;
+        } else {
+          const { user: updated } = await api.reviewRoleRequest(token, id, action);
+          setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+          ok += 1;
+        }
+      } catch {
+        failed.push(id);
+      }
+    }
+    setSelectedIds(failed);
+    setStatus(
+      failed.length
+        ? `${action === "approve" ? "Approved" : "Rejected"} ${ok}, ${failed.length} failed`
+        : `${action === "approve" ? "Approved" : "Rejected"} ${ok} item${ok === 1 ? "" : "s"}`,
+    );
+    setBulkBusy(false);
   }
 
   async function hideReported(postId: string, hidden: boolean) {
@@ -390,14 +529,119 @@ export default function AdminPage() {
     }
   }
 
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (isTypingTarget(e.target) || deleteTarget || loading) return;
+      const key = e.key.toLowerCase();
+
+      if (e.key === "?" || (e.shiftKey && key === "/")) {
+        e.preventDefault();
+        setShowShortcuts((v) => !v);
+        return;
+      }
+      if (key === "escape") {
+        if (showShortcuts) {
+          setShowShortcuts(false);
+          return;
+        }
+        if (selectedIds.length) {
+          setSelectedIds([]);
+          return;
+        }
+      }
+
+      if (TAB_HOTKEYS[e.key]) {
+        e.preventDefault();
+        goTab(TAB_HOTKEYS[e.key]);
+        return;
+      }
+
+      if (!canBulkModerate || bulkBusy) return;
+
+      if ((e.ctrlKey || e.metaKey) && key === "a") {
+        e.preventDefault();
+        selectAllOnTab();
+        return;
+      }
+      if (key === "a" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        void bulkModerate("approve");
+        return;
+      }
+      if (key === "x" || key === "r") {
+        e.preventDefault();
+        void bulkModerate("reject");
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    tab,
+    selectedIds,
+    pendingJobs,
+    pendingBroadcasts,
+    pendingRoleUsers,
+    bulkBusy,
+    loading,
+    deleteTarget,
+    showShortcuts,
+    canBulkModerate,
+  ]);
+
   if (!canManageReporters(user)) return null;
 
   const queueTotal =
     pendingJobs.length + pendingBroadcasts.length + reports.filter((r) => !r.hidden).length;
 
+  const bulkEligibleCount =
+    tab === "jobs"
+      ? pendingJobs.length
+      : tab === "broadcasts"
+        ? pendingBroadcasts.length
+        : tab === "team"
+          ? pendingRoleUsers.length
+          : 0;
+
   return (
     <div className="page-stack admin-desk">
-      <PageHeader title={activeMeta.title} subtitle={activeMeta.subtitle} />
+      <PageHeader
+        title={activeMeta.title}
+        subtitle={activeMeta.subtitle}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setShowShortcuts((v) => !v)}
+            aria-expanded={showShortcuts}
+          >
+            Shortcuts (?)
+          </Button>
+        }
+      />
+
+      {showShortcuts && (
+        <Banner tone="info" size="sm" title="Keyboard shortcuts">
+          <ul className="admin-shortcuts-list">
+            <li>
+              <kbd>1</kbd>–<kbd>5</kbd> switch tabs (Jobs → Team)
+            </li>
+            <li>
+              <kbd>Ctrl</kbd>+<kbd>A</kbd> select all pending on this tab
+            </li>
+            <li>
+              <kbd>A</kbd> approve selected (or all pending if none selected)
+            </li>
+            <li>
+              <kbd>X</kbd> / <kbd>R</kbd> reject selected (or all pending)
+            </li>
+            <li>
+              <kbd>Esc</kbd> clear selection / close this help
+            </li>
+          </ul>
+        </Banner>
+      )}
 
       {error && (
         <Banner tone="danger" size="sm" title="Admin">
@@ -405,6 +649,54 @@ export default function AdminPage() {
         </Banner>
       )}
       {status && <Toast tone="success">{status}</Toast>}
+
+      {canBulkModerate && bulkEligibleCount > 0 && (
+        <div className="admin-bulk-bar" role="toolbar" aria-label="Bulk moderation">
+          <span className="meta !mt-0">
+            {selectedIds.length
+              ? `${selectedIds.length} selected`
+              : `${bulkEligibleCount} pending — select or press A to approve all`}
+          </span>
+          <div className="admin-bulk-actions">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={bulkBusy || !bulkEligibleCount}
+              onClick={() => selectAllOnTab()}
+            >
+              Select all
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={bulkBusy || !selectedIds.length}
+              onClick={() => setSelectedIds([])}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="primary"
+              disabled={bulkBusy || !bulkEligibleCount}
+              onClick={() => void bulkModerate("approve")}
+            >
+              {bulkBusy ? "Working…" : "Approve"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={bulkBusy || !bulkEligibleCount}
+              onClick={() => void bulkModerate("reject")}
+            >
+              Reject
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="admin-tab-strip" role="tablist" aria-label="Admin sections">
         {ADMIN_TABS.map((item) => {
@@ -459,8 +751,21 @@ export default function AdminPage() {
                   : job.mediaUrl
                     ? [job.mediaUrl]
                     : [];
+              const checked = selectedSet.has(job.id);
               return (
-                <Card key={job.id} className="admin-job-card">
+                <Card
+                  key={job.id}
+                  className={`admin-job-card${checked ? " is-selected" : ""}`}
+                >
+                  <label className="admin-select-hit">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={bulkBusy}
+                      onChange={() => toggleSelected(job.id)}
+                      aria-label={`Select job ${job.title}`}
+                    />
+                  </label>
                   <MediaGallery urls={media} className="story-media-bleed" />
                   <div className="story-body flex flex-1 flex-col">
                     <div className="action-row min-w-0">
@@ -481,7 +786,7 @@ export default function AdminPage() {
                         type="button"
                         size="sm"
                         variant="primary"
-                        disabled={busyId === job.id}
+                        disabled={busyId === job.id || bulkBusy}
                         onClick={() => void reviewJob(job.id, "approved")}
                       >
                         {busyId === job.id ? "…" : "Approve"}
@@ -490,7 +795,7 @@ export default function AdminPage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={busyId === job.id}
+                        disabled={busyId === job.id || bulkBusy}
                         onClick={() => void reviewJob(job.id, "rejected")}
                       >
                         Reject
@@ -529,8 +834,22 @@ export default function AdminPage() {
           />
         ) : (
           <div className="admin-report-list mt-3">
-            {pendingBroadcasts.map((s) => (
-              <div key={s.id} className="admin-report-row">
+            {pendingBroadcasts.map((s) => {
+              const checked = selectedSet.has(s.id);
+              return (
+              <div
+                key={s.id}
+                className={`admin-report-row${checked ? " is-selected" : ""}`}
+              >
+                <label className="admin-select-hit admin-select-hit--row">
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={bulkBusy}
+                    onChange={() => toggleSelected(s.id)}
+                    aria-label={`Select broadcast ${s.title}`}
+                  />
+                </label>
                 <div className="action-row min-w-0">
                   <p className="admin-report-title">{s.title}</p>
                   <Chip tone={s.kind === "press_meet" ? "primary" : "tertiary"}>
@@ -554,7 +873,7 @@ export default function AdminPage() {
                     type="button"
                     size="sm"
                     variant="primary"
-                    disabled={busyId === s.id}
+                    disabled={busyId === s.id || bulkBusy}
                     onClick={() => void reviewBroadcast(s.id, "approved")}
                   >
                     {busyId === s.id ? "…" : "Approve"}
@@ -563,14 +882,15 @@ export default function AdminPage() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    disabled={busyId === s.id}
+                    disabled={busyId === s.id || bulkBusy}
                     onClick={() => void reviewBroadcast(s.id, "rejected")}
                   >
                     Reject
                   </Button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Panel>
@@ -858,8 +1178,25 @@ export default function AdminPage() {
           />
         ) : (
           <div className="admin-user-list mt-3">
-            {users.map((u) => (
-              <div key={u.id} className="admin-user-row">
+            {users.map((u) => {
+              const pendingRole = u.roleStatus === "pending" && u.requestedRole;
+              const checked = pendingRole && selectedSet.has(u.id);
+              return (
+              <div
+                key={u.id}
+                className={`admin-user-row${checked ? " is-selected" : ""}`}
+              >
+                {pendingRole ? (
+                  <label className="admin-select-hit admin-select-hit--row">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(checked)}
+                      disabled={bulkBusy}
+                      onChange={() => toggleSelected(u.id)}
+                      aria-label={`Select role request for ${u.name}`}
+                    />
+                  </label>
+                ) : null}
                 <div className="min-w-0">
                   <p className="admin-user-name">{u.name}</p>
                   <p className="meta !mt-0">
@@ -869,7 +1206,7 @@ export default function AdminPage() {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                  {u.roleStatus === "pending" && u.requestedRole && (
+                  {pendingRole && u.requestedRole && (
                     <p className="admin-role-request">
                       Requested <strong>{roleLabel(u.requestedRole)}</strong> — awaiting approval
                     </p>
@@ -877,12 +1214,23 @@ export default function AdminPage() {
                 </div>
                 <div className="admin-user-role">
                   <span className={`role-pill role-${u.role}`}>{roleLabel(u.role)}</span>
-                  {u.roleStatus === "pending" && u.requestedRole && (
+                  <span
+                    className={`admin-trust-pill${u.verified ? " is-verified" : ""}`}
+                    title={
+                      u.verifiedLocked
+                        ? "Verified locked by admin"
+                        : "Trust score (verified at 70)"
+                    }
+                  >
+                    {u.verified ? "✓ " : ""}
+                    Trust {u.trustScore ?? 0}
+                  </span>
+                  {pendingRole && (
                     <div className="admin-role-actions">
                       <Button
                         type="button"
                         size="sm"
-                        disabled={roleBusyId === u.id}
+                        disabled={roleBusyId === u.id || bulkBusy}
                         onClick={() => void reviewRoleRequest(u.id, "approve")}
                       >
                         Approve
@@ -891,13 +1239,33 @@ export default function AdminPage() {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={roleBusyId === u.id}
+                        disabled={roleBusyId === u.id || bulkBusy}
                         onClick={() => void reviewRoleRequest(u.id, "reject")}
                       >
                         Reject
                       </Button>
                     </div>
                   )}
+                  <div className="admin-role-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={roleBusyId === u.id || bulkBusy}
+                      onClick={() => void recomputeTrust(u.id)}
+                    >
+                      Recalc
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={roleBusyId === u.id || bulkBusy}
+                      onClick={() => void toggleVerified(u)}
+                    >
+                      {u.verified ? "Unverify" : "Verify"}
+                    </Button>
+                  </div>
                   {u.role !== "super_admin" && u.id !== user?.id && (
                     <Select
                       size="sm"
@@ -923,7 +1291,8 @@ export default function AdminPage() {
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Panel>

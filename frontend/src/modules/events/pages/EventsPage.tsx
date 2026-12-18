@@ -9,13 +9,12 @@ import {
   Button,
   Card,
   DateField,
-  EmptyState,
   ImageUploadField,
   MediaGallery,
   PageHeader,
   Panel,
   SearchField,
-  Skeleton,
+  ServiceBoardBody,
   TextArea,
   TextField,
   Toast,
@@ -29,20 +28,25 @@ function eventMedia(event: { mediaUrls?: string[]; mediaUrl?: string }) {
       : [];
 }
 
-async function shareListing(title: string, detail: string) {
-  const text = `${title}\n\n${detail}\n\n— Akasavani Events`;
-  try {
-    if (typeof navigator !== "undefined" && navigator.share) {
-      await navigator.share({ title, text });
-      return "Shared";
-    }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return "Copied";
-    }
-  } catch {
-    /* cancelled */
-  }
+async function shareListing(event: {
+  id: string;
+  title: string;
+  description: string;
+  venue?: string;
+  location: { district: string; village?: string; mandal?: string };
+}) {
+  const { shareAkasavaniItem } = await import("@/shared/utils/whatsappShare");
+  const result = await shareAkasavaniItem({
+    module: "event",
+    id: event.id,
+    title: event.title,
+    detail: [event.venue, event.description].filter(Boolean).join(" · "),
+    district: event.location.district,
+    mandal: event.location.mandal,
+    place: event.location.village || event.location.district,
+  });
+  if (result === "shared" || result === "whatsapp") return "Shared on WhatsApp";
+  if (result === "copied") return "Copied district link";
   return "";
 }
 
@@ -104,13 +108,17 @@ export default function EventsPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   async function load() {
+    const district = user?.location.district;
+    if (!district) {
+      setEvents([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const query = user?.location.district
-        ? `?district=${encodeURIComponent(user.location.district)}`
-        : "";
-      const data = await api.events(query);
+      const query = `?district=${encodeURIComponent(district)}`;
+      const data = await api.events(token, query);
       setEvents(data.events);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load events");
@@ -135,6 +143,25 @@ export default function EventsPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.location.district]);
+
+  useEffect(() => {
+    if (loading || !events.length) return;
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) return;
+    if (events.some((e) => e.id === id)) {
+      setExpandedId(id);
+      setStatus("Opened shared event");
+    }
+    const params = new URLSearchParams(window.location.search);
+    params.delete("id");
+    params.delete("d");
+    const next = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      next ? `${window.location.pathname}?${next}` : window.location.pathname,
+    );
+  }, [loading, events]);
 
   function closeCompose() {
     setComposeOpen(false);
@@ -227,17 +254,27 @@ export default function EventsPage() {
         </p>
       </Panel>
 
-      {loading ? (
-        <div className="card-grid cols-3 service-board-grid" aria-busy>
-          {[0, 1, 2].map((i) => (
-            <Card key={i} className="service-board-card service-board-skel">
-              <Skeleton className="h-36 w-full" />
-              <Skeleton className="mt-3 h-5 w-3/4" />
-              <Skeleton lines={2} className="mt-2" />
-            </Card>
-          ))}
-        </div>
-      ) : (
+      <ServiceBoardBody
+        loading={loading}
+        isEmpty={!visible.length && !composeOpen}
+        emptyTitle={events.length ? "No events match your search" : "No upcoming events yet"}
+        emptyDescription={
+          events.length
+            ? "Try another keyword or clear the search."
+            : "Create one to get started — it will also appear in the local feed."
+        }
+        emptyAction={
+          events.length ? (
+            <Button type="button" size="sm" variant="ghost" onClick={() => setQ("")}>
+              Clear search
+            </Button>
+          ) : token ? (
+            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+              + Create event
+            </Button>
+          ) : undefined
+        }
+      >
         <div className="card-grid cols-3 service-board-grid">
           {visible.map((event) => {
             const open = expandedId === event.id;
@@ -269,10 +306,7 @@ export default function EventsPage() {
                     size="sm"
                     variant="tonal"
                     onClick={() =>
-                      void shareListing(
-                        event.title,
-                        [event.venue, event.description].filter(Boolean).join(" · "),
-                      ).then((msg) => msg && setStatus(msg))
+                      void shareListing(event).then((msg) => msg && setStatus(msg))
                     }
                   >
                     Share
@@ -282,29 +316,7 @@ export default function EventsPage() {
             );
           })}
         </div>
-      )}
-
-      {!loading && !visible.length && !composeOpen && (
-        <EmptyState
-          title={events.length ? "No events match your search" : "No upcoming events yet"}
-          description={
-            events.length
-              ? "Try another keyword or clear the search."
-              : "Create one to get started — it will also appear in the local feed."
-          }
-          action={
-            events.length ? (
-              <Button type="button" size="sm" variant="ghost" onClick={() => setQ("")}>
-                Clear search
-              </Button>
-            ) : token ? (
-              <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-                + Create event
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      </ServiceBoardBody>
 
       {composeOpen && (
         <div className="compose-sheet" role="dialog" aria-modal="true">

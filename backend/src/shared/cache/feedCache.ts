@@ -32,7 +32,7 @@ export function feedCacheKey(input: {
       ? input.cursor.trim()
       : "0";
   return [
-    "feed:v2",
+    "feed:v3",
     `d:${norm(input.district)}`,
     `m:${norm(input.mandal)}`,
     `t:${norm(input.type)}`,
@@ -59,11 +59,13 @@ export async function setCachedFeed(
 /** Drop cached pages for a locality (or all feeds when district missing). */
 export async function invalidateFeedCache(district?: string | null): Promise<void> {
   if (district && district.trim()) {
-    await cacheDeleteByPrefix(`feed:v2:d:${district.trim().toLowerCase()}:`);
-    // Also clear legacy v1 keys if any remain
-    await cacheDeleteByPrefix(`feed:v1:d:${district.trim().toLowerCase()}:`);
+    const d = district.trim().toLowerCase();
+    await cacheDeleteByPrefix(`feed:v3:d:${d}:`);
+    await cacheDeleteByPrefix(`feed:v2:d:${d}:`);
+    await cacheDeleteByPrefix(`feed:v1:d:${d}:`);
     return;
   }
+  await cacheDeleteByPrefix("feed:v3:");
   await cacheDeleteByPrefix("feed:v2:");
   await cacheDeleteByPrefix("feed:v1:");
 }

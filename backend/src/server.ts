@@ -19,4 +19,7 @@ server.listen(env.port, () => {
   } else {
     console.log("Feed cache Redis: off (set REDIS_URL to enable)");
   }
+  void import("./shared/notifications/districtDigest.js").then(({ startDistrictDigestScheduler }) => {
+    startDistrictDigestScheduler();
+  });
 });

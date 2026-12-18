@@ -5,11 +5,13 @@ import { z } from "zod";
 import { invalidateFeedCache } from "../../shared/cache/feedCache.js";
 import { query } from "../../shared/database/postgres.js";
 import { mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
+import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import {
   emitJobReviewed,
   emitLiveReviewed,
   emitPostDeleted,
 } from "../../shared/realtime/socket.js";
+import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
   requireAuth,
   type AuthRequest,
@@ -135,6 +137,7 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
       `UPDATE users
        SET role = $2,
            verified = true,
+           verified_locked = true,
            requested_role = NULL,
            role_status = 'approved'
        WHERE id = $1`,
@@ -144,12 +147,53 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
     await query(
       `UPDATE users
        SET requested_role = NULL,
-           role_status = 'rejected'
+         role_status = 'rejected'
        WHERE id = $1`,
       [targetId],
     );
   }
 
+  await recalculateTrustScore(targetId).catch(() => undefined);
+  const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  return res.json({ user: publicUser(updated.rows[0]) });
+});
+
+/** Recalculate trust score / sync verified badge from activity rules. */
+router.post("/users/:id/trust/recompute", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const targetId = String(req.params.id);
+  const trust = await recalculateTrustScore(targetId);
+  if (!trust) return res.status(404).json({ error: "User not found" });
+  const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  return res.json({ user: publicUser(updated.rows[0]), trust });
+});
+
+/** Manually set verified badge (locks auto rules unless unlocked). */
+router.patch("/users/:id/verified", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const parsed = z
+    .object({
+      verified: z.boolean(),
+      locked: z.boolean().optional().default(true),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "verified boolean required" });
+  }
+  const targetId = String(req.params.id);
+  const result = await query(
+    `UPDATE users
+     SET verified = $2, verified_locked = $3
+     WHERE id = $1
+     RETURNING *`,
+    [targetId, parsed.data.verified, parsed.data.locked],
+  );
+  if (!result.rowCount) return res.status(404).json({ error: "User not found" });
+  if (!parsed.data.locked) {
+    await recalculateTrustScore(targetId).catch(() => undefined);
+  }
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
   return res.json({ user: publicUser(updated.rows[0]) });
 });
@@ -209,8 +253,8 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
 
   await query(
     `INSERT INTO users
-      (id, name, email, phone, password_hash, state, district, mandal, village, language, verified, role)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,$11)`,
+      (id, name, email, phone, password_hash, state, district, mandal, village, language, verified, verified_locked, role)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,true,$11)`,
     [
       id,
       data.name.trim(),
@@ -226,6 +270,7 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
     ],
   );
 
+  await recalculateTrustScore(id).catch(() => undefined);
   const created = await query(`SELECT * FROM users WHERE id = $1`, [id]);
   return res.status(201).json({ user: publicUser(created.rows[0]) });
 });
@@ -343,22 +388,23 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({ error: "Only super admin can assign admin" });
   }
 
+  const grantVerified =
+    parsed.data.role === "reporter" ||
+    parsed.data.role === "admin" ||
+    parsed.data.role === "politician";
+
   await query(
     `UPDATE users
      SET role = $2,
          verified = $3,
+         verified_locked = $4,
          requested_role = NULL,
          role_status = 'approved'
      WHERE id = $1`,
-    [
-      targetId,
-      parsed.data.role,
-      parsed.data.role === "reporter" ||
-        parsed.data.role === "admin" ||
-        parsed.data.role === "politician",
-    ],
+    [targetId, parsed.data.role, grantVerified, grantVerified],
   );
 
+  await recalculateTrustScore(targetId).catch(() => undefined);
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
   return res.json({ user: publicUser(updated.rows[0]) });
 });
@@ -419,6 +465,15 @@ router.patch("/jobs/:id/status", requireAuth, async (req: AuthRequest, res) => {
   if (!result.rowCount) return res.status(404).json({ error: "Job not found" });
   const job = mapJob(result.rows[0]);
   emitJobReviewed(job);
+  if (parsed.data.status === "approved") {
+    void enqueueDistrictDigest({
+      district: job.location.district,
+      kind: "job",
+      title: `${job.title} · ${job.company}`,
+      href: "/app/jobs",
+      refId: job.id,
+    }).catch(() => undefined);
+  }
   return res.json({ job });
 });
 

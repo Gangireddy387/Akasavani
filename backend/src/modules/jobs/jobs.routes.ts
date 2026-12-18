@@ -3,20 +3,28 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
 import { mapJob } from "../../shared/database/mappers.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitJobPending } from "../../shared/realtime/socket.js";
 
 const router = Router();
+router.use(publicReadRateLimit);
 
 const AUTO_APPROVE_ROLES = new Set(["admin", "super_admin"]);
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const { district, q } = req.query;
   const clauses: string[] = [`jobs.status = 'approved'`];
   const params: unknown[] = [];
 
-  if (typeof district === "string" && district) {
-    params.push(district);
+  if (typeof district === "string" && district.trim()) {
+    params.push(district.trim());
     clauses.push(`LOWER(district) = LOWER($${params.length})`);
   }
   if (typeof q === "string" && q.trim()) {
@@ -98,6 +106,14 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       posterName: String(user.name || ""),
       posterPhone: String(user.phone || ""),
     });
+  } else if (job.status === "approved") {
+    void enqueueDistrictDigest({
+      district: job.location.district,
+      kind: "job",
+      title: `${job.title} · ${job.company}`,
+      href: "/app/jobs",
+      refId: job.id,
+    }).catch(() => undefined);
   }
   res.status(201).json({
     job,

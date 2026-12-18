@@ -1,10 +1,14 @@
 import { Router } from "express";
 import { env } from "../../config/env.js";
+import { requireAuth } from "../../shared/middleware/auth.middleware.js";
 
 const router = Router();
 
-/** Public ICE servers for WebRTC (STUN + optional TURN from server env) */
-router.get("/", (_req, res) => {
+/**
+ * ICE servers for WebRTC (STUN + optional TURN).
+ * Auth required so TURN credentials are not publicly scrapable.
+ */
+router.get("/", requireAuth, (_req, res) => {
   const iceServers: Array<Record<string, unknown>> = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },

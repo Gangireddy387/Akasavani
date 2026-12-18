@@ -10,12 +10,11 @@ import {
   Button,
   Card,
   Chip,
-  EmptyState,
   ImageUploadField,
   MediaGallery,
   PageHeader,
   Select,
-  Skeleton,
+  ServiceBoardBody,
   TextArea,
   TextField,
   Toast,
@@ -111,13 +110,17 @@ export default function CivicPage() {
   const isManager = canManageReporters(user);
 
   async function load() {
+    const district = user?.location.district;
+    if (!district) {
+      setReports([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
-      const query = user?.location.district
-        ? `?district=${encodeURIComponent(user.location.district)}`
-        : "";
-      const data = await api.civic(query);
+      const query = `?district=${encodeURIComponent(district)}`;
+      const data = await api.civic(token, query);
       setReports(data.reports);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load");
@@ -278,17 +281,35 @@ export default function CivicPage() {
         {placeLabel ? ` · ${placeLabel}` : ""}
       </p>
 
-      {loading ? (
-        <div className="card-grid cols-3 service-board-grid" aria-busy>
-          {[0, 1, 2].map((i) => (
-            <Card key={i} className="service-board-card service-board-skel">
-              <Skeleton className="h-36 w-full" />
-              <Skeleton className="mt-3 h-5 w-3/4" />
-              <Skeleton lines={2} className="mt-2" />
-            </Card>
-          ))}
-        </div>
-      ) : (
+      <ServiceBoardBody
+        loading={loading}
+        isEmpty={!visible.length}
+        emptyTitle={reports.length ? "No reports match filters" : "No civic reports yet"}
+        emptyDescription={
+          reports.length
+            ? "Clear filters to see every report in your district."
+            : "Report a local issue — roads, water, power, and more."
+        }
+        emptyAction={
+          token && !reports.length ? (
+            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+              + Report an issue
+            </Button>
+          ) : reports.length ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setFilterCategory("");
+                setFilterStatus("");
+              }}
+            >
+              {t(locale, "clearFilters")}
+            </Button>
+          ) : undefined
+        }
+      >
         <div className="card-grid cols-3 service-board-grid">
           {visible.map((report) => {
             const open = expandedId === report.id;
@@ -338,37 +359,7 @@ export default function CivicPage() {
             );
           })}
         </div>
-      )}
-
-      {!loading && !visible.length && (
-        <EmptyState
-          title={reports.length ? "No reports match filters" : "No civic reports yet"}
-          description={
-            reports.length
-              ? "Clear filters to see every report in your district."
-              : "Report a local issue — roads, water, power, and more."
-          }
-          action={
-            token && !reports.length ? (
-              <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-                + Report an issue
-              </Button>
-            ) : reports.length ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setFilterCategory("");
-                  setFilterStatus("");
-                }}
-              >
-                {t(locale, "clearFilters")}
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      </ServiceBoardBody>
 
       {composeOpen && token && (
         <div className="compose-sheet" role="dialog" aria-modal="true">

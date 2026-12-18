@@ -28,6 +28,10 @@ import {
 } from "@/shared/feed/preferences";
 import { getRealtime } from "@/shared/realtime/socket";
 import { startLivePublisher, startLiveRoom } from "@/shared/realtime/liveWebRtc";
+import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
+
+/** Start background page fetch when this many slides remain (incl. current). */
+const FEED_PREFETCH_REMAINING = 8;
 
 const postTypes = [
   { value: "news", label: "News" },
@@ -126,6 +130,10 @@ export default function FeedPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const loadingMoreRef = useRef(false);
+  const nextCursorRef = useRef<string | null>(null);
+  const hasMoreRef = useRef(false);
+  /** Bumped on full reload so in-flight prefetch responses are ignored. */
+  const feedGenRef = useRef(0);
   const [livePhase, setLivePhase] = useState<
     "idle" | "preview" | "onair" | "ending" | "review"
   >("idle");
@@ -211,40 +219,68 @@ export default function FeedPage() {
     return `?${query}`;
   }
 
+  function setCursorState(cursor: string | null, more: boolean) {
+    nextCursorRef.current = cursor;
+    hasMoreRef.current = more;
+    setNextCursor(cursor);
+    setHasMore(more);
+  }
+
   async function load(nextScope = scope) {
     if (!token) {
       setLoading(false);
       return;
     }
+    feedGenRef.current += 1;
+    const gen = feedGenRef.current;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
-    setNextCursor(null);
-    setHasMore(false);
+    setCursorState(null, false);
     try {
       const data = await api.posts(token, buildFeedQuery(nextScope));
+      if (gen !== feedGenRef.current) return;
       setPosts(dedupePostsById(data.posts));
-      setNextCursor(data.nextCursor || null);
-      setHasMore(Boolean(data.hasMore && data.nextCursor));
+      setCursorState(
+        data.nextCursor || null,
+        Boolean(data.hasMore && data.nextCursor),
+      );
       setFeedIndex(0);
       scrollFeedToStart();
     } finally {
-      setLoading(false);
+      if (gen === feedGenRef.current) setLoading(false);
     }
   }
 
-  async function loadMore() {
-    if (!token || !nextCursor || !hasMore || loadingMoreRef.current) return;
+  /**
+   * Append the next cursor page.
+   * `silent` = background prefetch while swiping (no skeleton slide).
+   */
+  async function loadMore(opts?: { silent?: boolean }) {
+    const cursor = nextCursorRef.current;
+    if (!token || !cursor || !hasMoreRef.current || loadingMoreRef.current) return;
+    const silent = Boolean(opts?.silent);
+    const gen = feedGenRef.current;
     loadingMoreRef.current = true;
-    setLoadingMore(true);
+    if (!silent) setLoadingMore(true);
     try {
-      const data = await api.posts(token, buildFeedQuery(scope, nextCursor));
+      const data = await api.posts(token, buildFeedQuery(scope, cursor));
+      if (gen !== feedGenRef.current) return;
       setPosts((prev) => dedupePostsById([...prev, ...data.posts]));
-      setNextCursor(data.nextCursor || null);
-      setHasMore(Boolean(data.hasMore && data.nextCursor));
+      setCursorState(
+        data.nextCursor || null,
+        Boolean(data.hasMore && data.nextCursor),
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load more posts");
+      if (gen !== feedGenRef.current) return;
+      if (!silent) {
+        setError(err instanceof Error ? err.message : "Could not load more posts");
+      }
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(false);
+      if (gen === feedGenRef.current) {
+        loadingMoreRef.current = false;
+        if (!silent) setLoadingMore(false);
+      }
     }
   }
 
@@ -255,6 +291,56 @@ export default function FeedPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, user?.location.district, user?.location.mandal, scope]);
+
+  // Deep link from WhatsApp /share → /app?post=ID
+  useEffect(() => {
+    if (!token || loading) return;
+    const params = new URLSearchParams(window.location.search);
+    const postId = params.get("post");
+    if (!postId) return;
+
+    let cancelled = false;
+    void (async () => {
+      let list = posts;
+      let idx = list.findIndex((p) => p.id === postId);
+      if (idx < 0) {
+        try {
+          const { post } = await api.post(postId, token);
+          if (cancelled) return;
+          list = dedupePostsById([post, ...posts]);
+          setPosts(list);
+          idx = 0;
+        } catch {
+          return;
+        }
+      }
+      const visibleIdx = filterFeedPosts(list, contentPrefs).findIndex((p) => p.id === postId);
+      if (visibleIdx < 0) return;
+      setFeedIndex(visibleIdx);
+      requestAnimationFrame(() => {
+        const el = feedRef.current;
+        if (!el) return;
+        const horizontal = isHorizontalFeed();
+        const size = horizontal ? el.clientWidth : el.clientHeight;
+        el.scrollTo({
+          left: horizontal ? visibleIdx * size : 0,
+          top: horizontal ? 0 : visibleIdx * size,
+          behavior: "smooth",
+        });
+      });
+      params.delete("post");
+      const next = params.toString();
+      window.history.replaceState(
+        null,
+        "",
+        next ? `${window.location.pathname}?${next}` : window.location.pathname,
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, loading]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -325,13 +411,65 @@ export default function FeedPage() {
     });
   }, [visiblePosts.length]);
 
+  // Prefetch next feed page in the background while the user is still swiping
   useEffect(() => {
-    if (!hasMore || loading || loadingMore) return;
+    if (loading || !hasMoreRef.current || !nextCursorRef.current) return;
     if (visiblePosts.length === 0) return;
-    if (feedIndex < Math.max(0, visiblePosts.length - 3)) return;
-    void loadMore();
+    const remaining = visiblePosts.length - 1 - feedIndex;
+    if (remaining > FEED_PREFETCH_REMAINING) return;
+    // In-flight silent prefetch: surface skeleton only when user hits the end
+    if (loadingMoreRef.current) {
+      if (remaining <= 1) setLoadingMore(true);
+      return;
+    }
+    // Keep UI quiet until the user is on/near the last card
+    void loadMore({ silent: remaining > 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [feedIndex, visiblePosts.length, hasMore, loading, loadingMore]);
+  }, [feedIndex, visiblePosts.length, hasMore, loading]);
+
+  // Warm the next card's media so the swipe feels instant
+  useEffect(() => {
+    const upcoming = visiblePosts.slice(feedIndex + 1, feedIndex + 3);
+    for (const post of upcoming) {
+      const urls = post.mediaUrls?.length
+        ? post.mediaUrls
+        : post.mediaUrl
+          ? [post.mediaUrl]
+          : [];
+      for (const url of urls.slice(0, 2)) {
+        const src = resolveMediaUrl(url);
+        if (!src || src.startsWith("blob:") || src.startsWith("data:")) continue;
+        if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(src)) continue;
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+      }
+    }
+  }, [feedIndex, visiblePosts]);
+
+  // Separate view write path — does not re-fetch the post or bust feed cache
+  const activePostId = visiblePosts[feedIndex]?.id;
+  useEffect(() => {
+    if (!token || !activePostId || activePostId.includes(":")) return;
+    let cancelled = false;
+    const t = window.setTimeout(() => {
+      void api
+        .viewPost(token, activePostId)
+        .then((res) => {
+          if (cancelled || res.viewCount == null) return;
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === activePostId ? { ...p, viewCount: res.viewCount } : p,
+            ),
+          );
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t);
+    };
+  }, [token, activePostId]);
 
   useEffect(() => {
     function onComposePost() {
@@ -1262,13 +1400,16 @@ export default function FeedPage() {
         className="feed-swipe-nav is-next"
         aria-label="Next post"
         onClick={() => {
-          if (feedIndex >= feedTotal - 1 && hasMore) {
-            void loadMore();
+          if (feedIndex >= feedTotal - 1 && hasMoreRef.current) {
+            void loadMore({ silent: false });
             return;
           }
           goSlide(1);
         }}
-        disabled={feedTotal <= 1 || (feedIndex >= feedTotal - 1 && !hasMore && !loadingMore)}
+        disabled={
+          feedTotal <= 1 ||
+          (feedIndex >= feedTotal - 1 && !hasMore && !loadingMore && !loadingMoreRef.current)
+        }
       >
         ›
       </button>

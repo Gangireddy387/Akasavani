@@ -324,6 +324,13 @@ export const api = {
       body: JSON.stringify({ location: location || undefined }),
     }),
 
+  /** Cheap engagement write — does not re-fetch the post. Deduped server-side. */
+  viewPost: (token: string, id: string) =>
+    request<{ ok: boolean; counted: boolean; viewCount: number }>(`/posts/${id}/view`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
   reportPost: (token: string, id: string, location?: ClientLocation | null) =>
     request<{
       ok: boolean;
@@ -345,10 +352,15 @@ export const api = {
       body: JSON.stringify({ body }),
     }),
 
-  circles: (query = "") => request<{ circles: Circle[] }>(`/circles${query}`),
+  circles: (token: string | null | undefined, query = "") =>
+    request<{ circles: Circle[] }>(`/circles${query}`, {
+      headers: authHeaders(token),
+    }),
 
-  circlePosts: (id: string) =>
-    request<{ posts: Post[] }>(`/circles/${id}/posts`),
+  circlePosts: (token: string, id: string) =>
+    request<{ posts: Post[] }>(`/circles/${id}/posts`, {
+      headers: authHeaders(token),
+    }),
 
   createCircle: (
     token: string,
@@ -490,7 +502,10 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  jobs: (query = "") => request<{ jobs: Job[] }>(`/jobs${query}`),
+  jobs: (token: string | null | undefined, query = "") =>
+    request<{ jobs: Job[] }>(`/jobs${query}`, {
+      headers: authHeaders(token),
+    }),
 
   createJob: (
     token: string,
@@ -509,13 +524,18 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  alerts: (opts?: { district?: string; mandal?: string; village?: string }) => {
+  alerts: (
+    token: string | null | undefined,
+    opts?: { district?: string; mandal?: string; village?: string },
+  ) => {
     const params = new URLSearchParams();
     if (opts?.district) params.set("district", opts.district);
     if (opts?.mandal) params.set("mandal", opts.mandal);
     if (opts?.village) params.set("village", opts.village);
     const qs = params.toString();
-    return request<{ alerts: unknown[] }>(`/alerts${qs ? `?${qs}` : ""}`);
+    return request<{ alerts: unknown[] }>(`/alerts${qs ? `?${qs}` : ""}`, {
+      headers: authHeaders(token),
+    });
   },
 
   createAlert: (
@@ -535,13 +555,18 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  classifieds: (opts?: { district?: string; q?: string; category?: string }) => {
+  classifieds: (
+    token: string | null | undefined,
+    opts?: { district?: string; q?: string; category?: string },
+  ) => {
     const params = new URLSearchParams();
     if (opts?.district) params.set("district", opts.district);
     if (opts?.q) params.set("q", opts.q);
     if (opts?.category) params.set("category", opts.category);
     const qs = params.toString();
-    return request<{ classifieds: unknown[] }>(`/classifieds${qs ? `?${qs}` : ""}`);
+    return request<{ classifieds: unknown[] }>(`/classifieds${qs ? `?${qs}` : ""}`, {
+      headers: authHeaders(token),
+    });
   },
 
   createClassified: (
@@ -579,7 +604,10 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  events: (query = "") => request<{ events: EventItem[] }>(`/events${query}`),
+  events: (token: string | null | undefined, query = "") =>
+    request<{ events: EventItem[] }>(`/events${query}`, {
+      headers: authHeaders(token),
+    }),
 
   createEvent: (
     token: string,
@@ -599,7 +627,10 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  civic: (query = "") => request<{ reports: CivicReport[] }>(`/civic${query}`),
+  civic: (token: string | null | undefined, query = "") =>
+    request<{ reports: CivicReport[] }>(`/civic${query}`, {
+      headers: authHeaders(token),
+    }),
 
   createCivic: (
     token: string,
@@ -668,6 +699,32 @@ export const api = {
       body: JSON.stringify({ role }),
     }),
 
+  recomputeTrust: (token: string, id: string) =>
+    request<{
+      user: User;
+      trust: {
+        score: number;
+        verified: boolean;
+        badge: string;
+        parts: Record<string, number>;
+      };
+    }>(`/admin/users/${id}/trust/recompute`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  setUserVerified: (
+    token: string,
+    id: string,
+    verified: boolean,
+    locked = true,
+  ) =>
+    request<{ user: User }>(`/admin/users/${id}/verified`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ verified, locked }),
+    }),
+
   adminReports: (token: string) =>
     request<{
       reports: Array<{
@@ -719,8 +776,10 @@ export const api = {
       body: JSON.stringify({ status }),
     }),
 
-  liveSessions: (query = "?status=upcoming") =>
-    request<{ sessions: LiveSession[] }>(`/live${query}`),
+  liveSessions: (token: string | null | undefined, query = "?status=upcoming") =>
+    request<{ sessions: LiveSession[] }>(`/live${query}`, {
+      headers: authHeaders(token),
+    }),
 
   myLiveSessions: (token: string) =>
     request<{ sessions: LiveSession[] }>("/live/mine", {

@@ -24,15 +24,7 @@ import {
   TextField,
 } from "@/shared/components/ui";
 
-function mediaUrl(url?: string) {
-  if (!url) return "";
-  if (/^https?:\/\//i.test(url) || url.startsWith("blob:")) return url;
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(
-    /\/api\/?$/,
-    "",
-  );
-  return `${base}${url.startsWith("/") ? url : `/${url}`}`;
-}
+import { resolveMediaUrl as mediaUrl } from "@/shared/utils/mediaUrl";
 import {
   FEED_CONTENT_OPTIONS,
   readFeedContentPrefs,
@@ -335,12 +327,35 @@ export default function ProfilePage() {
                 {user.email || user.phone} · {roleLabel(user.role)}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {user.verified && <Chip tone="success">Verified</Chip>}
+                {user.verified ? (
+                  <Chip tone="success">Verified</Chip>
+                ) : (user.trustScore ?? 0) >= 40 ? (
+                  <Chip tone="tertiary">Rising · {user.trustScore ?? 0}</Chip>
+                ) : null}
                 <Chip tone="primary">{form.language.toUpperCase()}</Chip>
                 <Chip tone={canPublishFeed(user) ? "success" : "tertiary"}>
                   {canPublishFeed(user) ? "Can post" : "Read feed"}
                 </Chip>
               </div>
+              {(user.role === "reporter" ||
+                user.role === "politician" ||
+                (user.trustScore ?? 0) > 0) && (
+                <div className="trust-meter mt-3" title="Trust score from posts, likes, and reports">
+                  <div className="trust-meter-head">
+                    <span>Trust score</span>
+                    <strong>{user.trustScore ?? 0}/100</strong>
+                  </div>
+                  <div className="trust-meter-track" aria-hidden>
+                    <span
+                      className="trust-meter-fill"
+                      style={{ width: `${Math.min(100, Math.max(0, user.trustScore ?? 0))}%` }}
+                    />
+                  </div>
+                  <p className="meta !mt-1">
+                    Verified badge unlocks at 70 · reports lower the score
+                  </p>
+                </div>
+              )}
               {canManageReporters(user) && (
                 <Link href="/app/admin" className="feed-fast mt-3 inline-flex">
                   Manage reporters →

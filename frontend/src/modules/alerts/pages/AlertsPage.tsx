@@ -4,14 +4,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { api } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { canPublishFeed } from "@/shared/utils/roles";
-import { shareWithWhatsApp, buildListingShareText } from "@/shared/utils/whatsappShare";
+import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import {
   Banner,
   Button,
-  EmptyState,
   PageHeader,
   Panel,
   Select,
+  ServiceBoardBody,
   TextArea,
   TextField,
   Toast,
@@ -46,7 +46,7 @@ export default function AlertsPage() {
     if (!user) return;
     setLoading(true);
     try {
-      const data = await api.alerts({
+      const data = await api.alerts(token, {
         district: user.location.district,
         mandal: user.location.mandal,
       });
@@ -171,15 +171,13 @@ export default function AlertsPage() {
         </Panel>
       )}
 
-      {loading ? (
-        <p className="meta mt-3">Loading alerts…</p>
-      ) : alerts.length === 0 ? (
-        <EmptyState
-          className="mt-3"
-          title="No alerts yet"
-          description="Verified reporters and politicians can post district notices here."
-        />
-      ) : (
+      <ServiceBoardBody
+        loading={loading}
+        isEmpty={alerts.length === 0}
+        variant="list"
+        emptyTitle="No alerts yet"
+        emptyDescription="Verified reporters and politicians can post district notices here."
+      >
         <div className="mt-3 grid gap-2">
           {alerts.map((a) => (
             <article key={a.id} className={`alert-card severity-${a.severity}`}>
@@ -203,14 +201,14 @@ export default function AlertsPage() {
                 variant="ghost"
                 className="mt-2"
                 onClick={() =>
-                  void shareWithWhatsApp({
+                  void shareAkasavaniItem({
+                    module: "alert",
+                    id: a.id,
                     title: a.title,
-                    text: buildListingShareText({
-                      title: a.title,
-                      detail: a.body,
-                      place: a.location.district,
-                      label: "Akasavani Alerts",
-                    }),
+                    detail: a.body,
+                    district: a.location.district,
+                    mandal: a.location.mandal,
+                    place: a.location.district,
                   })
                 }
               >
@@ -219,7 +217,7 @@ export default function AlertsPage() {
             </article>
           ))}
         </div>
-      )}
+      </ServiceBoardBody>
     </div>
   );
 }

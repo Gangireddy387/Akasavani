@@ -61,7 +61,7 @@ type ChatCallState = {
 const ChatCallContext = createContext<ChatCallState | null>(null);
 
 export function ChatCallProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, token } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [incoming, setIncoming] = useState<IncomingChatCall | null>(null);
@@ -69,8 +69,11 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
   const ringTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    void import("@/shared/realtime/iceConfig").then((m) => m.refreshIceConfiguration());
-  }, []);
+    if (!token) return;
+    void import("@/shared/realtime/iceConfig").then((m) =>
+      m.refreshIceConfiguration(token),
+    );
+  }, [token]);
 
   const stopRing = useCallback(() => {
     if (ringTimerRef.current) {

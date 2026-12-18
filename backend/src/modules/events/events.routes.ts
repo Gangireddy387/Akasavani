@@ -3,16 +3,23 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
 import { mapEvent } from "../../shared/database/mappers.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 
 const router = Router();
+router.use(publicReadRateLimit);
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const { district } = req.query;
   const params: unknown[] = [];
   let where = "";
-  if (typeof district === "string" && district) {
-    params.push(district);
+  if (typeof district === "string" && district.trim()) {
+    params.push(district.trim());
     where = `WHERE LOWER(district) = LOWER($1)`;
   }
 

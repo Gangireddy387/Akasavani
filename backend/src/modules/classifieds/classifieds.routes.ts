@@ -2,9 +2,16 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 
 const router = Router();
+router.use(publicReadRateLimit);
 
 const CATEGORIES = [
   "general",
@@ -48,7 +55,7 @@ function mapClassified(row: Record<string, unknown>) {
   };
 }
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const district = String(req.query.district || "").trim();
   const q = String(req.query.q || "").trim();
   const category = String(req.query.category || "").trim();
@@ -71,8 +78,9 @@ router.get("/", async (req, res) => {
   }
 
   const where = `WHERE ${clauses.join(" AND ")}`;
+  // Never expose poster phone on the public list (contact via in-app chat)
   const rows = await query(
-    `SELECT c.*, u.name AS poster_name, u.phone AS poster_phone
+    `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
      FROM classifieds c
      LEFT JOIN users u ON u.id = c.posted_by
      ${where}

@@ -26,6 +26,9 @@ export interface User {
   location: Location;
   language: Locale;
   verified: boolean;
+  /** 0–100; ≥70 usually unlocks verified badge */
+  trustScore?: number;
+  verifiedLocked?: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician" | string;
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
@@ -73,13 +76,14 @@ export interface Post {
   author?: Partial<User> | null;
   likeCount?: number;
   commentCount?: number;
+  viewCount?: number;
   likedByMe?: boolean;
   likedFrom?: ActionLocation | null;
   recentAppreciations?: ActionLocation[];
   reportedByMe?: boolean;
   reportedFrom?: ActionLocation | null;
-  /** Mixed feed: regular post or local Jobs / Events / Civic / Live */
-  sourceModule?: "post" | "job" | "event" | "civic" | "live";
+  /** Mixed feed: regular post or local Jobs / Events / Civic / Live / Alerts / Classifieds */
+  sourceModule?: "post" | "job" | "event" | "civic" | "live" | "alert" | "classified";
   href?: string;
   venue?: string;
   startsAt?: string;

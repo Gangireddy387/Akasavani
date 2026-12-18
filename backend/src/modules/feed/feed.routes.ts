@@ -22,6 +22,17 @@ import {
   requireAuth,
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import {
+  bumpCommentCount,
+  recordPostView,
+  togglePostLike,
+} from "./engagementWrites.js";
+import {
+  recalculateAuthorTrust,
+  recalculateTrustScore,
+  shouldMarkVerifiedLocal,
+} from "../../shared/trust/trustScore.js";
 import {
   emitLiveEnded,
   emitLiveJoinRequest,
@@ -129,6 +140,17 @@ async function enrichPostsBatch(
   const likeCountByPost = new Map<string, number>();
   const likesByPost = new Map<string, LikeRow[]>();
   const recentByPost = new Map<string, LikeRow[]>();
+  const commentCountByPost = new Map<string, number>();
+  const commentsByPost = new Map<string, CommentRow[]>();
+  const viewCountByPost = new Map<string, number>();
+
+  // List mode: counters live on posts (write path keeps them warm) — no COUNT(*) fan-out.
+  for (const row of ordered) {
+    const pid = String(row.id);
+    likeCountByPost.set(pid, Number(row.like_count ?? 0));
+    commentCountByPost.set(pid, Number(row.comment_count ?? 0));
+    viewCountByPost.set(pid, Number(row.view_count ?? 0));
+  }
 
   if (mode === "detail") {
     const likesRes = await query<LikeRow>(
@@ -152,45 +174,7 @@ async function enrichPostsBatch(
         list.filter((l) => l.location_label).slice(0, 3),
       );
     }
-  } else {
-    const counts = await query<{ post_id: string; c: number }>(
-      `SELECT post_id, COUNT(*)::int AS c
-       FROM post_likes
-       WHERE post_id = ANY($1::text[])
-       GROUP BY post_id`,
-      [postIds],
-    );
-    for (const row of counts.rows) {
-      likeCountByPost.set(String(row.post_id), Number(row.c || 0));
-    }
-    const recent = await query<LikeRow>(
-      `SELECT post_id, user_id, location_label, lat, lng, created_at, name FROM (
-         SELECT pl.post_id, pl.user_id, pl.location_label, pl.lat, pl.lng, pl.created_at, u.name,
-                ROW_NUMBER() OVER (
-                  PARTITION BY pl.post_id
-                  ORDER BY pl.created_at DESC NULLS LAST
-                ) AS rn
-         FROM post_likes pl
-         JOIN users u ON u.id = pl.user_id
-         WHERE pl.post_id = ANY($1::text[])
-           AND pl.location_label IS NOT NULL
-           AND BTRIM(pl.location_label) <> ''
-       ) x
-       WHERE rn <= 3`,
-      [postIds],
-    );
-    for (const row of recent.rows) {
-      const pid = String(row.post_id);
-      const list = recentByPost.get(pid) || [];
-      list.push(row);
-      recentByPost.set(pid, list);
-    }
-  }
 
-  const commentCountByPost = new Map<string, number>();
-  const commentsByPost = new Map<string, CommentRow[]>();
-
-  if (mode === "detail") {
     const commentsRes = await query<CommentRow>(
       `SELECT c.post_id, c.id, c.author_id, c.body, c.created_at, u.name AS author_name
        FROM post_comments c
@@ -207,17 +191,6 @@ async function enrichPostsBatch(
     }
     for (const [pid, list] of commentsByPost) {
       commentCountByPost.set(pid, list.length);
-    }
-  } else {
-    const counts = await query<{ post_id: string; c: number }>(
-      `SELECT post_id, COUNT(*)::int AS c
-       FROM post_comments
-       WHERE post_id = ANY($1::text[])
-       GROUP BY post_id`,
-      [postIds],
-    );
-    for (const row of counts.rows) {
-      commentCountByPost.set(String(row.post_id), Number(row.c || 0));
     }
   }
 
@@ -355,6 +328,7 @@ async function enrichPostsBatch(
       author: authors.get(String(row.author_id)) || null,
       likeCount: likeCountByPost.get(postId) || 0,
       commentCount: commentCountByPost.get(postId) || 0,
+      viewCount: viewCountByPost.get(postId) || 0,
       likedByMe: Boolean(myLike),
       likedFrom: myLike?.location_label
         ? {
@@ -545,8 +519,12 @@ async function overlayViewerFeedState(
   });
 }
 
-router.get("/", optionalAuth, async (req: AuthRequest, res) => {
+router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res) => {
   const { district, mandal, type, q, circleId, cursor, limit: limitRaw } = req.query;
+  // Unauthenticated feed scrapes must scope to a district (share UX still uses GET /:id)
+  if (!req.userId && !String(district || "").trim()) {
+    return res.status(400).json({ error: "district query is required" });
+  }
   const limit = parseFeedLimit(limitRaw, 20);
   const cacheKey = feedCacheKey({
     district,
@@ -1087,11 +1065,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   }
 
   const id = nanoid();
-  const verifiedLocal =
-    Boolean(user.verified) ||
-    role === "reporter" ||
-    role === "admin" ||
-    role === "super_admin";
+  const verifiedLocal = shouldMarkVerifiedLocal(user);
 
   await query(
     `INSERT INTO posts
@@ -1117,6 +1091,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 
   const post = await enrichPost(id, req.userId);
   await invalidateFeedCache(String(user.district || ""));
+  void recalculateTrustScore(String(user.id)).catch(() => undefined);
 
   if (post) {
     emitPostCreated(post);
@@ -1276,51 +1251,38 @@ router.post("/:id/like", requireAuth, async (req: AuthRequest, res) => {
   const postId = String(req.params.id);
   const location = actionLocationSchema.parse(req.body.location);
 
-  const exists = await query(`SELECT id FROM posts WHERE id = $1`, [postId]);
-  if (!exists.rowCount) return res.status(404).json({ error: "Post not found" });
+  const result = await togglePostLike(postId, String(req.userId), location);
+  if (!result) return res.status(404).json({ error: "Post not found" });
 
-  const liked = await query(
-    `SELECT 1 FROM post_likes WHERE post_id = $1 AND user_id = $2`,
-    [postId, req.userId],
-  );
-
-  if (liked.rowCount) {
-    await query(`DELETE FROM post_likes WHERE post_id = $1 AND user_id = $2`, [
-      postId,
-      req.userId,
-    ]);
-  } else {
-    await query(
-      `INSERT INTO post_likes (post_id, user_id, lat, lng, location_label, created_at)
-       VALUES ($1,$2,$3,$4,$5,NOW())`,
-      [
-        postId,
-        req.userId,
-        location?.lat ?? null,
-        location?.lng ?? null,
-        location?.label || null,
-      ],
-    );
-  }
-
-  const nowLiked = !liked.rowCount;
-  const enriched = await enrichPost(postId, req.userId);
-  const likeCount = Number(enriched?.likeCount ?? 0);
-  const recentAppreciations = Array.isArray(enriched?.recentAppreciations)
-    ? enriched.recentAppreciations
-    : [];
+  // Do not invalidate feed cache — counters are overlaid via sockets / next TTL.
   emitPostLiked({
     postId,
     userId: String(req.userId),
-    liked: nowLiked,
-    likeCount,
-    recentAppreciations,
+    liked: result.liked,
+    likeCount: result.likeCount,
+    recentAppreciations: result.recentAppreciations,
   });
+  void recalculateAuthorTrust(postId).catch(() => undefined);
   res.json({
-    likedByMe: nowLiked,
-    likeCount,
-    likedFrom: enriched?.likedFrom ?? null,
-    recentAppreciations,
+    likedByMe: result.liked,
+    likeCount: result.likeCount,
+    likedFrom: result.likedFrom,
+    recentAppreciations: result.recentAppreciations,
+  });
+});
+
+/** Cheap view write — does not touch feed cache or re-enrich the post. */
+router.post("/:id/view", requireAuth, async (req: AuthRequest, res) => {
+  const postId = String(req.params.id);
+  if (postId.includes(":")) {
+    return res.status(400).json({ error: "Views only apply to feed posts" });
+  }
+  const result = await recordPostView(postId, String(req.userId));
+  if (!result) return res.status(404).json({ error: "Post not found" });
+  res.json({
+    ok: true,
+    counted: result.counted,
+    viewCount: result.viewCount,
   });
 });
 
@@ -1337,12 +1299,9 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
     `INSERT INTO post_comments (id, post_id, author_id, body) VALUES ($1,$2,$3,$4)`,
     [id, postId, req.userId, body],
   );
+  const commentCount = await bumpCommentCount(postId);
 
   const author = await query(`SELECT * FROM users WHERE id = $1`, [req.userId]);
-  const countRes = await query<{ count: string }>(
-    `SELECT COUNT(*)::text AS count FROM post_comments WHERE post_id = $1`,
-    [postId],
-  );
   const comment = {
     id,
     authorId: req.userId,
@@ -1350,7 +1309,6 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
     createdAt: new Date().toISOString(),
     author: author.rowCount ? publicUserFromRow(author.rows[0]) : null,
   };
-  const commentCount = Number(countRes.rows[0]?.count || 0);
   emitPostCommented({ postId, comment, commentCount });
   res.status(201).json({ comment, commentCount });
 });
@@ -1390,6 +1348,7 @@ router.post("/:id/report", requireAuth, async (req: AuthRequest, res) => {
     ],
   );
   await query(`UPDATE posts SET report_count = report_count + 1 WHERE id = $1`, [postId]);
+  void recalculateAuthorTrust(postId).catch(() => undefined);
 
   const enriched = await enrichPost(postId, req.userId);
   emitPostReported({

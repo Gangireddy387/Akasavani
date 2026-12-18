@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { Button } from "./Button";
 
 export type MediaFit = "cover" | "contain";
@@ -39,7 +40,7 @@ export function MediaCover({
     <div className={`media-cover ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={src}
+        src={resolveMediaUrl(src)}
         alt={alt}
         style={{ objectFit: fit, objectPosition: position }}
       />
@@ -71,7 +72,7 @@ export function MediaGallery({
       {shown.map((url, i) => (
         <div key={`${url}-${i}`} className={`w2-media-cell w2-media-cell--${i}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt="" />
+          <img src={resolveMediaUrl(url)} alt="" />
           {extra > 0 && i === shown.length - 1 && (
             <span className="w2-media-more">+{extra}</span>
           )}

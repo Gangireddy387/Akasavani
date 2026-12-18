@@ -102,9 +102,16 @@ export function NotificationCenter() {
                 <li key={n.id}>
                   <button
                     type="button"
-                    className={`notify-item ${n.readAt ? "" : "is-unread"}`}
+                    className={`notify-item ${n.readAt ? "" : "is-unread"}${
+                      n.kind === "digest" ? " is-digest" : ""
+                    }`}
                     onClick={() => void openItem(n)}
                   >
+                    {n.kind === "digest" ? (
+                      <em className="notify-kind">District digest</em>
+                    ) : n.kind === "danger" ? (
+                      <em className="notify-kind notify-kind--urgent">Urgent</em>
+                    ) : null}
                     <strong>{n.title}</strong>
                     {n.body ? <span>{n.body}</span> : null}
                     <time>{new Date(n.createdAt).toLocaleString()}</time>

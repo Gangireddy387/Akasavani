@@ -30,7 +30,8 @@ npm run dev
 ```
 
 - Frontend: http://localhost:3000  
-- Backend health: `http://localhost:$PORT/api/health` (default **5000**; often **5001** if 5000 is taken — match `frontend/.env.local`)  
+- Backend readiness: `http://localhost:$PORT/api/health` (DB + uptime; default **5000**, often **5001** if taken — match `frontend/.env.local`)  
+- Backend liveness: `http://localhost:$PORT/api/health/live` (process up + `uptimeSec`, no DB)  
 
 ### Database & API (backend/.env)
 
@@ -49,12 +50,19 @@ CORS_ORIGIN=http://localhost:3000,http://localhost:3001
 # Optional — district feed page cache (omit to run without Redis)
 # REDIS_URL=redis://127.0.0.1:6379
 # FEED_CACHE_TTL_SEC=30
+# Optional — CDN for media (omit to serve /uploads from the API host)
+# CDN_BASE_URL=https://cdn.example.com
+# Optional — district jobs/alerts digest (batched notifications)
+# DIGEST_INTERVAL_SEC=900
+# DIGEST_FLUSH_AT=5
 ```
 
 ### Frontend (frontend/.env.local)
 
 ```env
 NEXT_PUBLIC_API_URL=http://localhost:5000/api
+# Optional — same origin as backend CDN_BASE_URL (for relative /uploads paths)
+# NEXT_PUBLIC_CDN_URL=https://cdn.example.com
 ```
 
 Optional TURN (improves video calls / live behind strict NATs) — set matching values on backend and `NEXT_PUBLIC_TURN_*` on frontend.
@@ -86,8 +94,11 @@ Before going live:
 1. Set a strong `JWT_SECRET` (32+ chars) — server refuses to boot in production without it  
 2. Set `CORS_ORIGIN` to your real HTTPS origins only  
 3. Media URLs are HMAC-signed when `NODE_ENV=production` (or `PROTECT_UPLOADS=true`)  
-4. Configure TURN for reliable WebRTC  
-5. Use a managed Postgres and reverse proxy (HTTPS)  
+4. Set `CDN_BASE_URL` (+ `NEXT_PUBLIC_CDN_URL`) so feed images hit a CDN; leave unset to keep local `/uploads`  
+5. Configure TURN for reliable WebRTC  
+6. Use a managed Postgres and reverse proxy (HTTPS)  
+7. Public list APIs (jobs/events/civic/alerts/classifieds) are rate-limited (~60 GET/min/IP in production)  
+8. Point your LB at `/api/health` (ready) and `/api/health/live` (alive); health routes skip the global API rate limit  
 
 ## Scripts
 

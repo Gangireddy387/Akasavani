@@ -8,7 +8,7 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
-import { buildListingShareText, shareWithWhatsApp } from "@/shared/utils/whatsappShare";
+import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { Banner, Button, Chip, ConfirmDialog, MediaGallery } from "@/shared/components/ui";
 import {
   IconComment,
@@ -18,6 +18,7 @@ import {
   IconUnlike,
 } from "@/shared/components/NavIcons";
 import { LiveViewer } from "./LiveViewer";
+import { trustBadgeLabel } from "@/shared/utils/trustBadge";
 
 const TYPE_TONE: Record<string, string> = {
   news: "var(--tone-news)",
@@ -73,6 +74,7 @@ export function PostCard({
 
   const likeCount = post.likeCount ?? post.likes?.length ?? 0;
   const commentCount = post.commentCount ?? post.comments?.length ?? 0;
+  const viewCount = post.viewCount ?? 0;
   const accent = TYPE_TONE[post.type] || "var(--primary)";
   const comments = post.comments || [];
   const isLocal =
@@ -234,6 +236,18 @@ export function PostCard({
     if (Boolean(post.likedByMe) === wantLiked) return;
     setBusy(true);
     setStatus("");
+    const prev = {
+      likedByMe: post.likedByMe,
+      likeCount,
+      likedFrom: post.likedFrom,
+      recentAppreciations: post.recentAppreciations,
+    };
+    // Optimistic UI — write path stays cheap; reconcile from slim API response
+    onChange?.({
+      ...post,
+      likedByMe: wantLiked,
+      likeCount: Math.max(0, likeCount + (wantLiked ? 1 : -1)),
+    });
     try {
       const location = await getDeviceLocation();
       const res = await api.likePost(token, post.id, location);
@@ -246,6 +260,13 @@ export function PostCard({
       });
       setStatus(res.likedByMe ? t(locale, "like") : t(locale, "unlike"));
     } catch (err) {
+      onChange?.({
+        ...post,
+        likedByMe: prev.likedByMe,
+        likeCount: prev.likeCount,
+        likedFrom: prev.likedFrom,
+        recentAppreciations: prev.recentAppreciations,
+      });
       setStatus(err instanceof Error ? err.message : "Could not update like");
     } finally {
       setBusy(false);
@@ -275,17 +296,17 @@ export function PostCard({
   }
 
   async function sharePost() {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    const text = buildListingShareText({
+    const result = await shareAkasavaniItem({
+      module: "post",
+      id: post.id,
       title: post.title,
       detail: post.body,
+      district: post.location.district,
+      mandal: post.location.mandal,
       place: place || post.location.district,
-      url,
-      label: post.author?.name || "Akasavani",
     });
-    const result = await shareWithWhatsApp({ title: post.title, text, url });
-    if (result === "shared" || result === "whatsapp") setStatus("Shared");
-    else if (result === "copied") setStatus("Copied link");
+    if (result === "shared" || result === "whatsapp") setStatus("Shared on WhatsApp");
+    else if (result === "copied") setStatus("Copied district link");
     else if (result === "unavailable") setStatus("Share not available");
   }
 
@@ -694,11 +715,22 @@ export function PostCard({
           <div className="w2-cover-bottom">
             <p className="w2-source">
               {post.author?.name || "Citizen"}
-              {post.author?.verified ? (
-                <span className="w2-reporter-badge" title="Verified reporter">
-                  ✓ Verified
-                </span>
-              ) : null}
+              {(() => {
+                const badge = trustBadgeLabel({
+                  verified: post.author?.verified,
+                  trustScore: post.author?.trustScore,
+                });
+                if (badge.kind === "new" && !post.author?.verified) return null;
+                return (
+                  <span
+                    className={`w2-reporter-badge w2-reporter-badge--${badge.kind}`}
+                    title={badge.title}
+                  >
+                    {badge.kind === "verified" ? "✓ " : ""}
+                    {badge.label}
+                  </span>
+                );
+              })()}
             </p>
             <p className="w2-place">{place}</p>
             {post.author?.upiVpa ? (
@@ -729,6 +761,11 @@ export function PostCard({
                     <strong>{feedPosition}</strong>
                     <span>out of</span>
                     <strong>{feedTotal}</strong>
+                    {viewCount > 0 && !isLocal ? (
+                      <span className="w2-feed-views" title="Views">
+                        · {viewCount} view{viewCount === 1 ? "" : "s"}
+                      </span>
+                    ) : null}
                   </p>
                 )}
               </div>

@@ -2226,11 +2226,36 @@ svg {
 }
 
 .ui-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
   border: 1px solid var(--outline);
   padding: 0.65rem 0.85rem;
   font-size: var(--fs-sm);
   font-weight: 650;
   box-shadow: var(--elevation-2);
+}
+
+.ui-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ui-toast-close {
+  flex-shrink: 0;
+  margin: -0.2rem -0.25rem -0.2rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+  font-size: 1.1rem;
+  line-height: 1;
+  padding: 0.15rem 0.35rem;
+}
+
+.ui-toast-close:hover {
+  opacity: 1;
 }
 
 .ui-toast.is-info {
@@ -8114,7 +8139,37 @@ article > .story-media-bleed + .story-body {
 }
 
 .service-board-skel {
-  min-height: 12rem;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.service-board-skel-body {
+  padding: 0.75rem 0.85rem 0.9rem;
+}
+
+.service-board-skel .service-board-skel-media,
+.service-board-skel .service-board-skel-bar,
+.service-board-skel-list .service-board-skel-bar {
+  animation-duration: 0.75s;
+}
+
+.service-board-skel-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+
+.service-board-skel-row {
+  border: 1px solid color-mix(in srgb, var(--outline) 55%, transparent);
+  background: var(--surface);
+  border-radius: var(--radius-md, 12px);
+  padding: 0.85rem 1rem;
+}
+
+.service-board-empty {
+  margin-top: 0.75rem;
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, var(--surface) 92%, var(--primary) 4%);
 }
 
 @media (max-width: 640px) {
@@ -8211,6 +8266,79 @@ article > .story-media-bleed + .story-body {
     flex: 1 1 calc(50% - 0.45rem);
     justify-content: center;
   }
+}
+
+.admin-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 22%, var(--outline));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-radius: var(--radius-md, 12px);
+}
+
+.admin-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.admin-shortcuts-list {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.25rem;
+  font-size: var(--fs-sm);
+}
+
+.admin-shortcuts-list kbd {
+  display: inline-block;
+  min-width: 1.25rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--outline);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.admin-job-card,
+.admin-report-row,
+.admin-user-row {
+  position: relative;
+}
+
+.admin-job-card.is-selected,
+.admin-report-row.is-selected,
+.admin-user-row.is-selected {
+  outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+
+.admin-select-hit {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  z-index: 3;
+  display: inline-flex;
+  padding: 0.2rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 12%, transparent);
+}
+
+.admin-select-hit--row {
+  position: static;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  margin-right: 0.35rem;
+  align-self: flex-start;
 }
 
 /* ─── Radio Garden (South India live radio) ─── */
@@ -9172,6 +9300,26 @@ article > .story-media-bleed + .story-body {
   color: var(--on-surface-variant);
 }
 
+.notify-kind {
+  display: inline-block;
+  margin-bottom: 0.2rem;
+  font-size: 0.65rem;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.notify-kind--urgent {
+  color: #c62828;
+}
+
+.notify-item.is-digest {
+  border-left: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
+  padding-left: 0.55rem;
+}
+
 .notify-item.is-unread {
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   border-color: color-mix(in srgb, var(--primary) 22%, transparent);
@@ -9190,6 +9338,65 @@ article > .story-media-bleed + .story-body {
   background: color-mix(in srgb, #1b5e20 85%, #000);
   padding: 0.12rem 0.4rem;
   border-radius: 999px !important;
+}
+
+.w2-reporter-badge--rising {
+  background: color-mix(in srgb, #ef6c00 88%, #000);
+}
+
+.w2-reporter-badge--new {
+  background: color-mix(in srgb, var(--on-surface-variant) 70%, #000);
+}
+
+.trust-meter {
+  max-width: 18rem;
+}
+
+.trust-meter-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--on-surface-variant);
+}
+
+.trust-meter-track {
+  margin-top: 0.35rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--outline) 45%, transparent);
+  overflow: hidden;
+}
+
+.trust-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--primary) 70%, #fff),
+    color-mix(in srgb, #1b5e20 80%, var(--primary))
+  );
+}
+
+.admin-trust-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.18rem 0.45rem;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid var(--outline);
+  background: var(--surface-variant);
+  color: var(--on-surface-variant);
+}
+
+.admin-trust-pill.is-verified {
+  border-color: color-mix(in srgb, #1b5e20 40%, transparent);
+  background: color-mix(in srgb, #1b5e20 12%, var(--surface));
+  color: #1b5e20;
 }
 
 .w2-tip-btn {
@@ -9226,4 +9433,80 @@ article > .story-media-bleed + .story-body {
 .chat-voice-player {
   width: min(100%, 16rem);
   margin: 0.2rem 0;
+}
+
+/* WhatsApp / district share landing */
+.share-landing {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background:
+    radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--primary, #0b6e4f) 22%, transparent), transparent 55%),
+    linear-gradient(165deg, #f3faf6 0%, #e8f2ec 45%, #dfece6 100%);
+  color: #0f291f;
+}
+
+.share-landing-card {
+  width: min(100%, 26rem);
+  padding: 1.35rem 1.25rem 1.5rem;
+  border-radius: 1.1rem;
+  background: color-mix(in srgb, #fff 92%, transparent);
+  border: 1px solid color-mix(in srgb, #0b6e4f 16%, transparent);
+  box-shadow: 0 18px 40px color-mix(in srgb, #0f291f 12%, transparent);
+}
+
+.share-landing-brand {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0b6e4f;
+}
+
+.share-landing-title {
+  margin: 0.55rem 0 0;
+  font-size: 1.45rem;
+  line-height: 1.25;
+  font-weight: 800;
+}
+
+.share-landing-place,
+.share-landing-copy {
+  margin: 0.55rem 0 0;
+  color: color-mix(in srgb, #0f291f 72%, transparent);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.share-landing-actions {
+  margin-top: 1.15rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.share-landing-cta,
+.share-landing-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.share-landing-cta {
+  background: #0b6e4f;
+  color: #fff;
+}
+
+.share-landing-secondary {
+  border: 1px solid color-mix(in srgb, #0b6e4f 28%, transparent);
+  color: #0b6e4f;
+  background: transparent;
 }

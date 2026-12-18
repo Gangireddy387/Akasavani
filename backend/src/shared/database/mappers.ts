@@ -62,6 +62,8 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     }),
     language: (row.language as User["language"]) || "en",
     verified: Boolean(row.verified),
+    trustScore: Number(row.trust_score ?? 0),
+    verifiedLocked: Boolean(row.verified_locked),
     role: row.role as User["role"],
     requestedRole: row.requested_role
       ? (String(row.requested_role) as User["requestedRole"])
@@ -230,6 +232,7 @@ export function publicUserFromRow(row: Record<string, unknown>) {
     avatar: showPhoto && row.avatar ? String(row.avatar) : undefined,
     bio: showAbout && row.bio ? String(row.bio) : undefined,
     verified: Boolean(row.verified),
+    trustScore: Number(row.trust_score ?? 0),
     role: String(row.role),
     upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
     upiName: row.upi_name ? String(row.upi_name) : null,

@@ -6,6 +6,7 @@ import multer from "multer";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import { publicMediaUrl } from "../../shared/security/mediaSign.js";
 
 const router = Router();
 
@@ -40,7 +41,10 @@ const uploadSchema = z.object({
   filename: z.string().max(120).optional(),
 });
 
+/** Absolute URL for clients (CDN when set, else this API host). DB still stores /uploads/… */
 function publicUrl(req: AuthRequest, file: string) {
+  const viaCdn = publicMediaUrl(`/uploads/${file}`);
+  if (viaCdn && /^https?:\/\//i.test(viaCdn)) return viaCdn;
   const base =
     `${req.protocol}://${req.get("host")}` || `http://localhost:${process.env.PORT || 5001}`;
   return `${base}/uploads/${file}`;

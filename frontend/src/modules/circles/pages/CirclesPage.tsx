@@ -81,14 +81,20 @@ export default function CirclesPage() {
   const defaultRegion = place;
 
   async function load(search = q, cat = category) {
+    const district = user?.location.district;
+    if (!district) {
+      setCircles([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams();
+      params.set("district", district);
       if (search.trim()) params.set("q", search.trim());
       if (cat) params.set("category", cat);
-      const qs = params.toString() ? `?${params}` : "";
-      const data = await api.circles(qs);
+      const data = await api.circles(token, `?${params}`);
       setCircles(data.circles);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load circles");
@@ -100,7 +106,7 @@ export default function CirclesPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user?.location.district]);
 
   useEffect(() => {
     if (!createRegion && defaultRegion) setCreateRegion(defaultRegion);
@@ -152,7 +158,12 @@ export default function CirclesPage() {
     if (postsByCircle[id]) return;
     setPostsLoadingId(id);
     try {
-      const data = await api.circlePosts(id);
+      if (!token) {
+        setError("Sign in to view circle posts");
+        setOpenId(null);
+        return;
+      }
+      const data = await api.circlePosts(token, id);
       setPostsByCircle((prev) => ({ ...prev, [id]: data.posts }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load posts");

@@ -3,11 +3,18 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
 import { mapLiveSession } from "../../shared/database/mappers.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 import { emitLivePending, emitLiveReviewed } from "../../shared/realtime/socket.js";
 import type { LiveSession } from "../../shared/types/models.js";
 
 const router = Router();
+router.use(publicReadRateLimit);
 
 /** Politicians must schedule at least 5 minutes ahead */
 export const MIN_LEAD_MS = 5 * 60 * 1000;
@@ -43,7 +50,7 @@ function canStartNow(session: LiveSession, now = Date.now()) {
   return now >= at - START_EARLY_MS && now <= at + START_LATE_MS;
 }
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const { district, status, kind } = req.query;
   const clauses: string[] = [];
   const params: unknown[] = [];
@@ -52,13 +59,16 @@ router.get("/", async (req, res) => {
   if (statusFilter === "upcoming") {
     clauses.push(`s.status IN ('approved', 'live')`);
     clauses.push(`s.scheduled_at >= NOW() - INTERVAL '3 hours'`);
-  } else if (statusFilter !== "all") {
+  } else if (statusFilter === "all") {
+    // Public clients may not scrape every status — keep upcoming/live only
+    clauses.push(`s.status IN ('approved', 'live', 'pending')`);
+  } else {
     params.push(statusFilter);
     clauses.push(`s.status = $${params.length}`);
   }
 
-  if (typeof district === "string" && district) {
-    params.push(district);
+  if (typeof district === "string" && district.trim()) {
+    params.push(district.trim());
     clauses.push(`LOWER(s.district) = LOWER($${params.length})`);
   }
   if (typeof kind === "string" && (kind === "live" || kind === "press_meet")) {
@@ -67,8 +77,9 @@ router.get("/", async (req, res) => {
   }
 
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  // Strip host phone from public list
   const rows = await query(
-    `SELECT s.*, u.name AS host_name, u.phone AS host_phone
+    `SELECT s.*, u.name AS host_name, NULL AS host_phone
      FROM live_sessions s
      LEFT JOIN users u ON u.id = s.host_id
      ${where}

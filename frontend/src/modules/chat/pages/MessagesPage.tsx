@@ -28,6 +28,7 @@ import {
 } from "@/shared/components/NavIcons";
 import { roleLabel } from "@/shared/utils/roles";
 import { normalizeChatTheme } from "@/shared/chat/themes";
+import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
 
 type SideTab = "chats" | "people" | "requests";
 
@@ -39,16 +40,6 @@ const CHAT_EMOJIS = [
   "😂", "😢", "😭", "😡", "🤔", "😴", "🤝", "👋", "🙌", "💯",
   "📷", "📎", "📍", "🏠", "☀️", "🌧️", "🌸", "🇮🇳", "✅", "❗",
 ];
-
-function assetUrl(url?: string) {
-  if (!url) return "";
-  if (/^https?:\/\//i.test(url)) return url;
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(
-    /\/api\/?$/,
-    "",
-  );
-  return `${base}${url.startsWith("/") ? url : `/${url}`}`;
-}
 
 function previewLine(msg?: ChatMessage | ChatConversation["lastMessage"] | null) {
   if (!msg) return "No messages yet";

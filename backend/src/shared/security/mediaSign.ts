@@ -2,13 +2,16 @@ import crypto from "crypto";
 import { env } from "../../config/env.js";
 
 function normalizeName(filePath: string) {
-  return String(filePath || "")
-    .replace(/^\/uploads\//i, "")
-    .replace(/^uploads\//i, "")
-    .split("?")[0]
-    .replace(/\\/g, "/")
-    .split("/")
-    .pop() || "";
+  return (
+    String(filePath || "")
+      .replace(/^https?:\/\/[^/]+/i, "")
+      .replace(/^\/uploads\//i, "")
+      .replace(/^uploads\//i, "")
+      .split("?")[0]
+      .replace(/\\/g, "/")
+      .split("/")
+      .pop() || ""
+  );
 }
 
 export function signMediaAccess(filePath: string, ttlSec = env.mediaUrlTtlSec) {
@@ -43,22 +46,31 @@ export function verifyMediaAccess(
   }
 }
 
+/** Relative /uploads path (optionally signed). */
+export function mediaUploadPath(filePath: string, sign = env.protectUploads) {
+  const file = normalizeName(filePath);
+  if (!file) return "";
+  return sign ? signMediaAccess(file) : `/uploads/${file}`;
+}
+
+/** Absolute public URL via CDN when configured, else relative /uploads path. */
+export function publicMediaUrl(filePath?: string | null) {
+  if (!filePath) return undefined;
+  const raw = String(filePath);
+  // External non-upload URLs pass through unchanged
+  if (/^https?:\/\//i.test(raw) && !/\/uploads\//i.test(raw)) return raw;
+
+  const path = mediaUploadPath(raw, env.protectUploads);
+  if (!path) return raw;
+  if (!env.cdnBaseUrl) return path;
+  return `${env.cdnBaseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 /** Rewrite absolute or relative upload paths in API payloads */
 export function withSignedMediaUrl(url?: string | null) {
   if (!url) return url || undefined;
   const raw = String(url);
-  if (!raw.includes("/uploads/")) return raw;
-  if (!env.protectUploads) return raw;
-  const name = normalizeName(raw);
-  if (!name) return raw;
-  const signed = signMediaAccess(name);
-  if (/^https?:\/\//i.test(raw)) {
-    try {
-      const u = new URL(raw);
-      return `${u.origin}${signed}`;
-    } catch {
-      return signed;
-    }
-  }
-  return signed;
+  if (!raw.includes("/uploads/") && !/^uploads\//i.test(raw)) return raw;
+  if (!env.protectUploads && !env.cdnBaseUrl) return raw;
+  return publicMediaUrl(raw) || raw;
 }

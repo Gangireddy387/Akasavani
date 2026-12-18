@@ -26,6 +26,10 @@ export interface User {
   location: Location;
   language: Locale;
   verified: boolean;
+  /** 0–100 activity/role score; ≥70 usually unlocks verified badge */
+  trustScore?: number;
+  /** When true, admin controls verified — auto rules won't flip it */
+  verifiedLocked?: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician";
   /** Role asked at registration; awaits super admin approval when pending */
   requestedRole?: "citizen" | "reporter" | "politician" | null;

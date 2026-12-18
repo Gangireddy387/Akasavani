@@ -2,10 +2,18 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  optionalAuth,
+  requireAuth,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
+import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
+import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socket.js";
 
 const router = Router();
+router.use(publicReadRateLimit);
 
 const ALERT_KINDS = [
   "water",
@@ -39,7 +47,7 @@ function mapAlert(row: Record<string, unknown>) {
   };
 }
 
-router.get("/", async (req, res) => {
+router.get("/", optionalAuth, requireDistrictQuery, async (req, res) => {
   const district = String(req.query.district || "").trim();
   const mandal = String(req.query.mandal || "").trim();
   const village = String(req.query.village || "").trim();
@@ -120,13 +128,27 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   );
   const alert = mapAlert(row.rows[0]);
   emitLocalAlert(alert);
-  void notifyDistrictUsers({
-    district: String(user.district),
-    title: `Local alert: ${alert.title}`,
-    body: alert.body.slice(0, 140),
-    href: "/app/alerts",
-    kind: alert.severity === "urgent" ? "danger" : "warning",
-  }).catch(() => undefined);
+
+  const district = String(user.district);
+  if (alert.severity === "urgent") {
+    // Time-sensitive: notify everyone in the district immediately
+    void notifyDistrictUsers({
+      district,
+      title: `Local alert: ${alert.title}`,
+      body: alert.body.slice(0, 140),
+      href: "/app/alerts",
+      kind: "danger",
+    }).catch(() => undefined);
+  } else {
+    // Batch into district digest with new jobs
+    void enqueueDistrictDigest({
+      district,
+      kind: "alert",
+      title: alert.title,
+      href: "/app/alerts",
+      refId: alert.id,
+    }).catch(() => undefined);
+  }
 
   res.status(201).json({ alert });
 });

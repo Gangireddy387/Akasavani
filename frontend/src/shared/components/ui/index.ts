@@ -13,6 +13,11 @@ export { Badge } from "./Badge";
 export { Spinner } from "./Spinner";
 export { Skeleton } from "./Skeleton";
 export { EmptyState } from "./EmptyState";
+export {
+  ServiceBoardBody,
+  ServiceBoardEmpty,
+  ServiceBoardSkeleton,
+} from "./ServiceBoardState";
 export { Toast } from "./Toast";
 export type { ToastTone } from "./Toast";
 export { ConfirmDialog } from "./ConfirmDialog";

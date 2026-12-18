@@ -9,13 +9,12 @@ import {
   Banner,
   Button,
   Card,
-  EmptyState,
   ImageUploadField,
   MediaGallery,
   PageHeader,
   Panel,
   SearchField,
-  Skeleton,
+  ServiceBoardBody,
   TextArea,
   TextField,
   Toast,
@@ -29,20 +28,26 @@ function jobMedia(job: { mediaUrls?: string[]; mediaUrl?: string }) {
       : [];
 }
 
-async function shareListing(title: string, detail: string) {
-  const text = `${title}\n\n${detail}\n\n— Akasavani Jobs`;
-  try {
-    if (typeof navigator !== "undefined" && navigator.share) {
-      await navigator.share({ title, text });
-      return "Shared";
-    }
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return "Copied";
-    }
-  } catch {
-    /* cancelled */
-  }
+async function shareListing(job: {
+  id: string;
+  title: string;
+  company: string;
+  salary?: string;
+  description: string;
+  location: { district: string; mandal?: string };
+}) {
+  const { shareAkasavaniItem } = await import("@/shared/utils/whatsappShare");
+  const result = await shareAkasavaniItem({
+    module: "job",
+    id: job.id,
+    title: job.title,
+    detail: [job.company, job.salary, job.description].filter(Boolean).join(" · "),
+    district: job.location.district,
+    mandal: job.location.mandal,
+    place: job.location.district,
+  });
+  if (result === "shared" || result === "whatsapp") return "Shared on WhatsApp";
+  if (result === "copied") return "Copied district link";
   return "";
 }
 
@@ -101,14 +106,19 @@ export default function JobsPage() {
   const canSubmit = Boolean(token && user);
 
   async function load(search = q) {
+    const district = user?.location.district;
+    if (!district) {
+      setJobs([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
       const query = new URLSearchParams();
-      if (user?.location.district) query.set("district", user.location.district);
+      query.set("district", district);
       if (search.trim()) query.set("q", search.trim());
-      const qs = query.toString() ? `?${query}` : "";
-      const data = await api.jobs(qs);
+      const data = await api.jobs(token, `?${query}`);
       setJobs(data.jobs);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load jobs");
@@ -121,6 +131,25 @@ export default function JobsPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.location.district]);
+
+  useEffect(() => {
+    if (loading || !jobs.length) return;
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) return;
+    if (jobs.some((j) => j.id === id)) {
+      setExpandedId(id);
+      setStatus("Opened shared job");
+    }
+    const params = new URLSearchParams(window.location.search);
+    params.delete("id");
+    params.delete("d");
+    const next = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      next ? `${window.location.pathname}?${next}` : window.location.pathname,
+    );
+  }, [loading, jobs]);
 
   useEffect(() => {
     function onStatus(e: Event) {
@@ -231,17 +260,19 @@ export default function JobsPage() {
         </p>
       </Panel>
 
-      {loading ? (
-        <div className="card-grid cols-3 service-board-grid" aria-busy>
-          {[0, 1, 2].map((i) => (
-            <Card key={i} className="service-board-card service-board-skel">
-              <Skeleton className="h-36 w-full" />
-              <Skeleton className="mt-3 h-5 w-3/4" />
-              <Skeleton lines={2} className="mt-2" />
-            </Card>
-          ))}
-        </div>
-      ) : (
+      <ServiceBoardBody
+        loading={loading}
+        isEmpty={!jobs.length}
+        emptyTitle="No approved jobs yet"
+        emptyDescription="Approved local roles will show here. Post a job to submit for review."
+        emptyAction={
+          canSubmit ? (
+            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+              + Post a job
+            </Button>
+          ) : undefined
+        }
+      >
         <div className="card-grid cols-3 service-board-grid">
           {jobs.map((job) => {
             const open = expandedId === job.id;
@@ -273,10 +304,7 @@ export default function JobsPage() {
                     size="sm"
                     variant="tonal"
                     onClick={() =>
-                      void shareListing(
-                        job.title,
-                        [job.company, job.salary, job.description].filter(Boolean).join(" · "),
-                      ).then((msg) => msg && setStatus(msg))
+                      void shareListing(job).then((msg) => msg && setStatus(msg))
                     }
                   >
                     {t(locale, "share")}
@@ -286,21 +314,7 @@ export default function JobsPage() {
             );
           })}
         </div>
-      )}
-
-      {!loading && !jobs.length && (
-        <EmptyState
-          title="No approved jobs yet"
-          description="Approved local roles will show here. Post a job to submit for review."
-          action={
-            canSubmit ? (
-              <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-                + Post a job
-              </Button>
-            ) : undefined
-          }
-        />
-      )}
+      </ServiceBoardBody>
 
       {composeOpen && canSubmit && (
         <div className="compose-sheet" role="dialog" aria-modal="true">
