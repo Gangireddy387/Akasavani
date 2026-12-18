@@ -1,0 +1,58 @@
+import "dotenv/config";
+
+const corsRaw =
+  process.env.CORS_ORIGIN ||
+  "http://localhost:3000,http://localhost:3001";
+
+const nodeEnv = process.env.NODE_ENV || "development";
+const isProd = nodeEnv === "production";
+
+const jwtSecret = process.env.JWT_SECRET || "";
+if (isProd) {
+  if (!jwtSecret || jwtSecret === "akasavani-dev-secret" || jwtSecret.length < 32) {
+    throw new Error(
+      "JWT_SECRET must be set to a strong value (32+ chars) in production",
+    );
+  }
+}
+
+const turnUrls = (process.env.TURN_URLS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+export const env = {
+  // Server
+  port: Number(process.env.PORT) || 5000,
+  nodeEnv,
+  isProd,
+  jwtSecret: jwtSecret || "akasavani-dev-secret-change-me",
+  /** Access-token lifetime for API JWT */
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || (isProd ? "24h" : "7d"),
+  /** One origin or comma-separated list (e.g. 3000 + 3001 when Next picks another port) */
+  corsOrigins: corsRaw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  /** In production, block requests with no Origin unless explicitly allowed */
+  corsAllowNoOrigin: process.env.CORS_ALLOW_NO_ORIGIN === "true" || !isProd,
+  /** Protect /uploads with HMAC query signatures in production */
+  protectUploads: process.env.PROTECT_UPLOADS === "true" || isProd,
+  mediaUrlTtlSec: Number(process.env.MEDIA_URL_TTL_SEC) || 60 * 60 * 24,
+
+  // WebRTC TURN (optional — improves call/live connectivity behind strict NATs)
+  turn: {
+    urls: turnUrls,
+    username: process.env.TURN_USERNAME || "",
+    credential: process.env.TURN_CREDENTIAL || "",
+  },
+
+  // Database — change DB_NAME later for prod (e.g. akasavani-prod)
+  db: {
+    name: process.env.DB_NAME || "akasavani",
+    user: process.env.DB_USER || "postgres",
+    password: process.env.DB_PASSWORD || "root",
+    host: process.env.DB_HOST || "localhost",
+    port: Number(process.env.DB_PORT) || 5432,
+  },
+};

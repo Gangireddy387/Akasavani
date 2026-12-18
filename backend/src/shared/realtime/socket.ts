@@ -1,0 +1,559 @@
+import type { Server as HttpServer } from "http";
+import { Server } from "socket.io";
+import jwt from "jsonwebtoken";
+import { nanoid } from "nanoid";
+import { env } from "../../config/env.js";
+import { query } from "../database/postgres.js";
+import type { Job, LiveJoinRequest, LiveSession } from "../types/models.js";
+
+const ADMIN_ROLES = new Set(["admin", "super_admin"]);
+
+let io: Server | null = null;
+
+/** Track ringing/answered calls so we can write chat history */
+const callSessions = new Map<
+  string,
+  { conversationId: string; callerId: string; calleeId: string; answered: boolean }
+>();
+
+function callSessionKey(a: string, b: string) {
+  return [a, b].sort().join(":");
+}
+
+async function recordCallHistory(opts: {
+  conversationId: string;
+  actorId: string;
+  status: "missed" | "ended";
+}) {
+  const members = await query<{ user_id: string }>(
+    `SELECT user_id FROM conversation_members WHERE conversation_id = $1`,
+    [opts.conversationId],
+  );
+  if (!members.rowCount) return;
+
+  const msgId = nanoid();
+  const body = opts.status === "missed" ? "Missed video call" : "Video call";
+  await query(
+    `INSERT INTO messages (
+       id, conversation_id, sender_id, body,
+       attachment_url, attachment_name, attachment_kind, attachment_mime
+     ) VALUES ($1,$2,$3,$4,NULL,$5,'call',NULL)`,
+    [msgId, opts.conversationId, opts.actorId, body, opts.status],
+  );
+  await query(`UPDATE conversations SET updated_at = NOW() WHERE id = $1`, [
+    opts.conversationId,
+  ]);
+
+  const sender = await query<{ name: string; avatar: string | null }>(
+    `SELECT name, avatar FROM users WHERE id = $1`,
+    [opts.actorId],
+  );
+  const createdAt = new Date().toISOString();
+  const message = {
+    id: msgId,
+    conversationId: opts.conversationId,
+    body,
+    attachmentName: opts.status,
+    attachmentKind: "call" as const,
+    senderId: opts.actorId,
+    senderName: sender.rowCount ? String(sender.rows[0].name || "") : "",
+    senderAvatar:
+      sender.rowCount && sender.rows[0].avatar
+        ? String(sender.rows[0].avatar)
+        : undefined,
+    createdAt,
+  };
+
+  for (const row of members.rows) {
+    io?.to(`user:${String(row.user_id)}`).emit("chat:message", { message });
+  }
+}
+
+function districtRoom(district: string) {
+  return `district:${district.trim().toLowerCase()}`;
+}
+
+export function initSocket(httpServer: HttpServer) {
+  io = new Server(httpServer, {
+    path: "/socket.io",
+    cors: {
+      origin: env.corsOrigins,
+      credentials: true,
+    },
+  });
+
+  io.use(async (socket, next) => {
+    try {
+      const authToken = socket.handshake.auth?.token;
+      const queryToken = socket.handshake.query?.token;
+      const token =
+        (typeof authToken === "string" && authToken) ||
+        (typeof queryToken === "string" && queryToken) ||
+        "";
+      if (!token) return next(new Error("Unauthorized"));
+
+      const payload = jwt.verify(token, env.jwtSecret) as { sub: string };
+      const userRes = await query(
+        `SELECT id, role, district, state FROM users WHERE id = $1`,
+        [payload.sub],
+      );
+      if (!userRes.rowCount) return next(new Error("Unauthorized"));
+
+      const user = userRes.rows[0];
+      socket.data.userId = String(user.id);
+      socket.data.role = String(user.role || "citizen");
+      socket.data.district = String(user.district || "");
+      socket.data.state = String(user.state || "");
+      next();
+    } catch {
+      next(new Error("Unauthorized"));
+    }
+  });
+
+  type LivePub = {
+    socketId: string;
+    userId: string;
+    name: string;
+    role: "host" | "guest";
+  };
+  /** postId → publishers (host + approved guests) */
+  const livePubs = new Map<string, Map<string, LivePub>>();
+
+  function pubsFor(postId: string) {
+    let m = livePubs.get(postId);
+    if (!m) {
+      m = new Map();
+      livePubs.set(postId, m);
+    }
+    return m;
+  }
+
+  function listPubs(postId: string) {
+    return [...pubsFor(postId).values()].map((p) => ({
+      socketId: p.socketId,
+      userId: p.userId,
+      name: p.name,
+      role: p.role,
+    }));
+  }
+
+  function removePublisher(socketId: string, postId: string) {
+    const m = livePubs.get(postId);
+    if (!m) return;
+    const pub = m.get(socketId);
+    if (!pub) return;
+    m.delete(socketId);
+    io!.to(`live:${postId}`).emit("live:publisher-left", {
+      postId,
+      socketId,
+      role: pub.role,
+      userId: pub.userId,
+    });
+    if (pub.role === "host" || m.size === 0) {
+      if (pub.role === "host") {
+        io!.to(`live:${postId}`).emit("live:host-gone", { postId });
+        m.clear();
+      }
+      if (m.size === 0) livePubs.delete(postId);
+    }
+  }
+
+  io.on("connection", (socket) => {
+    const userId = socket.data.userId as string | undefined;
+    const role = String(socket.data.role || "citizen");
+    const district = String(socket.data.district || "");
+    if (!userId) {
+      socket.disconnect(true);
+      return;
+    }
+
+    socket.join(`user:${userId}`);
+    if (district) socket.join(districtRoom(district));
+    socket.join("locals");
+    if (ADMIN_ROLES.has(role)) socket.join("admins");
+    socket.emit("realtime:ready", { userId, role, district });
+
+    async function registerPublisher(
+      postId: string,
+      pubRole: "host" | "guest",
+    ) {
+      let name = "Live";
+      try {
+        const u = await query(`SELECT name FROM users WHERE id = $1`, [userId]);
+        if (u.rowCount) name = String(u.rows[0].name || name);
+      } catch {
+        /* ignore */
+      }
+      if (pubRole === "guest") {
+        try {
+          const ok = await query(
+            `SELECT 1 FROM live_join_requests
+             WHERE post_id = $1 AND requester_id = $2 AND status = 'approved'`,
+            [postId, userId],
+          );
+          if (!ok.rowCount) {
+            socket.emit("live:guest-denied", { postId, error: "Not approved to join" });
+            return;
+          }
+        } catch {
+          socket.emit("live:guest-denied", { postId, error: "Join check failed" });
+          return;
+        }
+      }
+
+      socket.data.livePostId = postId;
+      socket.data.livePubRole = pubRole;
+      socket.join(`live:${postId}`);
+      const pub: LivePub = { socketId: socket.id, userId, name, role: pubRole };
+      pubsFor(postId).set(socket.id, pub);
+
+      const publisher = { socketId: socket.id, userId, name, role: pubRole };
+      const others = listPubs(postId).filter((p) => p.socketId !== socket.id);
+      socket.emit("live:publishers", { postId, publishers: others });
+      socket.to(`live:${postId}`).emit("live:publisher-joined", { postId, publisher });
+      if (pubRole === "host") {
+        socket.to(`live:${postId}`).emit("live:host-ready", { postId, hostId: userId });
+      }
+      // Passive watchers need an offer from this publisher.
+      // Guest → host: guest sends the offer (avoid glare). Host receives via live:room.
+      const room = io!.sockets.adapter.rooms.get(`live:${postId}`);
+      if (room) {
+        for (const sid of room) {
+          if (sid === socket.id) continue;
+          const otherPub = pubsFor(postId).get(sid);
+          if (otherPub) {
+            if (pubRole === "guest" && otherPub.role === "host") {
+              socket.emit("live:viewer", { postId, viewerId: sid, userId });
+            }
+            continue;
+          }
+          socket.emit("live:viewer", { postId, viewerId: sid });
+        }
+      }
+    }
+
+    socket.on("live:host", (payload: { postId?: string }) => {
+      const postId = String(payload?.postId || "").trim();
+      if (!postId) return;
+      void registerPublisher(postId, "host");
+    });
+
+    socket.on("live:guest", (payload: { postId?: string }) => {
+      const postId = String(payload?.postId || "").trim();
+      if (!postId) return;
+      void registerPublisher(postId, "guest");
+    });
+
+    socket.on("live:watch", (payload: { postId?: string }) => {
+      const postId = String(payload?.postId || "").trim();
+      if (!postId) return;
+      socket.join(`live:${postId}`);
+      const pubs = listPubs(postId);
+      if (!pubs.length) {
+        socket.emit("live:waiting", { postId });
+        return;
+      }
+      socket.emit("live:publishers", { postId, publishers: pubs });
+      for (const p of pubs) {
+        if (p.socketId === socket.id) continue;
+        io!.to(p.socketId).emit("live:viewer", {
+          postId,
+          viewerId: socket.id,
+          userId,
+        });
+      }
+    });
+
+    socket.on(
+      "live:signal",
+      (payload: {
+        postId?: string;
+        to?: string;
+        from?: string;
+        signal?: { type: string; sdp?: string; candidate?: unknown };
+      }) => {
+        const postId = String(payload?.postId || "").trim();
+        const to = String(payload?.to || "").trim();
+        if (!postId || !to || !payload?.signal) return;
+        io!.to(to).emit("live:signal", {
+          postId,
+          from: socket.id,
+          signal: payload.signal,
+        });
+      },
+    );
+
+    socket.on("live:unwatch", (payload: { postId?: string }) => {
+      const postId = String(payload?.postId || "").trim();
+      if (!postId) return;
+      socket.leave(`live:${postId}`);
+      for (const p of listPubs(postId)) {
+        io!.to(p.socketId).emit("live:viewer-left", { postId, viewerId: socket.id });
+      }
+    });
+
+    /** 1:1 video call signaling between user rooms */
+    socket.on(
+      "chat:call",
+      (payload: {
+        action?: string;
+        toUserId?: string;
+        fromName?: string;
+        conversationId?: string;
+        signal?: unknown;
+      }) => {
+        const toUserId = String(payload?.toUserId || "").trim();
+        const action = String(payload?.action || "").trim();
+        if (!toUserId || !action || toUserId === userId) return;
+
+        const conversationId = payload?.conversationId
+          ? String(payload.conversationId)
+          : "";
+        const key = callSessionKey(userId, toUserId);
+
+        if (action === "invite" && conversationId) {
+          callSessions.set(key, {
+            conversationId,
+            callerId: userId,
+            calleeId: toUserId,
+            answered: false,
+          });
+        } else if (action === "accept") {
+          const session = callSessions.get(key);
+          if (session) session.answered = true;
+        } else if (action === "reject" || action === "cancel" || action === "end") {
+          const session = callSessions.get(key);
+          // Only the first hangup/decline writes history (avoid duplicates)
+          if (session) {
+            const status =
+              action === "end" && session.answered ? "ended" : "missed";
+            void recordCallHistory({
+              conversationId: session.conversationId,
+              actorId: userId,
+              status,
+            }).catch(() => undefined);
+            callSessions.delete(key);
+          }
+        }
+
+        io!.to(`user:${toUserId}`).emit("chat:call", {
+          action,
+          fromUserId: userId,
+          fromSocketId: socket.id,
+          fromName: String(payload?.fromName || "Caller"),
+          conversationId: conversationId || undefined,
+          signal: payload?.signal,
+        });
+      },
+    );
+
+    socket.on("disconnect", () => {
+      const hostedPostId = socket.data.livePostId as string | undefined;
+      if (hostedPostId) {
+        removePublisher(socket.id, hostedPostId);
+      }
+    });
+  });
+
+  return io;
+}
+
+export function getIO() {
+  return io;
+}
+
+export function emitJobPending(job: Job & { posterName?: string; posterPhone?: string }) {
+  getIO()?.to("admins").emit("job:pending", { job });
+}
+
+export function emitJobReviewed(job: Job) {
+  getIO()?.to("admins").emit("job:reviewed", { job });
+  if (job.postedBy) {
+    getIO()?.to(`user:${job.postedBy}`).emit("job:status", { job });
+  }
+}
+
+export function emitLivePending(session: LiveSession) {
+  getIO()?.to("admins").emit("live:pending", { session });
+}
+
+export function emitLiveReviewed(session: LiveSession) {
+  getIO()?.to("admins").emit("live:reviewed", { session });
+  if (session.hostId) {
+    getIO()?.to(`user:${session.hostId}`).emit("live:status", { session });
+  }
+}
+
+export function emitLiveJoinRequest(request: LiveJoinRequest) {
+  getIO()?.to(`user:${request.hostId}`).emit("live:join-request", { request });
+}
+
+export function emitLiveJoinStatus(request: LiveJoinRequest) {
+  getIO()?.to(`user:${request.requesterId}`).emit("live:join-status", { request });
+  getIO()?.to(`user:${request.hostId}`).emit("live:join-updated", { request });
+}
+
+export type LiveStartedPayload = {
+  postId: string;
+  title: string;
+  body?: string;
+  type: string;
+  hostId: string;
+  hostName: string;
+  district: string;
+  createdAt: string;
+  isOnAir: boolean;
+};
+
+/** Notify connected locals that a reporter went live (single room — avoids duplicate events) */
+export function emitLiveStarted(payload: LiveStartedPayload) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  ioServer.to("locals").emit("live:started", { live: payload });
+}
+
+export function emitLiveEnded(payload: { postId: string; hostId: string; district?: string }) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  ioServer.to("locals").emit("live:ended", { live: payload });
+}
+
+/** Feed updates — locals see new/updated/removed posts without refresh */
+export function emitPostCreated(post: unknown) {
+  getIO()?.to("locals").emit("post:created", { post });
+}
+
+export function emitPostUpdated(post: unknown) {
+  getIO()?.to("locals").emit("post:updated", { post });
+}
+
+export function emitPostDeleted(payload: { postId: string }) {
+  getIO()?.to("locals").emit("post:deleted", { postId: payload.postId });
+}
+
+export function emitPostLiked(payload: {
+  postId: string;
+  userId: string;
+  liked: boolean;
+  likeCount: number;
+  recentAppreciations?: unknown;
+}) {
+  getIO()?.to("locals").emit("post:liked", payload);
+}
+
+export function emitPostCommented(payload: {
+  postId: string;
+  comment: unknown;
+  commentCount: number;
+}) {
+  getIO()?.to("locals").emit("post:commented", payload);
+}
+
+export function emitPostReported(payload: { postId: string; reportCount: number }) {
+  getIO()?.to("locals").emit("post:reported", payload);
+}
+
+export function emitChatMessage(payload: {
+  message: unknown;
+  memberIds: string[];
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  for (const uid of payload.memberIds) {
+    ioServer.to(`user:${uid}`).emit("chat:message", { message: payload.message });
+  }
+}
+
+export function emitChatMessageDeleted(payload: {
+  conversationId: string;
+  messageId: string;
+  scope: "me" | "everyone";
+  memberIds: string[];
+  deletedBy: string;
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  for (const uid of payload.memberIds) {
+    ioServer.to(`user:${uid}`).emit("chat:message-deleted", {
+      conversationId: payload.conversationId,
+      messageId: payload.messageId,
+      scope: payload.scope,
+      deletedBy: payload.deletedBy,
+    });
+  }
+}
+
+export function emitChatViewOnceOpened(payload: {
+  conversationId: string;
+  messageId: string;
+  openedBy: string;
+  memberIds: string[];
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  for (const uid of payload.memberIds) {
+    ioServer.to(`user:${uid}`).emit("chat:view-once-opened", {
+      conversationId: payload.conversationId,
+      messageId: payload.messageId,
+      openedBy: payload.openedBy,
+    });
+  }
+}
+
+export function emitChatConversation(payload: {
+  conversation: unknown;
+  memberIds: string[];
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  for (const uid of payload.memberIds) {
+    ioServer.to(`user:${uid}`).emit("chat:conversation", {
+      conversation: payload.conversation,
+    });
+  }
+}
+
+export function emitChatRead(payload: {
+  conversationId: string;
+  userId: string;
+  readAt: string;
+  memberIds: string[];
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  for (const uid of payload.memberIds) {
+    if (uid === payload.userId) continue;
+    ioServer.to(`user:${uid}`).emit("chat:read", {
+      conversationId: payload.conversationId,
+      userId: payload.userId,
+      readAt: payload.readAt,
+    });
+  }
+}
+
+export function emitChatRequest(payload: {
+  request: unknown;
+  toUserId: string;
+}) {
+  getIO()?.to(`user:${payload.toUserId}`).emit("chat:request", {
+    request: payload.request,
+  });
+}
+
+export function emitChatRequestResolved(payload: {
+  requestId: string;
+  status: "accepted" | "rejected";
+  fromUserId: string;
+  toUserId: string;
+  conversation?: unknown;
+}) {
+  const ioServer = getIO();
+  if (!ioServer) return;
+  const body = {
+    requestId: payload.requestId,
+    status: payload.status,
+    conversation: payload.conversation,
+  };
+  ioServer.to(`user:${payload.fromUserId}`).emit("chat:request-resolved", body);
+  ioServer.to(`user:${payload.toUserId}`).emit("chat:request-resolved", body);
+}

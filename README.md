@@ -1,0 +1,92 @@
+# Akasavani
+
+Hyperlocal social network for India — local news, circles, jobs, events, civic voice, and WhatsApp-style chat.
+
+## Project structure
+
+```
+Akasavani/
+├── frontend/          # Next.js 15 (UI) — http://localhost:3000
+│   └── src/modules/   # feed, chat, circles, jobs, events, civic, profile, admin, live
+├── backend/           # Express + Postgres + Socket.IO — http://localhost:5000
+│   └── src/modules/   # matching API modules + uploads/health
+├── STRUCTURE.md       # folder map
+└── README.md
+```
+
+## Quick start
+
+```bash
+# Backend
+cd backend
+npm install
+npm run db:setup   # creates DB_NAME=akasavani + schema + seed
+npm run dev
+
+# Frontend (new terminal)
+cd frontend
+npm install
+npm run dev
+```
+
+- Frontend: http://localhost:3000  
+- Backend health: `http://localhost:$PORT/api/health` (default **5000**; often **5001** if 5000 is taken — match `frontend/.env.local`)  
+
+### Database & API (backend/.env)
+
+Copy `backend/.env.example`. Minimum:
+
+```env
+DB_NAME=akasavani
+DB_USER=postgres
+DB_PASSWORD=root
+DB_HOST=localhost
+DB_PORT=5432
+PORT=5000
+NODE_ENV=development
+JWT_SECRET=change-me-to-a-long-random-secret-at-least-32-chars
+CORS_ORIGIN=http://localhost:3000,http://localhost:3001
+```
+
+### Frontend (frontend/.env.local)
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:5000/api
+```
+
+Optional TURN (improves video calls / live behind strict NATs) — set matching values on backend and `NEXT_PUBLIC_TURN_*` on frontend.
+
+## Features
+
+- **Feed** — local news swipe, photos/video, live & press meet  
+- **Chat** — DMs, requests, groups, attachments, view once, delete for me/everyone, clear chat, 1:1 video, themes & ringtones  
+- **Jobs / Events / Civic** — district boards with moderation  
+- **Circles** — local communities  
+- **Admin** — approve jobs/live, reporters, reports  
+
+## Production checklist
+
+```bash
+# Backend
+cd backend && npm run migrate && npm run build && NODE_ENV=production npm start
+
+# Frontend
+cd frontend && npm run build && npm start
+```
+
+Before going live:
+
+1. Set a strong `JWT_SECRET` (32+ chars) — server refuses to boot in production without it  
+2. Set `CORS_ORIGIN` to your real HTTPS origins only  
+3. Media URLs are HMAC-signed when `NODE_ENV=production` (or `PROTECT_UPLOADS=true`)  
+4. Configure TURN for reliable WebRTC  
+5. Use a managed Postgres and reverse proxy (HTTPS)  
+
+## Scripts
+
+| Command | Where | What |
+|---------|--------|------|
+| `npm run dev` | frontend or backend | Start that app in development |
+| `npm run migrate` | backend | Schema + versioned migrations |
+| `npm run seed` | backend | Demo users/data |
+| `npm run build` | frontend or backend | Production build |

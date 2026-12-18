@@ -1,0 +1,16 @@
+node_modules/
+.next/
+dist/
+build/
+out/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+coverage/
+*.tsbuildinfo
+.vercel
+backend/data/*.json
+backend/data/uploads/
+!backend/data/.gitkeep

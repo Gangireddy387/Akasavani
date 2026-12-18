@@ -1,0 +1,77 @@
+import cors from "cors";
+import express from "express";
+import helmet from "helmet";
+import path from "path";
+import { fileURLToPath } from "url";
+import { env } from "./config/env.js";
+import { registerModules } from "./modules/index.js";
+import { apiRateLimit } from "./shared/middleware/rateLimit.js";
+import { uploadGuard } from "./shared/middleware/uploadGuard.js";
+import { signJsonMediaPayload } from "./shared/security/signJsonMedia.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const uploadsPath = path.resolve(__dirname, "../data/uploads");
+
+export function createApp() {
+  const app = express();
+
+  app.disable("x-powered-by");
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      contentSecurityPolicy: false,
+    }),
+  );
+
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin) {
+          return cb(null, env.corsAllowNoOrigin);
+        }
+        if (env.corsOrigins.includes(origin)) return cb(null, true);
+        return cb(new Error(`CORS blocked: ${origin}`));
+      },
+      credentials: true,
+    }),
+  );
+
+  app.use(express.json({ limit: "8mb" }));
+  app.use("/api", apiRateLimit);
+
+  // Sign /uploads URLs in JSON so protected media still works in <img>/<video>
+  app.use((req, res, next) => {
+    if (!env.protectUploads) return next();
+    const original = res.json.bind(res);
+    res.json = ((body: unknown) => original(signJsonMediaPayload(body))) as typeof res.json;
+    next();
+  });
+
+  app.use("/uploads", uploadGuard, express.static(uploadsPath, {
+    fallthrough: false,
+    maxAge: env.isProd ? "1h" : 0,
+  }));
+
+  registerModules(app);
+
+  app.use(
+    (
+      err: Error,
+      _req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction,
+    ) => {
+      if (err?.message?.startsWith("CORS blocked")) {
+        return res.status(403).json({ error: "Origin not allowed" });
+      }
+      console.error(err);
+      return res.status(500).json({ error: "Server error" });
+    },
+  );
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: "Not found" });
+  });
+
+  return app;
+}

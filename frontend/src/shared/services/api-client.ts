@@ -1,0 +1,641 @@
+import type {
+  ActionLocation,
+  ChatConversation,
+  ChatMessage,
+  ChatPerson,
+  ChatRequest,
+  Circle,
+  CivicReport,
+  EventItem,
+  Job,
+  LiveJoinRequest,
+  LiveSession,
+  Post,
+  User,
+} from "@/shared/types/models";
+
+export type {
+  ActionLocation,
+  ChatConversation,
+  ChatMessage,
+  ChatPerson,
+  ChatRequest,
+  Circle,
+  CivicReport,
+  EventItem,
+  Job,
+  LiveJoinRequest,
+  LiveSession,
+  Locale,
+  Location,
+  Post,
+  User,
+} from "@/shared/types/models";
+
+export type ClientLocation = {
+  lat?: number;
+  lng?: number;
+  label?: string;
+};
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+function authHeaders(token?: string | null): HeadersInit {
+  const headers: HeadersInit = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+function errorMessage(data: unknown, fallback = "Request failed"): string {
+  if (!data || typeof data !== "object") return fallback;
+  const err = (data as { error?: unknown; message?: unknown }).error;
+  const msg = (data as { message?: unknown }).message;
+  if (typeof err === "string") return err;
+  if (typeof msg === "string") return msg;
+  if (err && typeof err === "object") {
+    const flat = err as {
+      formErrors?: string[];
+      fieldErrors?: Record<string, string[] | undefined>;
+    };
+    const fields = Object.entries(flat.fieldErrors || {})
+      .flatMap(([key, vals]) => (vals || []).map((v) => `${key}: ${v}`));
+    const parts = [...(flat.formErrors || []), ...fields].filter(Boolean);
+    if (parts.length) return parts.join(" · ");
+  }
+  return fallback;
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(errorMessage(data));
+  }
+  return data as T;
+}
+
+/** Central HTTP client — used by every feature module */
+export const api = {
+  health: () => request<{ ok: boolean }>("/health"),
+
+  radioSearch: (q: string) =>
+    request<{
+      hits: Array<{
+        id: string;
+        title: string;
+        subtitle: string;
+        type: string;
+        url: string;
+        placeId?: string;
+        country?: string;
+      }>;
+    }>(`/radio/search?q=${encodeURIComponent(q)}`),
+
+
+  login: (phone: string, password: string, location?: ClientLocation | null) =>
+    request<{ token: string; user: User }>("/auth/login", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ phone, password, location: location || undefined }),
+    }),
+
+  register: (payload: Record<string, string>, location?: ClientLocation | null) =>
+    request<{ token: string; user: User }>("/auth/register", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ ...payload, location: location || undefined }),
+    }),
+
+  me: (token: string) =>
+    request<{ user: User }>("/auth/me", { headers: authHeaders(token) }),
+
+  updateProfile: (
+    token: string,
+    payload: {
+      name: string;
+      bio?: string;
+      avatar?: string;
+      state: string;
+      district: string;
+      mandal?: string;
+      village?: string;
+      language?: string;
+      chatTheme?: string;
+      chatPeopleScope?: "village" | "mandal" | "district";
+      chatMessagePrivacy?: "everyone" | "contacts" | "nobody";
+      chatReadReceipts?: boolean;
+      chatShowAbout?: boolean;
+      chatShowPhoto?: boolean;
+      chatRingtone?: string;
+      location?: ClientLocation | null;
+    },
+  ) =>
+    request<{ user: User }>("/auth/me", {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({
+        ...payload,
+        location: payload.location || undefined,
+      }),
+    }),
+
+  posts: (token?: string | null, query = "") =>
+    request<{ posts: Post[] }>(`/posts${query}`, { headers: authHeaders(token) }),
+
+  createPost: (
+    token: string,
+    body: {
+      title: string;
+      body: string;
+      type?: string;
+      language?: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+      circleId?: string;
+    },
+  ) =>
+    request<{ post: Post }>("/posts", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  updatePostMedia: (
+    token: string,
+    id: string,
+    body: { mediaUrl: string; title?: string; body?: string },
+  ) =>
+    request<{ post: Post }>(`/posts/${id}/media`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  endLivePost: (token: string, id: string) =>
+    request<{ post: Post; message?: string }>(`/posts/${id}/end-live`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  deleteOwnPost: (token: string, id: string) =>
+    request<{ ok: boolean; postId: string }>(`/posts/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  requestJoinLive: (token: string, postId: string, note?: string) =>
+    request<{ request: LiveJoinRequest; message?: string }>(`/posts/${postId}/join-request`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ note }),
+    }),
+
+  liveJoinRequests: (token: string, postId: string) =>
+    request<{ requests: LiveJoinRequest[]; isHost: boolean }>(
+      `/posts/${postId}/join-requests`,
+      { headers: authHeaders(token) },
+    ),
+
+  setJoinRequestStatus: (
+    token: string,
+    postId: string,
+    requestId: string,
+    status: "approved" | "rejected",
+  ) =>
+    request<{ request: LiveJoinRequest }>(`/posts/${postId}/join-requests/${requestId}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status }),
+    }),
+
+  uploadImage: (token: string, dataUrl: string, filename?: string) =>
+    request<{ url: string; file: string }>("/uploads", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ dataUrl, filename }),
+    }),
+
+  uploadMedia: async (token: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${API_URL}/uploads/media`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(errorMessage(data, "Upload failed"));
+    }
+    return data as { url: string; file: string; kind: "image" | "video"; mime?: string };
+  },
+
+  uploadChatFile: async (token: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${API_URL}/uploads/chat`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(errorMessage(data, "Upload failed"));
+    }
+    return data as {
+      url: string;
+      absoluteUrl?: string;
+      file: string;
+      name: string;
+      kind: "image" | "video" | "file";
+      mime?: string;
+      size?: number;
+    };
+  },
+
+  likePost: (token: string, id: string, location?: ClientLocation | null) =>
+    request<{
+      likedByMe: boolean;
+      likeCount: number;
+      likedFrom?: ActionLocation | null;
+      recentAppreciations?: ActionLocation[];
+    }>(`/posts/${id}/like`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ location: location || undefined }),
+    }),
+
+  reportPost: (token: string, id: string, location?: ClientLocation | null) =>
+    request<{
+      ok: boolean;
+      message?: string;
+      reportedFrom?: ActionLocation | null;
+    }>(`/posts/${id}/report`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ location: location || undefined }),
+    }),
+
+  commentPost: (token: string, id: string, body: string) =>
+    request<{
+      comment: { id: string; authorId: string; body: string; createdAt: string };
+      commentCount?: number;
+    }>(`/posts/${id}/comments`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ body }),
+    }),
+
+  circles: (query = "") => request<{ circles: Circle[] }>(`/circles${query}`),
+
+  circlePosts: (id: string) =>
+    request<{ posts: Post[] }>(`/circles/${id}/posts`),
+
+  createCircle: (
+    token: string,
+    body: {
+      name: string;
+      description: string;
+      category: string;
+      region?: string;
+    },
+  ) =>
+    request<{ circle: Circle }>("/circles", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  joinCircle: (token: string, id: string) =>
+    request<{ joined: boolean }>(`/circles/${id}/join`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  chatPeople: (token: string, q = "") => {
+    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
+    return request<{ people: ChatPerson[] }>(`/chat/people${qs}`, {
+      headers: authHeaders(token),
+    });
+  },
+
+  chatConversations: (token: string) =>
+    request<{ conversations: ChatConversation[] }>("/chat/conversations", {
+      headers: authHeaders(token),
+    }),
+
+  chatOpenDirect: (token: string, userId: string, note = "") =>
+    request<{
+      status: "open" | "pending" | "incoming";
+      conversation?: ChatConversation;
+      request?: ChatRequest;
+      requestId?: string;
+      message?: string;
+    }>("/chat/conversations/direct", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ userId, note }),
+    }),
+
+  chatRequests: (token: string) =>
+    request<{ requests: ChatRequest[] }>("/chat/requests", {
+      headers: authHeaders(token),
+    }),
+
+  chatAcceptRequest: (token: string, id: string) =>
+    request<{ conversation: ChatConversation; status: "accepted" }>(
+      `/chat/requests/${id}/accept`,
+      { method: "POST", headers: authHeaders(token) },
+    ),
+
+  chatRejectRequest: (token: string, id: string) =>
+    request<{ status: "rejected" }>(`/chat/requests/${id}/reject`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  chatCreateGroup: (token: string, title: string, memberIds: string[]) =>
+    request<{ conversation: ChatConversation }>("/chat/conversations/group", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ title, memberIds }),
+    }),
+
+  chatMessages: (token: string, conversationId: string) =>
+    request<{ messages: ChatMessage[] }>(
+      `/chat/conversations/${conversationId}/messages`,
+      { headers: authHeaders(token) },
+    ),
+
+  chatMarkRead: (token: string, conversationId: string) =>
+    request<{ ok: boolean; readAt: string }>(
+      `/chat/conversations/${conversationId}/read`,
+      { method: "POST", headers: authHeaders(token) },
+    ),
+
+  chatClearHistory: (token: string, conversationId: string) =>
+    request<{ ok: boolean; conversation: ChatConversation }>(
+      `/chat/conversations/${conversationId}/clear`,
+      { method: "POST", headers: authHeaders(token) },
+    ),
+
+  chatDeleteMessage: (
+    token: string,
+    conversationId: string,
+    messageId: string,
+    scope: "me" | "everyone",
+  ) =>
+    request<{ ok: boolean; scope: "me" | "everyone"; messageId: string }>(
+      `/chat/conversations/${conversationId}/messages/${messageId}?scope=${scope}`,
+      { method: "DELETE", headers: authHeaders(token) },
+    ),
+
+  chatSendMessage: (
+    token: string,
+    conversationId: string,
+    body: string,
+    attachment?: {
+      url: string;
+      name?: string;
+      kind: "image" | "video" | "file";
+      mime?: string;
+    },
+    viewOnce = false,
+  ) =>
+    request<{ message: ChatMessage }>(
+      `/chat/conversations/${conversationId}/messages`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify({
+          body,
+          attachmentUrl: attachment?.url,
+          attachmentName: attachment?.name,
+          attachmentKind: attachment?.kind,
+          attachmentMime: attachment?.mime,
+          viewOnce,
+        }),
+      },
+    ),
+
+  chatOpenViewOnce: (token: string, conversationId: string, messageId: string) =>
+    request<{
+      ok: boolean;
+      opened?: boolean;
+      attachmentUrl?: string | null;
+      attachmentName?: string | null;
+      attachmentKind?: string | null;
+      attachmentMime?: string | null;
+    }>(`/chat/conversations/${conversationId}/messages/${messageId}/view-once`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  jobs: (query = "") => request<{ jobs: Job[] }>(`/jobs${query}`),
+
+  createJob: (
+    token: string,
+    body: {
+      title: string;
+      company: string;
+      salary?: string;
+      description: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ job: Job; message?: string }>("/jobs", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  events: (query = "") => request<{ events: EventItem[] }>(`/events${query}`),
+
+  createEvent: (
+    token: string,
+    body: {
+      title: string;
+      description: string;
+      venue: string;
+      startsAt: string;
+      endsAt?: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ event: EventItem }>("/events", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  civic: (query = "") => request<{ reports: CivicReport[] }>(`/civic${query}`),
+
+  createCivic: (
+    token: string,
+    body: {
+      title: string;
+      description: string;
+      category: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ report: CivicReport }>("/civic", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  updateCivicStatus: (token: string, id: string, status: string) =>
+    request<{ report: CivicReport }>(`/civic/${id}/status`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status }),
+    }),
+
+  adminUsers: (token: string, query = "") =>
+    request<{ users: User[] }>(`/admin/users${query}`, {
+      headers: authHeaders(token),
+    }),
+
+  createReporter: (
+    token: string,
+    payload: {
+      name: string;
+      phone: string;
+      password: string;
+      state?: string;
+      district?: string;
+      mandal?: string;
+      village?: string;
+      language?: string;
+      role?: string;
+    },
+  ) =>
+    request<{ user: User }>("/admin/reporters", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(payload),
+    }),
+
+  setUserRole: (token: string, id: string, role: string) =>
+    request<{ user: User }>(`/admin/users/${id}/role`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ role }),
+    }),
+
+  adminReports: (token: string) =>
+    request<{
+      reports: Array<{
+        postId: string;
+        title: string;
+        body: string;
+        mediaUrl?: string | null;
+        district: string;
+        reportCount: number;
+        hidden: boolean;
+        createdAt: string;
+        authorName: string;
+        authorPhone: string;
+        latestReason?: string | null;
+      }>;
+    }>("/admin/reports", { headers: authHeaders(token) }),
+
+  hidePost: (token: string, id: string, hidden = true) =>
+    request<{ ok: boolean; postId: string; hidden: boolean; title: string }>(
+      `/admin/posts/${id}/hide`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify({ hidden }),
+      },
+    ),
+
+  deletePost: (token: string, id: string) =>
+    request<{ ok: boolean; postId: string }>(`/admin/posts/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  adminJobs: (token: string, query = "?status=pending") =>
+    request<{
+      jobs: Array<
+        Job & {
+          posterName?: string;
+          posterPhone?: string;
+          status: "pending" | "approved" | "rejected";
+        }
+      >;
+    }>(`/admin/jobs${query}`, { headers: authHeaders(token) }),
+
+  setJobStatus: (token: string, id: string, status: "approved" | "rejected" | "pending") =>
+    request<{ job: Job }>(`/admin/jobs/${id}/status`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status }),
+    }),
+
+  liveSessions: (query = "?status=upcoming") =>
+    request<{ sessions: LiveSession[] }>(`/live${query}`),
+
+  myLiveSessions: (token: string) =>
+    request<{ sessions: LiveSession[] }>("/live/mine", {
+      headers: authHeaders(token),
+    }),
+
+  createLiveSession: (
+    token: string,
+    body: {
+      kind: "live" | "press_meet";
+      title: string;
+      description?: string;
+      scheduledAt: string;
+    },
+  ) =>
+    request<{ session: LiveSession; message?: string }>("/live", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  startLiveSession: (token: string, id: string, mediaUrl: string) =>
+    request<{ session: LiveSession; postId: string }>(`/live/${id}/start`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ mediaUrl }),
+    }),
+
+  endLiveSession: (token: string, id: string) =>
+    request<{ session: LiveSession }>(`/live/${id}/end`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({}),
+    }),
+
+  cancelLiveSession: (token: string, id: string) =>
+    request<{ session: LiveSession }>(`/live/${id}/cancel`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({}),
+    }),
+
+  adminLiveSessions: (token: string, query = "?status=pending") =>
+    request<{ sessions: LiveSession[] }>(`/admin/live-sessions${query}`, {
+      headers: authHeaders(token),
+    }),
+
+  setLiveSessionStatus: (
+    token: string,
+    id: string,
+    status: "approved" | "rejected" | "pending",
+    reviewNote?: string,
+  ) =>
+    request<{ session: LiveSession }>(`/admin/live-sessions/${id}/status`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status, reviewNote }),
+    }),
+};

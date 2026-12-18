@@ -1,0 +1,160 @@
+export type Locale = "en" | "te" | "hi";
+
+export interface Location {
+  state: string;
+  district: string;
+  mandal: string;
+  village: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  phone: string;
+  passwordHash: string;
+  avatar?: string;
+  bio?: string;
+  chatTheme?: string;
+  /** Who appears in People list: village | mandal | district */
+  chatPeopleScope?: "village" | "mandal" | "district";
+  chatMessagePrivacy?: "everyone" | "contacts" | "nobody";
+  chatReadReceipts?: boolean;
+  chatShowAbout?: boolean;
+  chatShowPhoto?: boolean;
+  chatRingtone?: string;
+  location: Location;
+  language: Locale;
+  verified: boolean;
+  role: "citizen" | "reporter" | "admin" | "super_admin" | "politician";
+  joinedCircleIds: string[];
+  createdAt: string;
+  lastLat?: number | null;
+  lastLng?: number | null;
+  lastLocationLabel?: string | null;
+  lastLoginAt?: string | null;
+}
+
+export type PostType = "news" | "incident" | "job" | "event" | "civic" | "general";
+
+export interface Post {
+  id: string;
+  authorId: string;
+  circleId?: string;
+  type: PostType;
+  title: string;
+  body: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  location: Location;
+  language: Locale;
+  likes: string[];
+  comments: Comment[];
+  reportCount: number;
+  verifiedLocal: boolean;
+  createdAt: string;
+}
+
+export interface Comment {
+  id: string;
+  authorId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface Circle {
+  id: string;
+  name: string;
+  description: string;
+  category: "politician" | "party" | "celebrity" | "community" | "civic";
+  coverUrl?: string;
+  memberCount: number;
+  verified: boolean;
+  region: string;
+}
+
+export interface Job {
+  id: string;
+  title: string;
+  company: string;
+  location: Location;
+  salary?: string;
+  description: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  status: "pending" | "approved" | "rejected";
+  postedBy: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+}
+
+export interface EventItem {
+  id: string;
+  title: string;
+  description: string;
+  location: Location;
+  venue: string;
+  startsAt: string;
+  endsAt?: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  organizerId: string;
+  createdAt: string;
+}
+
+export interface CivicReport {
+  id: string;
+  userId: string;
+  category: "roads" | "water" | "electricity" | "sanitation" | "safety" | "other";
+  title: string;
+  description: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  location: Location;
+  status: "open" | "in_progress" | "resolved";
+  createdAt: string;
+}
+
+export interface LiveJoinRequest {
+  id: string;
+  postId: string;
+  requesterId: string;
+  hostId: string;
+  status: "pending" | "approved" | "rejected" | "cancelled";
+  note?: string;
+  createdAt: string;
+  reviewedAt?: string;
+  requesterName?: string;
+  requesterPhone?: string;
+}
+
+/** Unified Live broadcast + Press meet schedule */
+export interface LiveSession {
+  id: string;
+  hostId: string;
+  kind: "live" | "press_meet";
+  title: string;
+  description: string;
+  scheduledAt: string;
+  status: "pending" | "approved" | "rejected" | "live" | "ended" | "cancelled";
+  mediaUrl?: string;
+  postId?: string;
+  location: Location;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNote?: string;
+  startedAt?: string;
+  endedAt?: string;
+  createdAt: string;
+  hostName?: string;
+  hostPhone?: string;
+}
+
+export interface DbShape {
+  users: User[];
+  posts: Post[];
+  circles: Circle[];
+  jobs: Job[];
+  events: EventItem[];
+  civicReports: CivicReport[];
+}

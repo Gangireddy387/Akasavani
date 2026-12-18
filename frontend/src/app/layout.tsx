@@ -1,0 +1,47 @@
+import type { Metadata, Viewport } from "next";
+import { AuthProvider } from "@/shared/providers/AuthProvider";
+import { AppearanceProvider } from "@/shared/providers/AppearanceProvider";
+import { ChatCallProvider } from "@/shared/providers/ChatCallProvider";
+import { RealtimeProvider } from "@/shared/providers/RealtimeProvider";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "Akasavani — Local voices across India",
+  description:
+    "Hyperlocal social network for news, circles, jobs, events, and civic action — built for every district in India.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+  themeColor: "#0a3540",
+};
+
+const appearanceBoot = `(function(){try{var ok={coastal:1,monsoon:1,harbor:1,leaf:1,classic:1,ocean:1,dusk:1,warm:1,night:1};var a=localStorage.getItem('akasavani_appearance');var s=localStorage.getItem('akasavani_scheme');document.documentElement.setAttribute('data-appearance',ok[a]?a:'coastal');document.documentElement.setAttribute('data-scheme',s==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-appearance','coastal');document.documentElement.setAttribute('data-scheme','light');}})();`;
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" data-appearance="coastal" data-scheme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: appearanceBoot }} />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&display=swap"
+          rel="stylesheet"
+        />
+      </head>
+      <body>
+        <AppearanceProvider>
+          <AuthProvider>
+            <RealtimeProvider>
+              <ChatCallProvider>{children}</ChatCallProvider>
+            </RealtimeProvider>
+          </AuthProvider>
+        </AppearanceProvider>
+      </body>
+    </html>
+  );
+}

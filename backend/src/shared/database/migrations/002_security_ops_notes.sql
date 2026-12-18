@@ -1,0 +1,3 @@
+-- Placeholder versioned migration slot (idempotent).
+-- Future additive changes should land here as 003_*.sql, 004_*.sql, …
+SELECT 1;
