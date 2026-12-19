@@ -1,7 +1,7 @@
 import { io, type Socket } from "socket.io-client";
 
 function socketBaseUrl() {
-  const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
+  const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
   return api.replace(/\/api\/?$/, "");
 }
 
