@@ -1,3 +1,6 @@
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
+
 export type ShareModule =
   | "post"
   | "job"
@@ -15,14 +18,20 @@ const MODULE_PATH: Record<ShareModule, string> = {
   civic: "/app/civic",
 };
 
-const MODULE_LABEL: Record<ShareModule, string> = {
-  post: "Local news",
-  job: "Jobs",
-  event: "Events",
-  alert: "Alerts",
-  classified: "Classifieds",
-  civic: "Civic",
+const MODULE_LABEL_KEY: Record<ShareModule, "shareLocalNews" | "shareJobs" | "shareEvents" | "shareAlerts" | "shareClassifieds" | "shareCivic"> = {
+  post: "shareLocalNews",
+  job: "shareJobs",
+  event: "shareEvents",
+  alert: "shareAlerts",
+  classified: "shareClassifieds",
+  civic: "shareCivic",
 };
+
+function shareLocale(): Locale {
+  if (typeof window === "undefined") return "en";
+  const stored = localStorage.getItem("akasavani_locale");
+  return stored === "te" || stored === "hi" ? stored : "en";
+}
 
 /** Build a WhatsApp share URL (works on mobile + desktop wa.me). */
 function whatsappShareUrl(text: string) {
@@ -41,9 +50,13 @@ function getAppOrigin() {
 }
 
 /** District-branded line used in WhatsApp footers. */
-export function districtBrandLine(district?: string | null, module?: ShareModule) {
+export function districtBrandLine(
+  district?: string | null,
+  module?: ShareModule,
+  locale: Locale = shareLocale(),
+) {
   const place = String(district || "").trim();
-  const channel = module ? MODULE_LABEL[module] : null;
+  const channel = module ? t(locale, MODULE_LABEL_KEY[module]) : null;
   if (place && channel) return `Akasavani · ${place} · ${channel}`;
   if (place) return `Akasavani · ${place}`;
   if (channel) return `Akasavani · ${channel}`;

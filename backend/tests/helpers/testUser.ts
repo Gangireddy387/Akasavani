@@ -81,7 +81,7 @@ export function bearer(token: string): { Authorization: string } {
   return { Authorization: `Bearer ${token}` };
 }
 
-/** Promote a test user so feed POST succeeds (reporters may publish). */
+/** Change a test user's role (live, alerts, and circles still need elevated roles). */
 export async function setUserRole(userId: string, role: string): Promise<void> {
   await query(
     `UPDATE users SET role = $2, role_status = 'none', requested_role = NULL WHERE id = $1`,

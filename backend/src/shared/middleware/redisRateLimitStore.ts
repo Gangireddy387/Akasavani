@@ -35,9 +35,11 @@ export function createRedisRateLimitStore(prefix: string): Store | undefined {
         };
       } catch (err) {
         logger.warn({ err, key: fullKey }, "redis rate-limit increment failed");
-        // Fail open for this hit — memory store is not swapped mid-flight;
-        // returning a low count avoids locking everyone out on Redis blips.
-        return { totalHits: 1, resetTime: new Date(Date.now() + windowMs) };
+        // Fail closed: treat the hit as over-budget so Redis outages cannot bypass limits.
+        return {
+          totalHits: Number.MAX_SAFE_INTEGER,
+          resetTime: new Date(Date.now() + windowMs),
+        };
       }
     },
 

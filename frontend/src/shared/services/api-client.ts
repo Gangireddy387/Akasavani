@@ -6,6 +6,7 @@ import type {
   ChatRequest,
   Circle,
   CivicReport,
+  CivicReportUpdate,
   EventItem,
   Job,
   LiveJoinRequest,
@@ -22,6 +23,7 @@ export type {
   ChatRequest,
   Circle,
   CivicReport,
+  CivicReportUpdate,
   EventItem,
   Job,
   LiveJoinRequest,
@@ -49,6 +51,7 @@ export type NotificationItem = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
 export const REFRESH_TOKEN_STORAGE_KEY = "akasavani_refresh";
+const REFRESH_HEADER = "X-Akasavani-Refresh";
 
 type ApiAuthBridge = {
   getAccessToken: () => string | null;
@@ -77,26 +80,26 @@ async function refreshAccessToken(): Promise<boolean> {
 
   refreshInFlight = (async () => {
     const refreshToken = authBridge?.getRefreshToken();
-    if (!refreshToken) {
-      authBridge?.onSessionExpired();
-      return false;
-    }
     try {
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ refreshToken }),
+        credentials: "include",
+        headers: {
+          ...authHeaders(),
+          [REFRESH_HEADER]: "1",
+        },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       });
       const data = (await res.json().catch(() => ({}))) as {
         token?: string;
         refreshToken?: string;
         error?: string;
       };
-      if (!res.ok || !data.token || !data.refreshToken) {
+      if (!res.ok || !data.token) {
         authBridge?.onSessionExpired();
         return false;
       }
-      authBridge?.onTokensRefreshed(data.token, data.refreshToken);
+      authBridge?.onTokensRefreshed(data.token, data.refreshToken || "");
       return true;
     } catch {
       authBridge?.onSessionExpired();
@@ -136,13 +139,16 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     ...authHeaders(token),
     ...((fetchOpts.headers as Record<string, string> | undefined) ?? {}),
   };
-  const res = await fetch(`${API_URL}${path}`, { ...fetchOpts, headers });
+  const res = await fetch(`${API_URL}${path}`, {
+    ...fetchOpts,
+    credentials: "include",
+    headers,
+  });
   const data = await res.json().catch(() => ({}));
   if (
     res.status === 401 &&
     token &&
     !_authRetry &&
-    authBridge?.getRefreshToken() &&
     !path.startsWith("/auth/refresh")
   ) {
     const ok = await refreshAccessToken();
@@ -175,11 +181,11 @@ export const api = {
     }),
 
 
-  refresh: (refreshToken: string) =>
+  refresh: (refreshToken?: string) =>
     request<{ token: string; refreshToken: string }>("/auth/refresh", {
       method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ refreshToken }),
+      headers: { ...authHeaders(), [REFRESH_HEADER]: "1" },
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
     }),
 
   logout: (token: string, refreshToken?: string | null) =>
@@ -190,10 +196,33 @@ export const api = {
     }),
 
   login: (email: string, password: string, location?: ClientLocation | null) =>
-    request<{ token: string; refreshToken: string; user: User }>("/auth/login", {
+    request<{
+      token?: string;
+      refreshToken?: string;
+      user?: User;
+      mfaRequired?: boolean;
+      challengeId?: string;
+      email?: string;
+      message?: string;
+    }>("/auth/login", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ email, password, location: location || undefined }),
+    }),
+
+  verifyAdminMfa: (
+    challengeId: string,
+    code: string,
+    location?: ClientLocation | null,
+  ) =>
+    request<{ token: string; refreshToken: string; user: User }>("/auth/mfa/verify", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        challengeId,
+        code,
+        location: location || undefined,
+      }),
     }),
 
   requestLoginOtp: (email: string) =>
@@ -225,11 +254,68 @@ export const api = {
       }),
     }),
 
+  requestRegisterOtp: (email: string) =>
+    request<{
+      ok: boolean;
+      email: string;
+      delivered: boolean;
+      expiresInSec: number;
+      message?: string;
+    }>("/auth/otp/request", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ email, purpose: "register" }),
+    }),
+
   register: (payload: Record<string, string>, location?: ClientLocation | null) =>
     request<{ token: string; refreshToken: string; user: User }>("/auth/register", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ ...payload, location: location || undefined }),
+    }),
+
+  requestPasswordReset: (email: string) =>
+    request<{ ok: boolean; delivered: boolean; message?: string }>("/auth/password/forgot", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ email }),
+    }),
+
+  resetPassword: (email: string, code: string, password: string) =>
+    request<{ ok: boolean }>("/auth/password/reset", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ email, code, password }),
+    }),
+
+  changePassword: (token: string, currentPassword: string, newPassword: string) =>
+    request<{ ok: boolean; token: string; refreshToken: string }>("/auth/password/change", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  requestPhoneOtp: (phone: string) =>
+    request<{
+      ok: boolean;
+      delivered: boolean;
+      expiresInSec?: number;
+      message?: string;
+    }>("/auth/phone-otp/request", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ phone }),
+    }),
+
+  verifyPhoneOtp: (phone: string, code: string, location?: ClientLocation | null) =>
+    request<{ token: string; refreshToken: string; user: User }>("/auth/phone-otp/verify", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        phone,
+        code,
+        location: location || undefined,
+      }),
     }),
 
   me: (token: string) =>
@@ -378,6 +464,7 @@ export const api = {
     form.append("file", file);
     const res = await fetch(`${API_URL}/uploads/media`, {
       method: "POST",
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
     });
@@ -393,6 +480,7 @@ export const api = {
     form.append("file", file);
     const res = await fetch(`${API_URL}/uploads/chat`, {
       method: "POST",
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       body: form,
     });
@@ -430,7 +518,12 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  reportPost: (token: string, id: string, location?: ClientLocation | null) =>
+  reportPost: (
+    token: string,
+    id: string,
+    location?: ClientLocation | null,
+    reason?: string,
+  ) =>
     request<{
       ok: boolean;
       message?: string;
@@ -438,7 +531,7 @@ export const api = {
     }>(`/posts/${id}/report`, {
       method: "POST",
       headers: authHeaders(token),
-      body: JSON.stringify({ location: location || undefined }),
+      body: JSON.stringify({ location: location || undefined, reason: reason || undefined }),
     }),
 
   commentPost: (token: string, id: string, body: string) =>
@@ -452,14 +545,20 @@ export const api = {
     }),
 
   circles: (token: string | null | undefined, query = "") =>
-    request<{ circles: Circle[] }>(`/circles${query}`, {
-      headers: authHeaders(token),
-    }),
+    request<{ circles: Circle[]; nextCursor?: string | null; hasMore?: boolean }>(
+      `/circles${query}`,
+      {
+        headers: authHeaders(token),
+      },
+    ),
 
-  circlePosts: (token: string, id: string) =>
-    request<{ posts: Post[] }>(`/circles/${id}/posts`, {
-      headers: authHeaders(token),
-    }),
+  circlePosts: (token: string, id: string, query = "") =>
+    request<{ posts: Post[]; nextCursor?: string | null; hasMore?: boolean }>(
+      `/circles/${id}/posts${query}`,
+      {
+        headers: authHeaders(token),
+      },
+    ),
 
   createCircle: (
     token: string,
@@ -482,17 +581,33 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  chatPeople: (token: string, q = "") => {
-    const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "";
-    return request<{ people: ChatPerson[] }>(`/chat/people${qs}`, {
+  chatPeople: (token: string, q = "", query = "") => {
+    const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+    if (q.trim()) params.set("q", q.trim());
+    const qs = params.toString();
+    return request<{
+      people: ChatPerson[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/chat/people${qs ? `?${qs}` : ""}`, {
       headers: authHeaders(token),
     });
   },
 
-  chatConversations: (token: string) =>
-    request<{ conversations: ChatConversation[] }>("/chat/conversations", {
+  chatConversations: (token: string, query = "") =>
+    request<{
+      conversations: ChatConversation[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/chat/conversations${query}`, {
       headers: authHeaders(token),
     }),
+
+  chatConversation: (token: string, conversationId: string) =>
+    request<{ conversation: ChatConversation }>(
+      `/chat/conversations/${conversationId}`,
+      { headers: authHeaders(token) },
+    ),
 
   chatOpenDirect: (token: string, userId: string, note = "") =>
     request<{
@@ -531,6 +646,29 @@ export const api = {
       body: JSON.stringify({ title, memberIds }),
     }),
 
+  chatRenameGroup: (token: string, conversationId: string, title: string) =>
+    request<{ conversation: ChatConversation }>(`/chat/conversations/${conversationId}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ title }),
+    }),
+
+  chatAddGroupMembers: (token: string, conversationId: string, memberIds: string[]) =>
+    request<{ conversation: ChatConversation }>(
+      `/chat/conversations/${conversationId}/members`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify({ memberIds }),
+      },
+    ),
+
+  chatRemoveGroupMember: (token: string, conversationId: string, userId: string) =>
+    request<{ ok: boolean; left: boolean; conversation: ChatConversation | null }>(
+      `/chat/conversations/${conversationId}/members/${userId}`,
+      { method: "DELETE", headers: authHeaders(token) },
+    ),
+
   chatMessages: (token: string, conversationId: string, query = "") =>
     request<{
       messages: ChatMessage[];
@@ -551,6 +689,21 @@ export const api = {
     request<{ ok: boolean; conversation: ChatConversation }>(
       `/chat/conversations/${conversationId}/clear`,
       { method: "POST", headers: authHeaders(token) },
+    ),
+
+  chatReportMessage: (
+    token: string,
+    conversationId: string,
+    messageId: string,
+    reason?: string,
+  ) =>
+    request<{ ok: boolean; messageId: string }>(
+      `/chat/conversations/${conversationId}/messages/${messageId}/report`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+        body: JSON.stringify({ reason: reason || "spam" }),
+      },
     ),
 
   chatDeleteMessage: (
@@ -627,14 +780,40 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  applyJob: (token: string, jobId: string, note = "") =>
+    request<{ ok: boolean; message?: string }>(`/jobs/${jobId}/apply`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ note }),
+    }),
+
+  myJobs: (token: string) =>
+    request<{ jobs: Job[] }>("/jobs/mine", {
+      headers: authHeaders(token),
+    }),
+
+  jobApplications: (token: string, jobId: string) =>
+    request<{
+      applications: Array<{
+        id: string;
+        userId: string;
+        name: string;
+        note: string;
+        createdAt: string;
+      }>;
+    }>(`/jobs/${jobId}/applications`, {
+      headers: authHeaders(token),
+    }),
+
   alerts: (
     token: string | null | undefined,
-    opts?: { district?: string; mandal?: string; village?: string },
+    opts?: { district?: string; mandal?: string; village?: string; cursor?: string },
   ) => {
     const params = new URLSearchParams();
     if (opts?.district) params.set("district", opts.district);
     if (opts?.mandal) params.set("mandal", opts.mandal);
     if (opts?.village) params.set("village", opts.village);
+    if (opts?.cursor) params.set("cursor", opts.cursor);
     const qs = params.toString();
     return request<{
       alerts: unknown[];
@@ -662,14 +841,44 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  updateAlert: (
+    token: string,
+    id: string,
+    body: {
+      title: string;
+      body: string;
+      kind?: string;
+      severity?: string;
+    },
+  ) =>
+    request<{ alert: unknown }>(`/alerts/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  deleteAlertItem: (token: string, id: string) =>
+    request<{ ok: boolean; id: string }>(`/alerts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  reportAlert: (token: string, id: string, reason: string) =>
+    request<{ ok: boolean }>(`/alerts/${encodeURIComponent(id)}/report`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ reason }),
+    }),
+
   classifieds: (
     token: string | null | undefined,
-    opts?: { district?: string; q?: string; category?: string },
+    opts?: { district?: string; q?: string; category?: string; cursor?: string },
   ) => {
     const params = new URLSearchParams();
     if (opts?.district) params.set("district", opts.district);
     if (opts?.q) params.set("q", opts.q);
     if (opts?.category) params.set("category", opts.category);
+    if (opts?.cursor) params.set("cursor", opts.cursor);
     const qs = params.toString();
     return request<{
       classifieds: unknown[];
@@ -695,6 +904,24 @@ export const api = {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify(body),
+    }),
+
+  classifiedsMine: (token: string) =>
+    request<{ classifieds: unknown[] }>("/classifieds/mine", {
+      headers: authHeaders(token),
+    }),
+
+  deleteClassified: (token: string, id: string) =>
+    request<{ ok: boolean; id: string }>(`/classifieds/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  reportClassified: (token: string, id: string, reason: string) =>
+    request<{ ok: boolean }>(`/classifieds/${encodeURIComponent(id)}/report`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ reason }),
     }),
 
   updateClassified: (
@@ -758,6 +985,45 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  updateEvent: (
+    token: string,
+    id: string,
+    body: {
+      title: string;
+      description: string;
+      venue: string;
+      startsAt: string;
+      endsAt?: string;
+      mediaUrl?: string;
+      mediaUrls?: string[];
+    },
+  ) =>
+    request<{ event: EventItem }>(`/events/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  deleteEvent: (token: string, id: string) =>
+    request<{ ok: boolean; id: string }>(`/events/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  rsvpEvent: (token: string, id: string, status: "going" | "maybe" | "none") =>
+    request<{ event: EventItem }>(`/events/${encodeURIComponent(id)}/rsvp`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ status }),
+    }),
+
+  reportEvent: (token: string, id: string, reason: string) =>
+    request<{ ok: boolean }>(`/events/${encodeURIComponent(id)}/report`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ reason }),
+    }),
+
   civic: (token: string | null | undefined, query = "") =>
     request<{
       reports: CivicReport[];
@@ -766,6 +1032,17 @@ export const api = {
     }>(`/civic${query}`, {
       headers: authHeaders(token),
     }),
+
+  civicMine: (token: string) =>
+    request<{ reports: CivicReport[] }>("/civic/mine", {
+      headers: authHeaders(token),
+    }),
+
+  civicDetail: (token: string | null | undefined, id: string) =>
+    request<{ report: CivicReport; updates: CivicReportUpdate[] }>(
+      `/civic/${encodeURIComponent(id)}`,
+      { headers: authHeaders(token) },
+    ),
 
   createCivic: (
     token: string,
@@ -783,17 +1060,46 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  updateCivicStatus: (token: string, id: string, status: string) =>
-    request<{ report: CivicReport }>(`/civic/${id}/status`, {
-      method: "PATCH",
+  addCivicUpdate: (
+    token: string,
+    id: string,
+    body: { body: string; mediaUrl?: string; mediaUrls?: string[] },
+  ) =>
+    request<{
+      update: CivicReportUpdate;
+      updates: CivicReportUpdate[];
+      report: CivicReport;
+    }>(`/civic/${encodeURIComponent(id)}/updates`, {
+      method: "POST",
       headers: authHeaders(token),
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(body),
     }),
 
+  updateCivicStatus: (token: string, id: string, status: string, note?: string) =>
+    request<{ report: CivicReport; updates?: CivicReportUpdate[] }>(
+      `/civic/${id}/status`,
+      {
+        method: "PATCH",
+        headers: authHeaders(token),
+        body: JSON.stringify({ status, ...(note ? { note } : {}) }),
+      },
+    ),
+
+  adminCivic: (token: string, query = "?status=all") =>
+    request<{ reports: CivicReport[]; nextCursor?: string | null; hasMore?: boolean }>(
+      `/admin/civic${query}`,
+      {
+        headers: authHeaders(token),
+      },
+    ),
+
   adminUsers: (token: string, query = "") =>
-    request<{ users: User[] }>(`/admin/users${query}`, {
-      headers: authHeaders(token),
-    }),
+    request<{ users: User[]; nextCursor?: string | null; hasMore?: boolean }>(
+      `/admin/users${query}`,
+      {
+        headers: authHeaders(token),
+      },
+    ),
 
   reviewRoleRequest: (
     token: string,
@@ -860,7 +1166,7 @@ export const api = {
       body: JSON.stringify({ verified, locked }),
     }),
 
-  adminReports: (token: string) =>
+  adminReports: (token: string, query = "") =>
     request<{
       reports: Array<{
         postId: string;
@@ -875,7 +1181,9 @@ export const api = {
         authorPhone: string;
         latestReason?: string | null;
       }>;
-    }>("/admin/reports", { headers: authHeaders(token) }),
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/reports${query}`, { headers: authHeaders(token) }),
 
   hidePost: (token: string, id: string, hidden = true) =>
     request<{ ok: boolean; postId: string; hidden: boolean; title: string }>(
@@ -893,6 +1201,53 @@ export const api = {
       headers: authHeaders(token),
     }),
 
+  adminClassifieds: (token: string, query = "?status=pending") =>
+    request<{
+      classifieds: Array<{
+        id: string;
+        title: string;
+        price?: string;
+        category: string;
+        description: string;
+        status: string;
+        posterName?: string;
+        location: { district: string; mandal?: string; village?: string };
+        createdAt: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/classifieds${query}`, { headers: authHeaders(token) }),
+
+  adminClassifiedReports: (token: string, query = "") =>
+    request<{
+      reports: Array<{
+        id: string;
+        reason: string;
+        createdAt: string;
+        listingId: string;
+        title: string;
+        status: string;
+        reporterName?: string;
+        posterName?: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/classified-reports${query}`, { headers: authHeaders(token) }),
+
+  setClassifiedStatus: (
+    token: string,
+    id: string,
+    status: "approved" | "rejected" | "pending",
+  ) =>
+    request<{ classified: { id: string; title: string; status: string } }>(
+      `/admin/classifieds/${id}/status`,
+      {
+        method: "PATCH",
+        headers: authHeaders(token),
+        body: JSON.stringify({ status }),
+      },
+    ),
+
   adminJobs: (token: string, query = "?status=pending") =>
     request<{
       jobs: Array<
@@ -902,7 +1257,147 @@ export const api = {
           status: "pending" | "approved" | "rejected";
         }
       >;
+      nextCursor?: string | null;
+      hasMore?: boolean;
     }>(`/admin/jobs${query}`, { headers: authHeaders(token) }),
+
+  adminAlerts: (token: string, query = "") =>
+    request<{
+      alerts: Array<{
+        id: string;
+        title: string;
+        body: string;
+        kind: string;
+        severity: string;
+        hidden: boolean;
+        reportCount?: number;
+        authorName?: string;
+        location: { district: string; mandal?: string; village?: string };
+        createdAt: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/alerts${query}`, { headers: authHeaders(token) }),
+
+  setAlertHidden: (token: string, id: string, hidden: boolean) =>
+    request<{ ok: boolean; id: string; hidden: boolean }>(`/admin/alerts/${id}/hidden`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ hidden }),
+    }),
+
+  deleteAlert: (token: string, id: string) =>
+    request<{ ok: boolean; id: string }>(`/admin/alerts/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  adminEvents: (token: string, query = "") =>
+    request<{
+      events: Array<{
+        id: string;
+        title: string;
+        description: string;
+        venue: string;
+        startsAt: string;
+        hidden: boolean;
+        reportCount?: number;
+        goingCount?: number;
+        organizerName?: string;
+        location: { district: string; mandal?: string; village?: string };
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/events${query}`, { headers: authHeaders(token) }),
+
+  setEventHidden: (token: string, id: string, hidden: boolean) =>
+    request<{ ok: boolean; id: string; hidden: boolean }>(`/admin/events/${id}/hidden`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ hidden }),
+    }),
+
+  deleteAdminEvent: (token: string, id: string) =>
+    request<{ ok: boolean; id: string }>(`/admin/events/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  adminCircles: (token: string, query = "") =>
+    request<{
+      circles: Array<{
+        id: string;
+        name: string;
+        description: string;
+        category: string;
+        memberCount: number;
+        verified: boolean;
+        hidden: boolean;
+        region: string;
+        ownerName?: string;
+        isSample?: boolean;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/circles${query}`, { headers: authHeaders(token) }),
+
+  patchAdminCircle: (
+    token: string,
+    id: string,
+    next: { verified?: boolean; hidden?: boolean },
+  ) =>
+    request<{ ok: boolean; id: string; verified: boolean; hidden: boolean }>(
+      `/admin/circles/${id}`,
+      {
+        method: "PATCH",
+        headers: authHeaders(token),
+        body: JSON.stringify(next),
+      },
+    ),
+
+  adminChatReports: (token: string, query = "") =>
+    request<{
+      reports: Array<{
+        id: string;
+        reason: string;
+        messageId: string;
+        conversationId: string;
+        body: string;
+        deleted: boolean;
+        reporterName?: string;
+        senderName?: string;
+        createdAt: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/chat-reports${query}`, { headers: authHeaders(token) }),
+
+  hideChatReport: (token: string, id: string) =>
+    request<{ ok: boolean; messageId: string }>(`/admin/chat-reports/${id}/hide`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  setUserBanned: (token: string, id: string, banned: boolean, reason?: string) =>
+    request<{ user: User }>(`/admin/users/${id}/ban`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ banned, reason }),
+    }),
+
+  adminAudit: (token: string, query = "") =>
+    request<{
+      events: Array<{
+        id: string;
+        action: string;
+        entityType: string;
+        entityId: string;
+        actorName?: string;
+        createdAt: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/audit${query}`, { headers: authHeaders(token) }),
 
   setJobStatus: (token: string, id: string, status: "approved" | "rejected" | "pending") =>
     request<{ job: Job }>(`/admin/jobs/${id}/status`, {
@@ -946,7 +1441,11 @@ export const api = {
     }),
 
   adminLiveSessions: (token: string, query = "?status=pending") =>
-    request<{ sessions: LiveSession[] }>(`/admin/live-sessions${query}`, {
+    request<{
+      sessions: LiveSession[];
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/live-sessions${query}`, {
       headers: authHeaders(token),
     }),
 
@@ -960,5 +1459,86 @@ export const api = {
       method: "PATCH",
       headers: authHeaders(token),
       body: JSON.stringify({ status, reviewNote }),
+    }),
+
+  followUser: (token: string, userId: string) =>
+    request<{ ok: boolean; following: boolean; followeeId: string }>(
+      `/follows/${encodeURIComponent(userId)}`,
+      {
+        method: "POST",
+        headers: authHeaders(token),
+      },
+    ),
+
+  unfollowUser: (token: string, userId: string) =>
+    request<{ ok: boolean; following: boolean; followeeId: string }>(
+      `/follows/${encodeURIComponent(userId)}`,
+      {
+        method: "DELETE",
+        headers: authHeaders(token),
+      },
+    ),
+
+  blockUser: (token: string, userId: string) =>
+    request<{ ok: boolean; blockedId: string }>(`/safety/blocks/${encodeURIComponent(userId)}`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  unblockUser: (token: string, userId: string) =>
+    request<{ ok: boolean; blockedId: string }>(`/safety/blocks/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  blockedUsers: (token: string) =>
+    request<{ users: Array<{ id: string; name: string }> }>("/safety/blocks", {
+      headers: authHeaders(token),
+    }),
+
+  hiddenPosts: (token: string) =>
+    request<{ posts: Array<{ id: string; title: string; body: string; createdAt: string }> }>(
+      "/safety/hidden-posts",
+      { headers: authHeaders(token) },
+    ),
+
+  myAppeals: (token: string) =>
+    request<{
+      appeals: Array<{
+        id: string;
+        postId: string;
+        title: string;
+        body: string;
+        status: string;
+        createdAt: string;
+      }>;
+    }>("/safety/appeals/mine", { headers: authHeaders(token) }),
+
+  appealPost: (token: string, postId: string, body: string) =>
+    request<{ ok: boolean }>("/safety/appeals", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ postId, body }),
+    }),
+
+  adminAppeals: (token: string, query = "") =>
+    request<{
+      appeals: Array<{
+        id: string;
+        postId: string;
+        title: string;
+        body: string;
+        authorName: string;
+        createdAt: string;
+      }>;
+      nextCursor?: string | null;
+      hasMore?: boolean;
+    }>(`/admin/appeals${query}`, { headers: authHeaders(token) }),
+
+  reviewAppeal: (token: string, id: string, action: "accept" | "reject") =>
+    request<{ ok: boolean; status: string }>(`/admin/appeals/${id}`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ action }),
     }),
 };

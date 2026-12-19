@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 import { Banner, Button } from "@/shared/components/ui";
 
 export function SampleDataBanner() {
-  const { user, clearSampleData } = useAuth();
+  const { user, locale, clearSampleData } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -19,7 +20,7 @@ export function SampleDataBanner() {
     try {
       await clearSampleData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove sample data");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotRemoveSample"));
     } finally {
       setBusy(false);
     }
@@ -27,14 +28,11 @@ export function SampleDataBanner() {
 
   return (
     <div className="sample-data-banner">
-      <Banner tone="info" size="sm" title="Exploring with sample data">
+      <Banner tone="info" size="sm" title={t(locale, "sampleBannerTitle")}>
         <div className="sample-data-banner-row">
-          <p className="!m-0">
-            Sample posts, jobs, events, and more are only visible to you. Remove them anytime when
-            you are ready for the real feed.
-          </p>
+          <p className="!m-0">{t(locale, "sampleBannerBody")}</p>
           <Button type="button" size="sm" variant="tonal" disabled={busy} onClick={onClear}>
-            {busy ? "Removing…" : "Remove sample data"}
+            {busy ? t(locale, "removing") : t(locale, "removeSampleData")}
           </Button>
         </div>
         {error && <p className="field-error !mt-1">{error}</p>}

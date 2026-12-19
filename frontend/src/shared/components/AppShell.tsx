@@ -16,6 +16,7 @@ import {
   roleLabel,
 } from "@/shared/utils/roles";
 import { ICON_SM } from "@/shared/appearance/icons";
+import { trustBadgeLabel } from "@/shared/utils/trustBadge";
 import { BrandLogo } from "@/shared/components/BrandLogo";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
@@ -61,56 +62,56 @@ type NavGlyph =
   | "alerts"
   | "classifieds"
   | "admin"
-  | "studio"
+  | "members"
   | "profile";
 
 type NavTab = {
   href: string;
   key: DictKey;
-  short: string;
+  shortKey: DictKey;
   glyph: NavGlyph;
 };
 
 const discoverTabs: NavTab[] = [
-  { href: "/app", key: "feed", short: "Feed", glyph: "feed" },
-  { href: "/app/messages", key: "messages", short: "Chat", glyph: "messages" },
-  { href: "/app/circles", key: "circles", short: "Circles", glyph: "circles" },
-  { href: "/app/radio", key: "radio", short: "Radio", glyph: "radio" },
+  { href: "/app", key: "feed", shortKey: "navFeed", glyph: "feed" },
+  { href: "/app/messages", key: "messages", shortKey: "navChat", glyph: "messages" },
+  { href: "/app/circles", key: "circles", shortKey: "navCircles", glyph: "circles" },
+  { href: "/app/radio", key: "radio", shortKey: "navRadio", glyph: "radio" },
 ];
 
 const servicesTab: NavTab = {
   href: "/app/services",
   key: "services",
-  short: "Services",
+  shortKey: "navServices",
   glyph: "jobs",
 };
 
 const radioTab: NavTab = {
   href: "/app/radio",
   key: "radio",
-  short: "Radio",
+  shortKey: "navRadio",
   glyph: "radio",
 };
 
 const manageTabs: NavTab[] = [
-  { href: "/app/admin#jobs", key: "adminJobs", short: "Jobs", glyph: "jobs" },
-  { href: "/app/admin#broadcasts", key: "adminBroadcasts", short: "Live", glyph: "events" },
-  { href: "/app/admin#reports", key: "adminReports", short: "Reports", glyph: "admin" },
-  { href: "/app/admin#members", key: "adminMembers", short: "Add", glyph: "studio" },
-  { href: "/app/admin#team", key: "adminTeam", short: "Team", glyph: "profile" },
+  { href: "/app/admin#jobs", key: "adminJobs", shortKey: "navJobs", glyph: "jobs" },
+  { href: "/app/admin#broadcasts", key: "adminBroadcasts", shortKey: "navLive", glyph: "events" },
+  { href: "/app/admin#reports", key: "adminReports", shortKey: "navReports", glyph: "admin" },
+  { href: "/app/admin#members", key: "adminMembers", shortKey: "navAdd", glyph: "members" },
+  { href: "/app/admin#team", key: "adminTeam", shortKey: "navTeam", glyph: "profile" },
 ];
 
 const manageTab: NavTab = {
   href: "/app/admin",
   key: "manage",
-  short: "Admin",
+  shortKey: "navAdmin",
   glyph: "admin",
 };
 
 const profileTab: NavTab = {
   href: "/app/profile",
   key: "profile",
-  short: "Me",
+  shortKey: "navMe",
   glyph: "profile",
 };
 
@@ -264,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     locale,
     pendingHref ? hashOnly(pendingHref) || hash : hash,
   );
-  const userRole = roleLabel(user?.role);
+  const userRole = roleLabel(user?.role, locale);
 
   function markNavigate(href: string) {
     const nextPath = pathOnly(href);
@@ -363,10 +364,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <span className="app-shell-wash" />
         <div className="app-shell-watermark">
           <BrandLogo className="app-shell-watermark-logo" title="" />
-          <p className="app-shell-watermark-name">Akasavani</p>
-          <p className="app-shell-watermark-tag">Local voices across India</p>
+          <p className="app-shell-watermark-name">{t(locale, "brand")}</p>
+          <p className="app-shell-watermark-tag">{t(locale, "localVoicesAcrossIndia")}</p>
           <p className="app-shell-watermark-credit">
-            Developed by: Gangireddy Yerrmreddy
+            {t(locale, "developedByCredit")}
           </p>
         </div>
       </div>
@@ -377,8 +378,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 className="nav-back"
-                aria-label="Back"
-                title="Back"
+                aria-label={t(locale, "back")}
+                title={t(locale, "back")}
                 onClick={() => {
                   if (typeof window !== "undefined" && window.history.length > 1) {
                     router.back();
@@ -404,30 +405,58 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
               <p className="app-header-tagline">{t(locale, "tagline")}</p>
             </div>
+            {user && (
+              <div className="app-header-context">
+                <div className="app-header-meta-page">
+                  <span className="app-header-meta-label">{t(locale, "nowViewing")}</span>
+                  <strong>{contextLabel}</strong>
+                </div>
+                <div className="app-header-meta-place" title={placeDetail}>
+                  <span className="app-header-meta-label">{t(locale, "yourArea")}</span>
+                  <div className="app-header-place-parts">
+                    {user.location.village && (
+                      <span>
+                        <em>{t(locale, "village")}</em> {user.location.village}
+                      </span>
+                    )}
+                    {user.location.mandal && (
+                      <span>
+                        <em>{t(locale, "mandal")}</em> {user.location.mandal}
+                      </span>
+                    )}
+                    {user.location.district && (
+                      <span>
+                        <em>{t(locale, "district")}</em> {user.location.district}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="app-header-right">
             {user && canPost && (
-              <div className="app-header-publish" aria-label="Publish">
+              <div className="app-header-publish" aria-label={t(locale, "publish")}>
                 {showInstantLive && (
                   <button
                     type="button"
                     className="header-publish-btn is-live"
                     onClick={openComposeLive}
-                    aria-label="Go live"
-                    title="Go live"
+                    aria-label={t(locale, "goLive")}
+                    title={t(locale, "goLive")}
                   >
-                    ● Live
+                    {t(locale, "goLiveShort")}
                   </button>
                 )}
                 <button
                   type="button"
                   className="header-publish-btn is-post"
                   onClick={openComposePost}
-                  aria-label="Compose post"
-                  title="New post"
+                  aria-label={t(locale, "composePost")}
+                  title={t(locale, "newPost")}
                 >
-                  + Post
+                  {t(locale, "newPost")}
                 </button>
               </div>
             )}
@@ -446,7 +475,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <span className="app-header-user-name">{user.name}</span>
                     <span className="app-header-user-meta">
                       {userRole}
-                      {user.verified ? " · Verified local" : ""}
+                      {(() => {
+                        const badge = trustBadgeLabel({
+                          verified: user.verified,
+                          verifiedLocked: user.verifiedLocked,
+                          trustScore: user.trustScore,
+                          role: user.role,
+                        }, locale);
+                        if (badge.kind === "new") return "";
+                        const label =
+                          badge.kind === "verified"
+                            ? t(locale, "verified")
+                            : badge.kind === "trusted"
+                              ? t(locale, "trusted")
+                              : badge.label;
+                        return ` · ${label}`;
+                      })()}
                     </span>
                   </span>
                 </Link>
@@ -471,49 +515,64 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {user && (
           <div className="app-header-meta">
-            <div className="app-header-meta-page">
-              <span className="app-header-meta-label">Now viewing</span>
-              <strong>{contextLabel}</strong>
-            </div>
-
-            <div className="app-header-meta-place" title={placeDetail}>
-              <span className="app-header-meta-label">Your area</span>
-              <div className="app-header-place-parts">
-                {user.location.village && (
-                  <span>
-                    <em>Village</em> {user.location.village}
-                  </span>
-                )}
-                {user.location.mandal && (
-                  <span>
-                    <em>Mandal</em> {user.location.mandal}
-                  </span>
-                )}
-                {user.location.district && (
-                  <span>
-                    <em>District</em> {user.location.district}
-                  </span>
-                )}
-              </div>
-            </div>
-
             <NotificationCenter />
+
+            {onFeed ? <div className="feed-toolbar-slot" /> : null}
 
             <div
               className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
-              title={connected ? "Realtime updates on" : "Reconnecting…"}
+              title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
             >
               <span className="app-header-live-dot" aria-hidden />
               <span className="app-header-live-label">
-                {connected ? "Online" : "Offline"}
+                {connected ? t(locale, "online") : t(locale, "offline")}
               </span>
             </div>
           </div>
         )}
       </header>
 
+      {user && (
+        <div className="mobile-topbar">
+          <div
+            className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
+            title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
+          >
+            <span className="app-header-live-dot" aria-hidden />
+            <span className="app-header-live-label">
+              {connected ? t(locale, "online") : t(locale, "offline")}
+            </span>
+          </div>
+          {canPost && (
+            <div className="mobile-publish" aria-label={t(locale, "publish")}>
+              {showInstantLive && (
+                <button
+                  type="button"
+                  className="header-publish-btn is-live"
+                  onClick={openComposeLive}
+                  aria-label={t(locale, "goLive")}
+                  title={t(locale, "goLive")}
+                >
+                  {t(locale, "goLiveShort")}
+                </button>
+              )}
+              <button
+                type="button"
+                className="header-publish-btn is-post"
+                onClick={openComposePost}
+                aria-label={t(locale, "composePost")}
+                title={t(locale, "newPost")}
+              >
+                {t(locale, "newPost")}
+              </button>
+            </div>
+          )}
+          {onFeed ? <div className="feed-toolbar-slot" /> : null}
+        </div>
+      )}
+
       <div className="app-layout">
-        <aside className="glass side-nav hidden md:flex" aria-label="Primary">
+        <aside className="glass side-nav hidden md:flex" aria-label={t(locale, "primaryNav")}>
           <div className="side-nav-head">
             <p className="side-nav-label">{t(locale, "browse")}</p>
           </div>
@@ -571,7 +630,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </aside>
 
-        <main className={`app-main ${pendingHref ? "is-navigating" : ""}`}>
+        <a className="skip-link" href="#main-content">
+          {t(locale, "skipToContent")}
+        </a>
+        <main id="main-content" className={`app-main ${pendingHref ? "is-navigating" : ""}`} tabIndex={-1}>
           <SampleDataBanner />
           {pendingHref ? (
             <div className="route-loading-bar" aria-hidden />
@@ -586,7 +648,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <OnboardingGuide />
 
-      <nav className="bottom-nav" aria-label="Primary">
+      <nav className="bottom-nav" aria-label={t(locale, "primaryNav")}>
         {mobileTabs.map((tab) => {
           const routeActive = isActivePath(pathname, tab.href, hash);
           const pendingActive = Boolean(
@@ -606,7 +668,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <BottomNavIcon name={tab.glyph} active={active} />
               <span className="nav-full truncate px-0.5">{t(locale, tab.key)}</span>
-              <span className="nav-short truncate px-0.5">{tab.short}</span>
+              <span className="nav-short truncate px-0.5">{t(locale, tab.shortKey)}</span>
             </Link>
           );
         })}

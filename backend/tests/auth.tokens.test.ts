@@ -8,6 +8,7 @@ import {
   verifyRefreshToken,
   type AuthRequest,
 } from "../src/shared/middleware/auth.middleware.js";
+import { getRedis } from "../src/shared/cache/redis.js";
 import {
   _resetAccessDenylistForTests,
   isAccessJtiRevoked,
@@ -53,6 +54,23 @@ describe("access denylist", () => {
     await revokeAccessJti("jti-1", 30);
     expect(await isAccessJtiRevoked("jti-1")).toBe(true);
     expect(await isAccessJtiRevoked("jti-2")).toBe(false);
+  });
+
+  it("keeps a revoked jti after process memory is cleared when Redis is up", async () => {
+    const redis = getRedis();
+    if (!redis) return;
+    const jti = `jti-redis-${Date.now()}`;
+    await revokeAccessJti(jti, 30);
+    _resetAccessDenylistForTests();
+    try {
+      expect(await isAccessJtiRevoked(jti)).toBe(true);
+    } finally {
+      try {
+        await redis.del(`auth:deny:jti:${jti}`);
+      } catch {
+        /* ignore */
+      }
+    }
   });
 
   it("requireAuth rejects revoked access jti", async () => {

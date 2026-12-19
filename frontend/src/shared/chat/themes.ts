@@ -48,17 +48,17 @@ export function normalizeChatTheme(value?: string | null): ChatThemeId {
 }
 
 /** WhatsApp-style About presets — any role can pick or write custom */
-export const ABOUT_PRESETS = [
-  "Hey there! I am using Akasavani.",
-  "Available",
-  "Busy",
-  "At school",
-  "At the movies",
-  "At work",
-  "Battery about to die",
-  "Can't talk, WhatsApp only",
-  "In a meeting",
-  "At the gym",
-  "Sleeping",
-  "Urgent calls only",
+export const ABOUT_PRESET_KEYS = [
+  "aboutPresetHey",
+  "aboutPresetAvailable",
+  "aboutPresetBusy",
+  "aboutPresetSchool",
+  "aboutPresetMovies",
+  "aboutPresetWork",
+  "aboutPresetBattery",
+  "aboutPresetWhatsApp",
+  "aboutPresetMeeting",
+  "aboutPresetGym",
+  "aboutPresetSleeping",
+  "aboutPresetUrgent",
 ] as const;

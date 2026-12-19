@@ -1,29 +1,34 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { safeNextPath } from "./shared/utils/safeNextPath";
 
-const TOKEN_COOKIE = "akasavani_token";
+const SESSION_COOKIE = "akasavani_session";
 
 /**
  * Edge gate for authenticated app routes — prevents unauthenticated paint of `/app/*`.
- * API still validates JWT; this cookie is a presence check synced by AuthProvider.
+ * The cookie is a non-secret session flag. The API still validates the access JWT.
  */
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const hasSession = Boolean(request.cookies.get(TOKEN_COOKIE)?.value);
+  const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
 
   if (pathname.startsWith("/app") && !hasSession) {
-    const login = new URL("/", request.url);
+    const login = new URL("/login", request.url);
     login.searchParams.set("next", pathname);
     return NextResponse.redirect(login);
   }
 
-  if ((pathname === "/login" || pathname === "/register") && hasSession) {
-    return NextResponse.redirect(new URL("/app", request.url));
+  if (
+    (pathname === "/login" || pathname === "/register" || pathname === "/forgot-password") &&
+    hasSession
+  ) {
+    const next = safeNextPath(request.nextUrl.searchParams.get("next"));
+    return NextResponse.redirect(new URL(next, request.url));
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/login", "/register"],
+  matcher: ["/app/:path*", "/login", "/register", "/forgot-password"],
 };

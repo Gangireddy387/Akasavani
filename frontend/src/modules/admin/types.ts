@@ -1,6 +1,18 @@
 import type { LiveSession, User } from "@/shared/services/api-client";
 
-export type AdminTab = "jobs" | "broadcasts" | "reports" | "members" | "team";
+export type AdminTab =
+  | "jobs"
+  | "broadcasts"
+  | "civic"
+  | "classifieds"
+  | "alerts"
+  | "events"
+  | "circles"
+  | "chat"
+  | "reports"
+  | "members"
+  | "team"
+  | "audit";
 
 export type ReportedPost = {
   postId: string;

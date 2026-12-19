@@ -3,10 +3,23 @@
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { appearanceToChatTheme, type AppearanceId } from "@/shared/appearance/themes";
+import { t, type DictKey } from "@/shared/i18n/translations";
+
+const APPEARANCE_COPY: Record<AppearanceId, { name: DictKey; tagline: DictKey }> = {
+  coastal: { name: "themeCoastal", tagline: "themeCoastalHint" },
+  monsoon: { name: "themeMonsoon", tagline: "themeMonsoonHint" },
+  harbor: { name: "themeHarbor", tagline: "themeHarborHint" },
+  leaf: { name: "themeLeaf", tagline: "themeLeafHint" },
+  classic: { name: "themeClassic", tagline: "themeClassicHint" },
+  ocean: { name: "themeOcean", tagline: "themeOceanHint" },
+  dusk: { name: "themeDusk", tagline: "themeDuskHint" },
+  warm: { name: "themeSunset", tagline: "themeSunsetHint" },
+  night: { name: "themeNight", tagline: "themeNightHint" },
+};
 
 export function AppearancePicker() {
   const { appearance, themes, setAppearance, setScheme } = useAppearance();
-  const { user, token, updateProfile } = useAuth();
+  const { user, token, locale, updateProfile } = useAuth();
 
   async function pickAppearance(id: AppearanceId) {
     const nextScheme = id === "night" ? "dark" : "light";
@@ -36,15 +49,16 @@ export function AppearancePicker() {
   return (
     <div className="appearance-picker">
       <div className="appearance-picker-head">
-        <h2 className="section-label">Appearance</h2>
+        <h2 className="section-label">{t(locale, "appearance")}</h2>
         <p className="meta !mt-0">
-          Saved to your account — other people on this device keep their own look.
+          {t(locale, "appearanceHint")}
         </p>
       </div>
 
-      <div className="appearance-grid" role="radiogroup" aria-label="Appearance">
+      <div className="appearance-grid" role="radiogroup" aria-label={t(locale, "appearance")}>
         {themes.map((theme) => {
           const active = theme.id === appearance;
+          const copy = APPEARANCE_COPY[theme.id];
           return (
             <button
               key={theme.id}
@@ -59,8 +73,8 @@ export function AppearancePicker() {
                   <i key={c} style={{ background: c }} />
                 ))}
               </span>
-              <span className="appearance-name">{theme.name}</span>
-              <span className="appearance-tag">{theme.tagline}</span>
+              <span className="appearance-name">{t(locale, copy.name)}</span>
+              <span className="appearance-tag">{t(locale, copy.tagline)}</span>
             </button>
           );
         })}

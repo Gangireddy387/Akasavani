@@ -5,11 +5,13 @@ import Link from "next/link";
 import type { Post } from "@/shared/services/api-client";
 import { api } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t } from "@/shared/i18n/translations";
+import { TipAuthorSheet } from "./TipAuthorSheet";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
-import { Banner, Button, Chip, ConfirmDialog, MediaGallery } from "@/shared/components/ui";
+import { Banner, Button, Chip, ConfirmDialog, MediaGallery, Select } from "@/shared/components/ui";
 import {
   IconComment,
   IconLike,
@@ -18,7 +20,7 @@ import {
   IconUnlike,
 } from "@/shared/components/NavIcons";
 import { LiveViewer } from "./LiveViewer";
-import { trustBadgeLabel } from "@/shared/utils/trustBadge";
+import { localVoiceChip, trustBadgeLabel } from "@/shared/utils/trustBadge";
 
 const TYPE_TONE: Record<string, string> = {
   news: "var(--tone-news)",
@@ -39,20 +41,79 @@ function isVideoUrl(url?: string) {
   return /\.(mp4|webm|ogg|mov)(\?|$)/i.test(url) || url.includes("/video-");
 }
 
-const LOCAL_CTA: Record<string, { label: string; href: string }> = {
-  job: { label: "Open Jobs", href: "/app/jobs" },
-  event: { label: "Open Events", href: "/app/events" },
-  civic: { label: "Open Civic", href: "/app/civic" },
-  alert: { label: "Open Alerts", href: "/app/alerts" },
-  classified: { label: "Open Classifieds", href: "/app/classifieds" },
-  live: { label: "Watch live", href: "/app" },
-  press_meet: { label: "Press meet", href: "/app" },
+const LOCAL_HREF: Record<string, string> = {
+  job: "/app/jobs",
+  event: "/app/events",
+  civic: "/app/civic",
+  alert: "/app/alerts",
+  classified: "/app/classifieds",
+  live: "/app",
+  press_meet: "/app",
 };
+
+function localCtaLabel(locale: Locale, type: string) {
+  if (type === "job") return t(locale, "openJobs");
+  if (type === "event") return t(locale, "openEvents");
+  if (type === "civic") return t(locale, "openCivic");
+  if (type === "alert") return t(locale, "openAlerts");
+  if (type === "classified") return t(locale, "openClassifieds");
+  if (type === "live") return t(locale, "watchLive");
+  if (type === "press_meet") return t(locale, "pressMeet");
+  return t(locale, "open");
+}
+
+function localizedTypeLabel(
+  locale: Locale,
+  post: Post,
+  isOnAirLive: boolean,
+  videoSrc?: string,
+) {
+  if (post.type === "press_meet") {
+    if (isOnAirLive) return t(locale, "pressMeetOnAir");
+    if (videoSrc) return t(locale, "pressMeet");
+    return t(locale, "pressMeetEnded");
+  }
+  if (post.type === "live" && isOnAirLive) return t(locale, "liveOnAir");
+  if (post.type === "live" && videoSrc) return t(locale, "live");
+  if (post.type === "live") {
+    return post.sourceModule ? t(locale, "liveSoon") : t(locale, "liveEnded");
+  }
+  if (post.type === "news") return t(locale, "typeNews");
+  if (post.type === "incident") return t(locale, "typeIncident");
+  if (post.type === "general") return t(locale, "typeGeneral");
+  if (post.type === "civic") return t(locale, "typeCivic");
+  if (post.type === "video") return t(locale, "video");
+  if (post.type === "job") return t(locale, "jobs");
+  if (post.type === "event") return t(locale, "events");
+  if (post.type === "alert") return t(locale, "alerts");
+  if (post.type === "classified") return t(locale, "classifieds");
+  return post.type;
+}
+
+function civicStatusLabel(locale: Locale, status: string) {
+  if (status === "open") return t(locale, "open");
+  if (status === "in_progress") return t(locale, "inProgress");
+  if (status === "resolved") return t(locale, "resolved");
+  if (status === "closed") return t(locale, "closed");
+  if (status === "pending") return t(locale, "pending");
+  return status.replace("_", " ");
+}
+
+function localItemHref(post: Post) {
+  if (post.href && post.href.includes("?id=")) return post.href;
+  const base = LOCAL_HREF[post.type];
+  const rawId = post.id.includes(":") ? post.id.slice(post.id.indexOf(":") + 1) : "";
+  if (base && rawId && post.type !== "live" && post.type !== "press_meet") {
+    return `${base}?id=${encodeURIComponent(rawId)}`;
+  }
+  return post.href || base || "/app";
+}
 
 export function PostCard({
   post,
   onChange,
   onDelete,
+  onFollowChange,
   variant = "card",
   feedPosition,
   feedTotal,
@@ -60,6 +121,7 @@ export function PostCard({
   post: Post;
   onChange?: (next: Post) => void;
   onDelete?: (postId: string) => void;
+  onFollowChange?: (authorId: string, following: boolean) => void;
   variant?: "card" | "story";
   feedPosition?: number;
   feedTotal?: number;
@@ -71,6 +133,9 @@ export function PostCard({
   const [commentOpen, setCommentOpen] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [commentsLoading, setCommentsLoading] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState("spam");
+  const [tipOpen, setTipOpen] = useState(false);
 
   const likeCount = post.likeCount ?? post.likes?.length ?? 0;
   const commentCount = post.commentCount ?? post.comments?.length ?? 0;
@@ -115,6 +180,9 @@ export function PostCard({
   const isRealPost = Boolean(post.id && !post.id.includes(":"));
   // Author or admin can delete from the feed (including live)
   const canDelete = Boolean(token && isRealPost && (isHost || isAdmin));
+  const canFollow = Boolean(
+    token && post.authorId && !isHost && !post.isSample && post.authorId !== user?.id,
+  );
   const joiners = post.approvedJoiners || [];
   const myJoin = post.myJoinStatus;
 
@@ -157,22 +225,7 @@ export function PostCard({
   function toggleComments() {
     setCommentOpen((v) => !v);
   }
-  const typeLabel =
-    post.type === "press_meet"
-      ? isOnAirLive
-        ? "● Press meet"
-        : videoSrc
-          ? "Press meet"
-          : "Press meet ended"
-      : post.type === "live" && isOnAirLive
-        ? "● Live"
-        : post.type === "live" && videoSrc
-          ? "Live"
-          : post.type === "live"
-            ? post.sourceModule
-              ? "Live soon"
-              : "Live ended"
-            : post.type;
+  const typeLabel = localizedTypeLabel(locale, post, isOnAirLive, videoSrc);
 
   const coverStyle = useMemo(() => {
     if (videoSrc) {
@@ -202,16 +255,20 @@ export function PostCard({
 
   const localMeta = [
     post.startsAt
-      ? `Starts ${new Date(post.startsAt).toLocaleString(undefined, {
-          day: "2-digit",
-          month: "short",
-          hour: "2-digit",
-          minute: "2-digit",
-        })}`
+      ? tf(locale, "startsAtLabel", {
+          when: new Date(post.startsAt).toLocaleString(undefined, {
+            day: "2-digit",
+            month: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+        })
       : null,
-    post.venue ? `Venue · ${post.venue}` : null,
-    post.salary ? `Pay · ${post.salary}` : null,
-    post.civicStatus ? `Status · ${post.civicStatus.replace("_", " ")}` : null,
+    post.venue ? tf(locale, "venueLabel", { venue: post.venue }) : null,
+    post.salary ? tf(locale, "payLabel", { salary: post.salary }) : null,
+    post.civicStatus
+      ? tf(locale, "statusLabel", { status: civicStatusLabel(locale, post.civicStatus) })
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -226,9 +283,9 @@ export function PostCard({
         ...post,
         myJoinStatus: request.status,
       });
-      setStatus(message || "Join request sent");
+      setStatus(message || t(locale, "joinRequestSent"));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not request join");
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotRequestJoin"));
     } finally {
       setBusy(false);
     }
@@ -270,7 +327,7 @@ export function PostCard({
         likedFrom: prev.likedFrom,
         recentAppreciations: prev.recentAppreciations,
       });
-      setStatus(err instanceof Error ? err.message : "Could not update like");
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotUpdateLike"));
     } finally {
       setBusy(false);
     }
@@ -290,9 +347,9 @@ export function PostCard({
         commentCount: res.commentCount ?? nextComments.length,
       });
       setCommentText("");
-      setStatus("Comment posted");
+      setStatus(t(locale, "commentPosted"));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not comment");
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotComment"));
     } finally {
       setBusy(false);
     }
@@ -308,21 +365,14 @@ export function PostCard({
       mandal: post.location.mandal,
       place: place || post.location.district,
     });
-    if (result === "shared" || result === "whatsapp") setStatus("Shared on WhatsApp");
-    else if (result === "copied") setStatus("Copied district link");
-    else if (result === "unavailable") setStatus("Share not available");
+    if (result === "shared" || result === "whatsapp") setStatus(t(locale, "sharedOnWhatsApp"));
+    else if (result === "copied") setStatus(t(locale, "copiedDistrictLink"));
+    else if (result === "unavailable") setStatus(t(locale, "shareUnavailable"));
   }
 
   function tipAuthor() {
-    const vpa = post.author?.upiVpa;
-    if (!vpa) return;
-    const payee = encodeURIComponent(post.author?.upiName || post.author?.name || "Akasavani");
-    const note = encodeURIComponent(`Support ${post.author?.name || "local voice"} on Akasavani`);
-    window.open(
-      `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${payee}&tn=${note}&cu=INR`,
-      "_blank",
-    );
-    setStatus("Opening UPI…");
+    if (!post.author?.upiVpa) return;
+    setTipOpen(true);
   }
 
   async function reportPost() {
@@ -331,16 +381,53 @@ export function PostCard({
     setStatus("");
     try {
       const location = await getDeviceLocation();
-      const res = await api.reportPost(token, post.id, location);
+      const res = await api.reportPost(token, post.id, location, reportReason);
       onChange?.({
         ...post,
         reportedByMe: true,
         reportedFrom: res.reportedFrom ?? post.reportedFrom ?? null,
         reportCount: (post.reportCount || 0) + (res.message?.includes("already") ? 0 : 1),
       });
-      setStatus(res.message || "Reported");
+      setReportOpen(false);
+      setStatus(res.message || t(locale, "reported"));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not report");
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotReport"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleFollow() {
+    if (!token || !canFollow || busy) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      if (post.followedByMe) {
+        await api.unfollowUser(token, post.authorId);
+        onChange?.({ ...post, followedByMe: false });
+        onFollowChange?.(post.authorId, false);
+      } else {
+        await api.followUser(token, post.authorId);
+        onChange?.({ ...post, followedByMe: true });
+        onFollowChange?.(post.authorId, true);
+      }
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotSave"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function blockAuthor() {
+    if (!token || !post.authorId || isHost) return;
+    setBusy(true);
+    setStatus("");
+    try {
+      await api.blockUser(token, post.authorId);
+      setStatus(t(locale, "authorBlocked"));
+      onDelete?.(post.id);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotBlock"));
     } finally {
       setBusy(false);
     }
@@ -359,16 +446,16 @@ export function PostCard({
       await api.deleteOwnPost(token, post.id);
       setConfirmDelete(false);
       onDelete?.(post.id);
-      setStatus("Deleted");
+      setStatus(t(locale, "deleted"));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Could not delete");
+      setStatus(err instanceof Error ? err.message : t(locale, "couldNotDelete"));
     } finally {
       setBusy(false);
     }
   }
 
   const actionBar = (
-    <div className="post-actions" role="group" aria-label="Post actions">
+    <div className="post-actions" role="group" aria-label={t(locale, "postActions")}>
       <button
         type="button"
         className={`post-icon-btn ${post.likedByMe ? "is-liked" : ""}`}
@@ -408,7 +495,7 @@ export function PostCard({
       <button
         type="button"
         className={`post-icon-btn post-icon-flag ${post.reportedByMe ? "is-reported" : ""}`}
-        onClick={() => void reportPost()}
+        onClick={() => setReportOpen(true)}
         disabled={busy || !token || !!post.reportedByMe}
         aria-label={t(locale, "report")}
         title={t(locale, "report")}
@@ -430,7 +517,7 @@ export function PostCard({
   );
 
   const liveFloatActions = (
-    <div className="w2-live-float-rail" role="group" aria-label="Live actions">
+    <div className="w2-live-float-rail" role="group" aria-label={t(locale, "liveActions")}>
       <button
         type="button"
         className={`w2-live-float-btn is-like ${post.likedByMe ? "is-on" : ""}`}
@@ -488,7 +575,7 @@ export function PostCard({
       <button
         type="button"
         className={`w2-live-float-btn is-flag ${post.reportedByMe ? "is-on" : ""}`}
-        onClick={() => void reportPost()}
+        onClick={() => setReportOpen(true)}
         disabled={busy || !token || !!post.reportedByMe}
         aria-label={t(locale, "report")}
         title={t(locale, "report")}
@@ -503,17 +590,45 @@ export function PostCard({
   const deleteConfirm = (
     <ConfirmDialog
       open={confirmDelete}
-      title={isOnAirLive ? "Delete live?" : "Delete post?"}
+      title={isOnAirLive ? t(locale, "deleteLiveQ") : t(locale, "deletePost")}
       message={
         isOnAirLive
-          ? "This ends the live for viewers and removes it from Local feed."
-          : "Remove this post from Local feed? This can’t be undone."
+          ? t(locale, "deleteLiveBody")
+          : t(locale, "deletePostBody")
       }
-      confirmLabel="Delete"
-      cancelLabel="Cancel"
+      confirmLabel={t(locale, "delete")}
+      cancelLabel={t(locale, "cancel")}
       busy={busy}
       onCancel={() => setConfirmDelete(false)}
       onConfirm={() => void confirmDeletePost()}
+    />
+  );
+
+  const reportDialog = (
+    <ConfirmDialog
+      open={reportOpen}
+      title={t(locale, "reportThisPost")}
+      message={
+        <Select
+          size="sm"
+          label={t(locale, "reason")}
+          value={reportReason}
+          onChange={(e) => setReportReason(e.target.value)}
+          options={[
+            { value: "spam", label: t(locale, "spamScam") },
+            { value: "harassment", label: t(locale, "harassment") },
+            { value: "false", label: t(locale, "falseMisleading") },
+            { value: "unsafe", label: t(locale, "unsafeIllegal") },
+            { value: "other", label: t(locale, "other") },
+          ]}
+        />
+      }
+      confirmLabel={t(locale, "sendReport")}
+      cancelLabel={t(locale, "cancel")}
+      danger={false}
+      busy={busy}
+      onCancel={() => setReportOpen(false)}
+      onConfirm={() => void reportPost()}
     />
   );
 
@@ -521,7 +636,7 @@ export function PostCard({
     <div className="w2-comments">
       <div className="w2-comments-head">
         <p className="w2-comments-title">
-          {t(locale, "comment")}s · {commentCount}
+          {tf(locale, "commentsCount", { n: commentCount })}
         </p>
         <button type="button" className="w2-comments-close" onClick={() => setCommentOpen(false)}>
           ✕
@@ -530,14 +645,14 @@ export function PostCard({
 
       <div className="w2-comments-list">
         {commentsLoading && (
-          <p className="w2-comments-empty">Loading comments…</p>
+          <p className="w2-comments-empty">{t(locale, "loadingComments")}</p>
         )}
         {!commentsLoading && comments.length === 0 && (
-          <p className="w2-comments-empty">Be the first to comment on this update.</p>
+          <p className="w2-comments-empty">{t(locale, "firstComment")}</p>
         )}
         {comments.map((c) => (
           <div key={c.id} className="w2-comment-item">
-            <p className="w2-comment-author">{c.author?.name || "Neighbour"}</p>
+            <p className="w2-comment-author">{c.author?.name || t(locale, "neighbour")}</p>
             <p className="w2-comment-body">{c.body}</p>
             <p className="w2-comment-meta">
               {new Date(c.createdAt).toLocaleString(undefined, {
@@ -555,13 +670,17 @@ export function PostCard({
         <input
           value={commentText}
           onChange={(e) => setCommentText(e.target.value)}
-          placeholder={user ? `Write a comment as ${user.name.split(" ")[0]}…` : "Write a comment…"}
+          placeholder={
+            user
+              ? tf(locale, "writeCommentAs", { name: user.name.split(" ")[0] })
+              : t(locale, "writeComment")
+          }
           maxLength={400}
           disabled={busy || !token}
           autoFocus
         />
         <Button type="submit" size="sm" disabled={busy || !commentText.trim() || !token}>
-          Post
+          {t(locale, "post")}
         </Button>
       </form>
     </div>
@@ -571,7 +690,7 @@ export function PostCard({
   if (variant === "story" && isLive && !isLocal) {
     const liveTitle =
       post.title?.trim() ||
-      (post.type === "press_meet" ? "Press meet" : "Live from your area");
+      (post.type === "press_meet" ? t(locale, "pressMeet") : t(locale, "liveFromArea"));
     return (
       <article
         className={`w2-live-card ${isOnAirLive ? "is-onair" : ""} ${videoSrc ? "has-replay" : ""} ${commentOpen ? "is-commenting" : ""}`}
@@ -592,14 +711,14 @@ export function PostCard({
               active
               hostPreview={isHost}
               joinAsGuest={!isHost && myJoin === "approved"}
-              localLabel={user?.name?.split(" ")[0] || "You"}
+              localLabel={user?.name?.split(" ")[0] || t(locale, "you")}
             />
           )}
           {!isOnAirLive && !videoSrc && (
             <div className="w2-live-ended-stage">
               <span className="w2-live-ended-mark" aria-hidden />
               <p className="w2-live-ended-label">
-                {post.type === "press_meet" ? "Press meet ended" : "Live ended"}
+                {post.type === "press_meet" ? t(locale, "pressMeetEnded") : t(locale, "liveEnded")}
               </p>
             </div>
           )}
@@ -609,17 +728,29 @@ export function PostCard({
               {typeLabel}
             </span>
             <div className="w2-cover-top-right">
-              {post.verifiedLocal && <span className="w2-verified">{t(locale, "verified")}</span>}
+              {(() => {
+                const chip = localVoiceChip({
+                  verifiedLocal: post.verifiedLocal,
+                  verified: post.author?.verified,
+                  verifiedLocked: post.author?.verifiedLocked,
+                });
+                if (!chip) return null;
+                return (
+                  <span className="w2-verified">
+                    {chip === "verified" ? t(locale, "verified") : t(locale, "localVoice")}
+                  </span>
+                );
+              })()}
               {canDelete && (
                 <button
                   type="button"
                   className="w2-cover-delete"
                   onClick={askDelete}
                   disabled={busy}
-                  aria-label="Delete live"
-                  title="Delete from feed"
+                  aria-label={t(locale, "deleteLive")}
+                  title={t(locale, "deleteFromFeed")}
                 >
-                  Delete
+                  {t(locale, "delete")}
                 </button>
               )}
             </div>
@@ -630,11 +761,23 @@ export function PostCard({
           <div className="w2-live-chrome-bottom">
             {!commentOpen ? (
               <>
-                <p className="w2-live-host">{post.author?.name || "Reporter"}</p>
+                <p className="w2-live-host">
+                  {post.author?.name || t(locale, "reporter")}
+                  {canFollow ? (
+                    <button
+                      type="button"
+                      className={`w2-follow-btn ${post.followedByMe ? "is-following" : ""}`}
+                      onClick={() => void toggleFollow()}
+                      disabled={busy}
+                    >
+                      {post.followedByMe ? t(locale, "followingLabel") : t(locale, "follow")}
+                    </button>
+                  ) : null}
+                </p>
                 <h3 className="w2-live-title">{liveTitle}</h3>
                 {summary && <p className="w2-live-blurb">{summary}</p>}
                 <p className="w2-live-meta">
-                  {[place, joiners.length ? `Joined · ${joiners.map((j) => j.name).join(", ")}` : null]
+                  {[place, joiners.length ? tf(locale, "joinedNames", { names: joiners.map((j) => j.name).join(", ") }) : null]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
@@ -646,29 +789,30 @@ export function PostCard({
             {isOnAirLive && token && !isHost && (
               <div className="w2-join-row">
                 {myJoin === "approved" ? (
-                  <Chip tone="success">On live with host — camera on</Chip>
+                  <Chip tone="success">{t(locale, "onLiveWithHost")}</Chip>
                 ) : myJoin === "pending" ? (
-                  <Chip tone="tertiary">Join request pending</Chip>
+                  <Chip tone="tertiary">{t(locale, "joinRequestPending")}</Chip>
                 ) : myJoin === "rejected" ? (
                   <Button type="button" size="sm" variant="tonal" disabled={busy} onClick={() => void requestJoin()}>
-                    Request again
+                    {t(locale, "requestAgain")}
                   </Button>
                 ) : (
                   <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => void requestJoin()}>
-                    Request to join
+                    {t(locale, "requestToJoin")}
                   </Button>
                 )}
               </div>
             )}
             {isOnAirLive && isHost && (post.joinPendingCount || 0) > 0 && (
               <p className="w2-status-inline w2-live-status">
-                {post.joinPendingCount} join request{(post.joinPendingCount || 0) > 1 ? "s" : ""} — open ● Live to approve
+                {tf(locale, "hostJoinRequests", { n: post.joinPendingCount || 0 })}
               </p>
             )}
             {status && <p className="w2-status-inline w2-live-status">{status}</p>}
           </div>
         </div>
         {deleteConfirm}
+        {reportDialog}
       </article>
     );
   }
@@ -699,29 +843,65 @@ export function PostCard({
               {typeLabel}
             </span>
             <div className="w2-cover-top-right">
-              {post.verifiedLocal && <span className="w2-verified">{t(locale, "verified")}</span>}
+              {(() => {
+                const chip = localVoiceChip({
+                  verifiedLocal: post.verifiedLocal,
+                  verified: post.author?.verified,
+                  verifiedLocked: post.author?.verifiedLocked,
+                });
+                if (!chip) return null;
+                return (
+                  <span className="w2-verified">
+                    {chip === "verified" ? t(locale, "verified") : t(locale, "localVoice")}
+                  </span>
+                );
+              })()}
               {canDelete && (
                 <button
                   type="button"
                   className="w2-cover-delete"
                   onClick={askDelete}
                   disabled={busy}
-                  aria-label="Delete post"
-                  title="Delete from feed"
+                  aria-label={t(locale, "deletePost")}
+                  title={t(locale, "deleteFromFeed")}
                 >
-                  Delete
+                  {t(locale, "delete")}
+                </button>
+              )}
+              {token && !isHost && post.authorId && (
+                <button
+                  type="button"
+                  className="w2-cover-delete"
+                  onClick={() => void blockAuthor()}
+                  disabled={busy}
+                  aria-label={t(locale, "blockAuthor")}
+                  title={t(locale, "blockAuthor")}
+                >
+                  {t(locale, "block")}
                 </button>
               )}
             </div>
           </div>
           <div className="w2-cover-bottom">
             <p className="w2-source">
-              {post.author?.name || "Citizen"}
+              {post.author?.name || t(locale, "citizen")}
+              {canFollow ? (
+                <button
+                  type="button"
+                  className={`w2-follow-btn ${post.followedByMe ? "is-following" : ""}`}
+                  onClick={() => void toggleFollow()}
+                  disabled={busy}
+                >
+                  {post.followedByMe ? t(locale, "followingLabel") : t(locale, "follow")}
+                </button>
+              ) : null}
               {(() => {
                 const badge = trustBadgeLabel({
                   verified: post.author?.verified,
+                  verifiedLocked: post.author?.verifiedLocked,
                   trustScore: post.author?.trustScore,
-                });
+                  role: post.author?.role,
+                }, locale);
                 if (badge.kind === "new" && !post.author?.verified) return null;
                 return (
                   <span
@@ -729,7 +909,11 @@ export function PostCard({
                     title={badge.title}
                   >
                     {badge.kind === "verified" ? "✓ " : ""}
-                    {badge.label}
+                    {badge.kind === "verified"
+                      ? t(locale, "verified")
+                      : badge.kind === "trusted"
+                        ? t(locale, "trusted")
+                        : badge.label}
                   </span>
                 );
               })()}
@@ -737,7 +921,7 @@ export function PostCard({
             <p className="w2-place">{place}</p>
             {post.author?.upiVpa ? (
               <button type="button" className="w2-tip-btn" onClick={tipAuthor}>
-                Tip via UPI
+                {t(locale, "tipViaUpi")}
               </button>
             ) : null}
           </div>
@@ -746,9 +930,18 @@ export function PostCard({
         <div className="w2-body">
           {!commentOpen ? (
             <>
-              <h3 className="w2-title">{post.title}</h3>
-              {localMeta && <p className="w2-local-meta">{localMeta}</p>}
-              <p className="w2-summary">{summary}</p>
+              <h3 className="w2-title">
+                {post.isSample ? (
+                  <Chip tone="neutral" className="mr-2">
+                    {t(locale, "sample")}
+                  </Chip>
+                ) : null}
+                {post.title}
+              </h3>
+              <div className="w2-copy">
+                {localMeta && <p className="w2-local-meta">{localMeta}</p>}
+                <p className="w2-summary">{summary}</p>
+              </div>
               <div className="w2-time-row">
                 <p className="w2-time">
                   {new Date(post.createdAt).toLocaleString(undefined, {
@@ -759,13 +952,13 @@ export function PostCard({
                   })}
                 </p>
                 {feedTotal != null && feedTotal > 0 && feedPosition != null && (
-                  <p className="w2-feed-count" aria-label={`${feedPosition} out of ${feedTotal}`}>
+                  <p className="w2-feed-count" aria-label={tf(locale, "feedAria", { n: feedPosition, total: feedTotal })}>
                     <strong>{feedPosition}</strong>
-                    <span>out of</span>
+                    <span>{t(locale, "outOf")}</span>
                     <strong>{feedTotal}</strong>
                     {viewCount > 0 && !isLocal ? (
-                      <span className="w2-feed-views" title="Views">
-                        · {viewCount} view{viewCount === 1 ? "" : "s"}
+                      <span className="w2-feed-views" title={t(locale, "views")}>
+                        · {viewCount} {viewCount === 1 ? t(locale, "viewOne") : t(locale, "views")}
                       </span>
                     ) : null}
                   </p>
@@ -781,10 +974,10 @@ export function PostCard({
           {isLocal ? (
             <div className="w2-local-cta">
               <Link
-                href={post.href || LOCAL_CTA[post.type]?.href || "/app"}
+                href={localItemHref(post)}
                 className="w2-local-link"
               >
-                {LOCAL_CTA[post.type]?.label || "Open"} →
+                {localCtaLabel(locale, post.type)} →
               </Link>
               <button type="button" className="post-icon-btn" onClick={() => void sharePost()}>
                 <IconShare size={20} />
@@ -796,6 +989,17 @@ export function PostCard({
           {status && <p className="w2-status-inline">{status}</p>}
         </footer>
         {deleteConfirm}
+        {reportDialog}
+        {tipOpen && post.author?.upiVpa ? (
+          <TipAuthorSheet
+            locale={locale}
+            vpa={post.author.upiVpa}
+            payee={post.author.upiName || post.author.name || "Akasavani"}
+            authorName={post.author.name || t(locale, "localVoiceFallback")}
+            onClose={() => setTipOpen(false)}
+            onStatus={setStatus}
+          />
+        ) : null}
       </article>
     );
   }
@@ -805,15 +1009,42 @@ export function PostCard({
       <div className="panel-head !mb-1">
         <div className="action-row min-w-0">
           <strong className="text-[length:var(--fs-md)] text-[var(--text)]">
-            {post.author?.name || "Citizen"}
+            {post.author?.name || t(locale, "citizen")}
           </strong>
-          {post.verifiedLocal && <Chip tone="success">{t(locale, "verified")}</Chip>}
+          {canFollow ? (
+            <button
+              type="button"
+              className={`w2-follow-btn ${post.followedByMe ? "is-following" : ""}`}
+              onClick={() => void toggleFollow()}
+              disabled={busy}
+            >
+              {post.followedByMe ? t(locale, "followingLabel") : t(locale, "follow")}
+            </button>
+          ) : null}
+          {(() => {
+            const chip = localVoiceChip({
+              verifiedLocal: post.verifiedLocal,
+              verified: post.author?.verified,
+              verifiedLocked: post.author?.verifiedLocked,
+            });
+            if (!chip) return null;
+            return (
+              <Chip tone="success">
+                {chip === "verified" ? t(locale, "verified") : t(locale, "localVoice")}
+              </Chip>
+            );
+          })()}
           <Chip tone="primary" className="uppercase tracking-wide">
-            {post.type}
+            {typeLabel}
           </Chip>
           {canDelete && (
             <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={askDelete}>
-              Delete
+              {t(locale, "delete")}
+            </Button>
+          )}
+          {token && !isHost && post.authorId && (
+            <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void blockAuthor()}>
+              {t(locale, "block")}
             </Button>
           )}
         </div>
@@ -821,7 +1052,14 @@ export function PostCard({
       <p className="meta !mt-0">
         {place} · {new Date(post.createdAt).toLocaleString()}
       </p>
-      <h3 className="card-title mt-2.5">{post.title}</h3>
+      <h3 className="card-title mt-2.5">
+        {post.isSample ? (
+          <Chip tone="neutral" className="mr-2">
+            {t(locale, "sample")}
+          </Chip>
+        ) : null}
+        {post.title}
+      </h3>
       <p className="body-text !mt-2 whitespace-pre-wrap">{post.body}</p>
       {videoSrc && (
         <video
@@ -839,8 +1077,8 @@ export function PostCard({
       )}
 
       {post.likedByMe && post.likedFrom?.label && (
-        <Banner tone="success" className="mt-3" title="Your like">
-          Sent from {post.likedFrom.label}
+        <Banner tone="success" className="mt-3" title={t(locale, "yourLike")}>
+          {tf(locale, "sentFrom", { place: post.likedFrom.label })}
         </Banner>
       )}
 
@@ -848,8 +1086,24 @@ export function PostCard({
         {actionBar}
         {commentPanel}
       </div>
+      {post.author?.upiVpa ? (
+        <button type="button" className="w2-tip-btn mt-2" onClick={tipAuthor}>
+          {t(locale, "tipViaUpi")}
+        </button>
+      ) : null}
       {status && <p className="meta mt-2">{status}</p>}
       {deleteConfirm}
+      {reportDialog}
+      {tipOpen && post.author?.upiVpa ? (
+        <TipAuthorSheet
+          locale={locale}
+          vpa={post.author.upiVpa}
+          payee={post.author.upiName || post.author.name || "Akasavani"}
+          authorName={post.author.name || t(locale, "localVoiceFallback")}
+          onClose={() => setTipOpen(false)}
+          onStatus={setStatus}
+        />
+      ) : null}
     </article>
   );
 }

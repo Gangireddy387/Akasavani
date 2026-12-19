@@ -1,9 +1,12 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 
 /** Full-bleed auth atmosphere with brand imagery representing local voice / community. */
 export function AuthStage({ children }: { children: ReactNode }) {
+  const { locale } = useAuth();
   return (
     <div className="auth-stage">
       <div className="auth-stage-bg" aria-hidden>
@@ -24,7 +27,7 @@ export function AuthStage({ children }: { children: ReactNode }) {
       </div>
       {children}
       <p className="auth-stage-credit">
-        Developed by: Gangireddy Yerrmreddy
+        {t(locale, "developedByCredit")}
       </p>
     </div>
   );

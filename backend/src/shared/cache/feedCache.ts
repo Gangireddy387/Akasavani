@@ -26,13 +26,15 @@ export function feedCacheKey(input: {
   q?: unknown;
   cursor?: unknown;
   limit: number;
+  mode?: unknown;
 }): string {
   const cursor =
     typeof input.cursor === "string" && input.cursor.trim()
       ? input.cursor.trim()
       : "0";
   return [
-    "feed:v3",
+    "feed:v4",
+    `mode:${norm(input.mode)}`,
     `d:${norm(input.district)}`,
     `m:${norm(input.mandal)}`,
     `t:${norm(input.type)}`,
@@ -60,9 +62,11 @@ export async function setCachedFeed(
 export async function invalidateFeedCache(district?: string | null): Promise<void> {
   if (district && district.trim()) {
     const d = district.trim().toLowerCase();
+    await cacheDeleteByPrefix(`feed:v4:mode:latest:d:${d}:`);
     await cacheDeleteByPrefix(`feed:v3:d:${d}:`);
     return;
   }
+  await cacheDeleteByPrefix("feed:v4:");
   await cacheDeleteByPrefix("feed:v3:");
 }
 

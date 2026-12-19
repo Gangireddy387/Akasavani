@@ -18,6 +18,9 @@ import {
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socket.js";
 import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
+import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
+import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
+import { isManagerRole } from "../admin/admin.moderation.service.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -35,6 +38,20 @@ const ALERT_KINDS = [
 
 const PUBLISHERS = new Set(["reporter", "admin", "super_admin", "politician"]);
 
+async function loadAlertActor(userId: string | undefined) {
+  if (!userId) return null;
+  const actor = await query(`SELECT id, role FROM users WHERE id = $1`, [userId]);
+  if (!actor.rowCount) return null;
+  return {
+    id: String(actor.rows[0].id),
+    role: String(actor.rows[0].role || ""),
+  };
+}
+
+function canMutateAlert(actor: { id: string; role: string }, authorId: unknown) {
+  return String(authorId || "") === actor.id || isManagerRole(actor.role);
+}
+
 function mapAlert(row: Record<string, unknown>) {
   return {
     id: String(row.id),
@@ -50,7 +67,8 @@ function mapAlert(row: Record<string, unknown>) {
     },
     authorId: row.author_id ? String(row.author_id) : null,
     authorName: row.author_name ? String(row.author_name) : null,
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
+    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -75,6 +93,7 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     params.push(village);
     clauses.push(`LOWER(a.village) = LOWER($${params.length})`);
   }
+  clauses.push(`COALESCE(a.hidden, false) = false`);
   appendSampleVisibility(clauses, params, "a.author_id", req.userId, "a.is_sample");
 
   const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
@@ -122,7 +141,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   if (!userRes.rowCount) return res.status(404).json({ error: "User not found" });
   const user = userRes.rows[0];
   if (!PUBLISHERS.has(String(user.role))) {
-    return res.status(403).json({ error: "Only verified local voices can post alerts" });
+    return res.status(403).json({ error: "Only reporters, politicians, and admins can post alerts" });
   }
 
   const id = nanoid();
@@ -176,6 +195,111 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   }
 
   res.status(201).json({ alert });
+});
+
+const updateSchema = z.object({
+  title: z.string().min(3).max(120),
+  body: z.string().min(5).max(2000),
+  kind: z.enum(ALERT_KINDS).optional(),
+  severity: z.enum(["info", "warning", "urgent"]).optional(),
+});
+
+router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  if (!id) return res.status(400).json({ error: "Alert id required" });
+
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.flatten() });
+
+  const existing = await query(`SELECT * FROM local_alerts WHERE id = $1`, [id]);
+  if (!existing.rowCount) return res.status(404).json({ error: "Alert not found" });
+
+  const actor = await loadAlertActor(req.userId);
+  if (!actor) return res.status(401).json({ error: "Unauthorized" });
+  if (!canMutateAlert(actor, existing.rows[0].author_id)) {
+    return res.status(403).json({ error: "You can only edit your own alerts" });
+  }
+
+  const row = existing.rows[0];
+  await query(
+    `UPDATE local_alerts
+     SET title = $2, body = $3, kind = $4, severity = $5
+     WHERE id = $1`,
+    [
+      id,
+      parsed.data.title.trim(),
+      parsed.data.body.trim(),
+      parsed.data.kind || String(row.kind || "general"),
+      parsed.data.severity || String(row.severity || "info"),
+    ],
+  );
+
+  const updated = await query(
+    `SELECT a.*, u.name AS author_name
+     FROM local_alerts a
+     LEFT JOIN users u ON u.id = a.author_id
+     WHERE a.id = $1`,
+    [id],
+  );
+  res.json({ alert: mapAlert(updated.rows[0]) });
+});
+
+router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  const existing = await query(`SELECT * FROM local_alerts WHERE id = $1`, [id]);
+  if (!existing.rowCount) return res.status(404).json({ error: "Alert not found" });
+
+  const actor = await loadAlertActor(req.userId);
+  if (!actor) return res.status(401).json({ error: "Unauthorized" });
+  if (!canMutateAlert(actor, existing.rows[0].author_id)) {
+    return res.status(403).json({ error: "You can only delete your own alerts" });
+  }
+
+  await query(`DELETE FROM local_alerts WHERE id = $1`, [id]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "alert.delete",
+    entityType: "alert",
+    entityId: id,
+    before: { title: existing.rows[0].title },
+    req,
+  });
+  res.json({ ok: true, id });
+});
+
+const reportSchema = z.object({
+  reason: z.string().min(3).max(400),
+});
+
+router.post("/:id/report", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = reportSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Add a short reason" });
+  const id = String(req.params.id || "").trim();
+  const existing = await query(
+    `SELECT id, author_id, COALESCE(hidden, false) AS hidden FROM local_alerts WHERE id = $1`,
+    [id],
+  );
+  if (!existing.rowCount) return res.status(404).json({ error: "Alert not found" });
+  if (Boolean(existing.rows[0].hidden)) {
+    return res.status(404).json({ error: "Alert not found" });
+  }
+  if (String(existing.rows[0].author_id || "") === String(req.userId)) {
+    return res.status(400).json({ error: "You cannot report your own alert" });
+  }
+  try {
+    await query(
+      `INSERT INTO alert_reports (id, alert_id, user_id, reason)
+       VALUES ($1,$2,$3,$4)`,
+      [nanoid(), id, req.userId, parsed.data.reason.trim()],
+    );
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "23505") {
+      return res.status(409).json({ error: "You already reported this alert" });
+    }
+    throw err;
+  }
+  res.status(201).json({ ok: true });
 });
 
 export default router;

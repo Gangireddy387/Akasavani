@@ -1,4 +1,11 @@
-export type FeedContentKey = "posts" | "jobs" | "events" | "civic" | "live";
+export type FeedContentKey =
+  | "posts"
+  | "jobs"
+  | "events"
+  | "civic"
+  | "live"
+  | "alerts"
+  | "classifieds";
 
 export type FeedContentPrefs = Record<FeedContentKey, boolean>;
 
@@ -10,6 +17,8 @@ const DEFAULT_FEED_CONTENT: FeedContentPrefs = {
   events: true,
   civic: true,
   live: true,
+  alerts: true,
+  classifieds: true,
 };
 
 export const FEED_CONTENT_OPTIONS: { key: FeedContentKey; label: string }[] = [
@@ -18,6 +27,8 @@ export const FEED_CONTENT_OPTIONS: { key: FeedContentKey; label: string }[] = [
   { key: "events", label: "Events" },
   { key: "civic", label: "Civic" },
   { key: "live", label: "Live & press meets" },
+  { key: "alerts", label: "Alerts" },
+  { key: "classifieds", label: "Classifieds" },
 ];
 
 export function readFeedContentPrefs(): FeedContentPrefs {
@@ -32,6 +43,8 @@ export function readFeedContentPrefs(): FeedContentPrefs {
       events: parsed.events !== false,
       civic: parsed.civic !== false,
       live: parsed.live !== false,
+      alerts: parsed.alerts !== false,
+      classifieds: parsed.classifieds !== false,
     };
   } catch {
     return { ...DEFAULT_FEED_CONTENT };

@@ -1,4 +1,4 @@
-import { FormEvent, RefObject, type Dispatch, type SetStateAction } from "react";
+import { FormEvent, RefObject, type Dispatch, type SetStateAction, type UIEvent } from "react";
 import type { ChatConversation, ChatMessage, ChatPerson } from "@/shared/services/api-client";
 import {
   IconChevronLeft,
@@ -9,10 +9,17 @@ import { placeLine, peerRole } from "../utils/chatDisplay";
 import { ChatMessageList } from "./ChatMessageList";
 import { ChatComposeBar } from "./ChatComposeBar";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
+import { Button } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 
 type Props = {
   active: ChatConversation | null;
   messages: ChatMessage[];
+  hasMoreMessages?: boolean;
+  loadingOlder?: boolean;
+  onLoadOlder?: () => void;
+  onThreadScroll?: (e: UIEvent<HTMLDivElement>) => void;
   user: { id: string } | null | undefined;
   peerForCall: ChatPerson | null;
   callPeer: { userId: string; name: string; isCaller: boolean } | null;
@@ -20,6 +27,7 @@ type Props = {
   chatMenuOpen: boolean;
   setChatMenuOpen: Dispatch<SetStateAction<boolean>>;
   setClearConfirmOpen: (v: boolean) => void;
+  onOpenGroupInfo?: () => void;
   onBack: () => void;
   onBeginCall: (peer: { userId: string; name: string }, isCaller: boolean) => void;
   msgMenuId: string | null;
@@ -27,6 +35,7 @@ type Props = {
   deletingMsgId: string | null;
   openingViewOnceId: string | null;
   onDeleteMessage: (messageId: string, scope: "me" | "everyone") => void;
+  onReportMessage: (messageId: string) => void;
   onOpenViewOnce: (m: ChatMessage) => void;
   onAttachPreview: (preview: AttachPreviewState) => void;
   draft: string;
@@ -48,11 +57,16 @@ type Props = {
   onInsertEmoji: (emoji: string) => void;
   onToggleVoiceNote: () => void;
   onSendMessage: (e: FormEvent) => void;
+  locale: Locale;
 };
 
 export function ChatThread({
   active,
   messages,
+  hasMoreMessages,
+  loadingOlder,
+  onLoadOlder,
+  onThreadScroll,
   user,
   peerForCall,
   callPeer,
@@ -60,6 +74,7 @@ export function ChatThread({
   chatMenuOpen,
   setChatMenuOpen,
   setClearConfirmOpen,
+  onOpenGroupInfo,
   onBack,
   onBeginCall,
   msgMenuId,
@@ -67,20 +82,22 @@ export function ChatThread({
   deletingMsgId,
   openingViewOnceId,
   onDeleteMessage,
+  onReportMessage,
   onOpenViewOnce,
   onAttachPreview,
+  locale,
   ...composeProps
 }: Props) {
   return (
-    <section className="chat-thread" aria-label="Conversation">
+    <section className="chat-thread" aria-label={t(locale, "conversation")}>
       {!active ? (
         <div className="chat-thread-empty">
           <div className="chat-thread-empty-card">
             <span className="chat-avatar chat-avatar-lg" aria-hidden>
               M
             </span>
-            <h2>Pick someone to chat</h2>
-            <p>Choose a person on the left — chat opens here.</p>
+            <h2>{t(locale, "pickSomeone")}</h2>
+            <p>{t(locale, "pickSomeoneHint")}</p>
           </div>
         </div>
       ) : (
@@ -90,8 +107,8 @@ export function ChatThread({
               type="button"
               className="chat-back"
               onClick={onBack}
-              aria-label="Back to chats"
-              title="Back"
+              aria-label={t(locale, "backToChats")}
+              title={t(locale, "back")}
             >
               <IconChevronLeft size={22} />
             </button>
@@ -108,17 +125,17 @@ export function ChatThread({
                       : `role-${peerForCall?.role || "citizen"}`
                   }`}
                 >
-                  {active.type === "group" ? "Group" : peerRole(peerForCall)}
+                  {active.type === "group" ? t(locale, "group") : peerRole(peerForCall, locale)}
                 </span>
               </h2>
               <p className="meta !mt-0">
                 {active.type === "group"
-                  ? `${active.members.length} members`
+                  ? `${active.members.length} ${t(locale, "members")}`
                   : peerForCall
                     ? [peerForCall.bio?.trim() || null, placeLine(peerForCall) || null]
                         .filter(Boolean)
-                        .join(" · ") || "Direct chat"
-                    : "Direct chat"}
+                        .join(" · ") || t(locale, "directChat")
+                    : t(locale, "directChat")}
               </p>
             </div>
             <div className="chat-thread-actions">
@@ -127,8 +144,8 @@ export function ChatThread({
                   type="button"
                   className="chat-icon-btn"
                   disabled={!!callPeer}
-                  aria-label="Video call"
-                  title="Video call"
+                  aria-label={t(locale, "videoCall")}
+                  title={t(locale, "videoCall")}
                   onClick={() => onBeginCall({ userId: peerForCall.id, name: peerForCall.name }, true)}
                 >
                   <IconVideoCall size={20} />
@@ -138,9 +155,9 @@ export function ChatThread({
                 <button
                   type="button"
                   className="chat-icon-btn"
-                  aria-label="Chat menu"
+                  aria-label={t(locale, "chatMenu")}
                   aria-expanded={chatMenuOpen}
-                  title="More"
+                  title={t(locale, "more")}
                   onClick={() => setChatMenuOpen((o) => !o)}
                 >
                   <IconMoreVert size={20} />
@@ -150,10 +167,22 @@ export function ChatThread({
                     <button
                       type="button"
                       className="chat-menu-backdrop"
-                      aria-label="Close menu"
+                      aria-label={t(locale, "closeMenu")}
                       onClick={() => setChatMenuOpen(false)}
                     />
                     <div className="chat-menu-popover" role="menu">
+                      {active.type === "group" && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setChatMenuOpen(false);
+                            onOpenGroupInfo?.();
+                          }}
+                        >
+                          {t(locale, "groupInfo")}
+                        </button>
+                      )}
                       <button
                         type="button"
                         role="menuitem"
@@ -162,7 +191,7 @@ export function ChatThread({
                           setClearConfirmOpen(true);
                         }}
                       >
-                        Clear chat
+                        {t(locale, "clearChat")}
                       </button>
                     </div>
                   </>
@@ -171,8 +200,22 @@ export function ChatThread({
             </div>
           </header>
 
-          <div className="chat-thread-body" ref={threadRef}>
+          <div className="chat-thread-body" ref={threadRef} onScroll={onThreadScroll}>
+            {hasMoreMessages && (
+              <div className="chat-load-older">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={loadingOlder}
+                  onClick={() => onLoadOlder?.()}
+                >
+                  {loadingOlder ? t(locale, "loading") : t(locale, "loadOlderMessages")}
+                </Button>
+              </div>
+            )}
             <ChatMessageList
+              locale={locale}
               messages={messages}
               active={active}
               userId={user?.id}
@@ -181,12 +224,13 @@ export function ChatThread({
               deletingMsgId={deletingMsgId}
               openingViewOnceId={openingViewOnceId}
               onDeleteMessage={onDeleteMessage}
+              onReportMessage={onReportMessage}
               onOpenViewOnce={onOpenViewOnce}
               onAttachPreview={onAttachPreview}
             />
           </div>
 
-          <ChatComposeBar {...composeProps} />
+          <ChatComposeBar locale={locale} {...composeProps} />
         </>
       )}
     </section>

@@ -1,6 +1,8 @@
+import { randomInt } from "crypto";
 import bcrypt from "bcryptjs";
+import { env } from "../../config/env.js";
 import { query } from "../database/postgres.js";
-import { sendLoginOtpEmail } from "./sendgrid.js";
+import { sendLoginOtpEmail, sendPasswordResetEmail } from "./sendgrid.js";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -10,10 +12,13 @@ export function normalizeEmail(email: string) {
 }
 
 function generateCode() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(randomInt(100000, 1000000));
 }
 
-export async function issueEmailOtp(emailRaw: string, purpose: "login" | "register") {
+export async function issueEmailOtp(
+  emailRaw: string,
+  purpose: "login" | "register" | "reset",
+) {
   const email = normalizeEmail(emailRaw);
   const code = generateCode();
   const codeHash = await bcrypt.hash(code, 8);
@@ -31,9 +36,15 @@ export async function issueEmailOtp(emailRaw: string, purpose: "login" | "regist
     [email, codeHash, purpose, expiresAt.toISOString()],
   );
 
-  const sent = await sendLoginOtpEmail(email, code);
+  const sent =
+    purpose === "reset"
+      ? await sendPasswordResetEmail(email, code)
+      : await sendLoginOtpEmail(email, code);
   if (!sent.delivered) {
-    // Dev fallback so local testing works without SendGrid delivery
+    if (env.isProd) {
+      throw new Error("Could not deliver login code");
+    }
+    // Local-only fallback so development works without SendGrid.
     console.info(`[otp] ${purpose} code for ${email}: ${code}`);
   }
 
@@ -43,7 +54,7 @@ export async function issueEmailOtp(emailRaw: string, purpose: "login" | "regist
 export async function verifyEmailOtp(
   emailRaw: string,
   codeRaw: string,
-  purpose?: "login" | "register",
+  purpose?: "login" | "register" | "reset",
 ) {
   const email = normalizeEmail(emailRaw);
   const code = String(codeRaw || "").trim();

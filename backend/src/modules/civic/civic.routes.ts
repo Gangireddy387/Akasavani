@@ -1,8 +1,9 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { query } from "../../shared/database/postgres.js";
-import { mapCivic } from "../../shared/database/mappers.js";
+import { mapCivic, mapCivicUpdate } from "../../shared/database/mappers.js";
 import {
   optionalAuth,
   requireAuth,
@@ -10,6 +11,7 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
 import {
   appendKeysetDesc,
   decodeKeysetCursor,
@@ -21,6 +23,67 @@ import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility
 const router = Router();
 router.use(publicReadRateLimit);
 
+const STATUS_VALUES = ["open", "in_progress", "resolved", "closed"] as const;
+const MANAGER_ROLES = new Set(["super_admin", "admin"]);
+
+function normalizeMediaUrls(data: {
+  mediaUrl?: string;
+  mediaUrls?: string[];
+}): string[] {
+  const fromList = (data.mediaUrls || [])
+    .map((u) => canonicalizeUploadRef(u.trim()))
+    .filter(Boolean);
+  if (fromList.length) return fromList.slice(0, 6);
+  const single = data.mediaUrl?.trim();
+  return single ? [canonicalizeUploadRef(single)] : [];
+}
+
+async function actorRole(userId?: string | null) {
+  if (!userId) return "";
+  const actor = await query(`SELECT role FROM users WHERE id = $1`, [userId]);
+  return actor.rowCount ? String(actor.rows[0].role) : "";
+}
+
+async function notifyUser(userId: string, title: string, body: string, href: string) {
+  await query(
+    `INSERT INTO notifications (id, user_id, title, body, href, kind)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [nanoid(), userId, title, body, href, "civic"],
+  ).catch(() => undefined);
+  void import("../../shared/notifications/webPush.js").then(({ sendPushToUser }) =>
+    sendPushToUser(userId, { title, body, href, tag: "civic" }),
+  );
+}
+
+async function loadReportRow(id: string) {
+  const rows = await query(
+    `SELECT r.*, u.name AS reporter_name
+     FROM civic_reports r
+     LEFT JOIN users u ON u.id = r.user_id
+     WHERE r.id = $1`,
+    [id],
+  );
+  return rows.rowCount ? rows.rows[0] : null;
+}
+
+function hideSample(row: Record<string, unknown>, viewerId?: string | null) {
+  return (
+    Boolean(row.is_sample) && String(row.user_id || "") !== String(viewerId || "")
+  );
+}
+
+async function listUpdates(reportId: string) {
+  const rows = await query(
+    `SELECT u.*, usr.name AS author_name
+     FROM civic_report_updates u
+     LEFT JOIN users usr ON usr.id = u.user_id
+     WHERE u.report_id = $1
+     ORDER BY u.created_at ASC, u.id ASC`,
+    [reportId],
+  );
+  return rows.rows.map((r) => mapCivicUpdate(r));
+}
+
 router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
   const { district, status, cursor, limit: limitRaw } = req.query;
   const limit = parseLimit(limitRaw, 40, 100);
@@ -30,15 +93,15 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
 
   if (typeof district === "string" && district.trim()) {
     params.push(district.trim());
-    clauses.push(`LOWER(district) = LOWER($${params.length})`);
+    clauses.push(`LOWER(r.district) = LOWER($${params.length})`);
   }
   if (typeof status === "string" && status) {
     params.push(status);
-    clauses.push(`status = $${params.length}`);
+    clauses.push(`r.status = $${params.length}`);
   }
-  appendSampleVisibility(clauses, params, "user_id", req.userId);
+  appendSampleVisibility(clauses, params, "r.user_id", req.userId, "r.is_sample");
 
-  const keyset = appendKeysetDesc("created_at", "id", cursorKey, params);
+  const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
   const where = clauses.length
     ? `WHERE ${clauses.join(" AND ")}${keyset}`
     : keyset
@@ -46,7 +109,12 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
       : "";
   params.push(limit + 1);
   const rows = await query(
-    `SELECT * FROM civic_reports ${where} ORDER BY created_at DESC, id DESC LIMIT $${params.length}`,
+    `SELECT r.*, u.name AS reporter_name
+     FROM civic_reports r
+     LEFT JOIN users u ON u.id = r.user_id
+     ${where}
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT $${params.length}`,
     params,
   );
   const page = pageResult(
@@ -61,6 +129,19 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
   });
 });
 
+router.get("/mine", requireAuth, async (req: AuthRequest, res) => {
+  const rows = await query(
+    `SELECT r.*, u.name AS reporter_name
+     FROM civic_reports r
+     LEFT JOIN users u ON u.id = r.user_id
+     WHERE r.user_id = $1
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT 100`,
+    [req.userId],
+  );
+  res.json({ reports: rows.rows.map((r) => mapCivic(r)) });
+});
+
 const createSchema = z.object({
   category: z.enum(["roads", "water", "electricity", "sanitation", "safety", "other"]),
   title: z.string().min(3),
@@ -68,16 +149,6 @@ const createSchema = z.object({
   mediaUrl: z.string().min(1).optional().or(z.literal("")),
   mediaUrls: z.array(z.string().min(1)).max(6).optional(),
 });
-
-function normalizeMediaUrls(data: {
-  mediaUrl?: string;
-  mediaUrls?: string[];
-}): string[] {
-  const fromList = (data.mediaUrls || []).map((u) => u.trim()).filter(Boolean);
-  if (fromList.length) return fromList.slice(0, 6);
-  const single = data.mediaUrl?.trim();
-  return single ? [single] : [];
-}
 
 router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const parsed = createSchema.safeParse(req.body);
@@ -109,33 +180,131 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     ],
   );
 
-  const row = await query(`SELECT * FROM civic_reports WHERE id = $1`, [id]);
-  res.status(201).json({ report: mapCivic(row.rows[0]) });
+  const row = await loadReportRow(id);
+  res.status(201).json({ report: mapCivic(row!) });
 });
 
-const STATUS_VALUES = ["open", "in_progress", "resolved", "closed"] as const;
-const MANAGER_ROLES = new Set(["super_admin", "admin"]);
+router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  const row = await loadReportRow(id);
+  if (!row || hideSample(row, req.userId)) {
+    return res.status(404).json({ error: "Report not found" });
+  }
+  const updates = await listUpdates(id);
+  res.json({ report: mapCivic(row), updates });
+});
+
+const updateSchema = z.object({
+  body: z.string().min(2).max(1000),
+  mediaUrl: z.string().min(1).optional().or(z.literal("")),
+  mediaUrls: z.array(z.string().min(1)).max(6).optional(),
+});
+
+router.post("/:id/updates", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Add a short follow-up note" });
+
+  const id = String(req.params.id || "").trim();
+  const row = await loadReportRow(id);
+  if (!row || hideSample(row, req.userId)) {
+    return res.status(404).json({ error: "Report not found" });
+  }
+
+  const role = await actorRole(req.userId);
+  const isOwner = String(row.user_id) === String(req.userId);
+  const isManager = MANAGER_ROLES.has(role);
+  if (!isOwner && !isManager) {
+    return res.status(403).json({ error: "Only the reporter or an admin can add a follow-up" });
+  }
+  if (String(row.status) === "closed" && !isManager) {
+    return res.status(400).json({ error: "This report is closed" });
+  }
+
+  const mediaUrls = normalizeMediaUrls(parsed.data);
+  const updateId = nanoid();
+  await query(
+    `INSERT INTO civic_report_updates
+      (id, report_id, user_id, kind, body, media_url, media_urls)
+     VALUES ($1,$2,$3,'note',$4,$5,$6::jsonb)`,
+    [
+      updateId,
+      id,
+      req.userId,
+      parsed.data.body.trim(),
+      mediaUrls[0] || null,
+      JSON.stringify(mediaUrls),
+    ],
+  );
+
+  if (isManager && !isOwner) {
+    await notifyUser(
+      String(row.user_id),
+      "Civic follow-up",
+      `An update was posted on “${row.title}”.`,
+      "/app/civic",
+    );
+  }
+
+  const updates = await listUpdates(id);
+  const created = updates.find((u) => u.id === updateId);
+  res.status(201).json({ update: created, updates, report: mapCivic(row) });
+});
 
 const statusSchema = z.object({
   status: z.enum(STATUS_VALUES),
+  note: z.string().max(1000).optional(),
 });
 
 router.patch("/:id/status", requireAuth, async (req: AuthRequest, res) => {
   const parsed = statusSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
-  const actor = await query(`SELECT role FROM users WHERE id = $1`, [req.userId]);
-  if (!actor.rowCount || !MANAGER_ROLES.has(String(actor.rows[0].role))) {
+  const role = await actorRole(req.userId);
+  if (!MANAGER_ROLES.has(role)) {
     return res.status(403).json({ error: "Admin access required" });
   }
 
   const id = String(req.params.id);
+  const before = await loadReportRow(id);
+  if (!before) return res.status(404).json({ error: "Report not found" });
+
   const result = await query(
     `UPDATE civic_reports SET status = $2 WHERE id = $1 RETURNING *`,
     [id, parsed.data.status],
   );
   if (!result.rowCount) return res.status(404).json({ error: "Report not found" });
-  return res.json({ report: mapCivic(result.rows[0]) });
+
+  const note =
+    parsed.data.note?.trim() ||
+    `Status changed to ${parsed.data.status.replace("_", " ")}`;
+  await query(
+    `INSERT INTO civic_report_updates
+      (id, report_id, user_id, kind, body, status)
+     VALUES ($1,$2,$3,'status',$4,$5)`,
+    [nanoid(), id, req.userId, note, parsed.data.status],
+  );
+
+  await writeAuditEvent({
+    actorId: req.userId,
+    action: "civic.status.set",
+    entityType: "civic_report",
+    entityId: id,
+    before: { status: before.status },
+    after: { status: parsed.data.status, title: before.title },
+    req,
+  });
+
+  if (String(before.user_id) !== String(req.userId)) {
+    await notifyUser(
+      String(before.user_id),
+      "Civic report update",
+      `“${before.title}” is now ${parsed.data.status.replace("_", " ")}.`,
+      "/app/civic",
+    );
+  }
+
+  const row = await loadReportRow(id);
+  res.json({ report: mapCivic(row!), updates: await listUpdates(id) });
 });
 
 export default router;

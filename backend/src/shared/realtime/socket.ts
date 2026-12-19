@@ -9,6 +9,8 @@ import { query } from "../database/postgres.js";
 import { isAccessJtiRevoked } from "../security/accessDenylist.js";
 import { verifyAccessToken } from "../middleware/auth.middleware.js";
 import type { Job, LiveJoinRequest, LiveSession } from "../types/models.js";
+import { canAccessLivePost, canHostLivePost } from "./liveAuth.js";
+import { canRelayChatCall } from "./chatCallAuth.js";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin"]);
 
@@ -200,6 +202,11 @@ export function initSocket(httpServer: HttpServer) {
   };
   /** postId → publishers (host + approved guests) */
   const livePubs = new Map<string, Map<string, LivePub>>();
+  const LIVE_PUB_TTL_SEC = 6 * 60 * 60;
+
+  function livePubKey(postId: string) {
+    return `rt:livepub:${postId}`;
+  }
 
   function pubsFor(postId: string) {
     let m = livePubs.get(postId);
@@ -210,33 +217,92 @@ export function initSocket(httpServer: HttpServer) {
     return m;
   }
 
-  function listPubs(postId: string) {
-    return [...pubsFor(postId).values()].map((p) => ({
-      socketId: p.socketId,
-      userId: p.userId,
-      name: p.name,
-      role: p.role,
-    }));
+  async function persistPub(postId: string, pub: LivePub) {
+    pubsFor(postId).set(pub.socketId, pub);
+    const redis = getRedis();
+    if (!redis) return;
+    try {
+      await redis.hset(livePubKey(postId), pub.socketId, JSON.stringify(pub));
+      await redis.expire(livePubKey(postId), LIVE_PUB_TTL_SEC);
+    } catch {
+      /* local map still serves this process */
+    }
   }
 
-  function removePublisher(socketId: string, postId: string) {
+  async function loadPubs(postId: string): Promise<LivePub[]> {
+    const merged = new Map(pubsFor(postId));
+    const redis = getRedis();
+    if (redis) {
+      try {
+        const raw = await redis.hgetall(livePubKey(postId));
+        for (const value of Object.values(raw || {})) {
+          const parsed = JSON.parse(String(value)) as LivePub;
+          if (parsed?.socketId) merged.set(parsed.socketId, parsed);
+        }
+      } catch {
+        /* keep local publishers */
+      }
+    }
+    const pubs = [...merged.values()];
+    if (!io || !pubs.length) return pubs;
+    try {
+      const connected = new Set((await io.fetchSockets()).map((s) => s.id));
+      const live: LivePub[] = [];
+      for (const pub of pubs) {
+        if (connected.has(pub.socketId)) {
+          live.push(pub);
+          continue;
+        }
+        pubsFor(postId).delete(pub.socketId);
+        if (redis) {
+          try {
+            await redis.hdel(livePubKey(postId), pub.socketId);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      return live;
+    } catch {
+      return pubs;
+    }
+  }
+
+  async function removePublisher(socketId: string, postId: string) {
     const m = livePubs.get(postId);
-    if (!m) return;
-    const pub = m.get(socketId);
+    const pub = m?.get(socketId) || (await loadPubs(postId)).find((p) => p.socketId === socketId);
     if (!pub) return;
-    m.delete(socketId);
+    m?.delete(socketId);
+    const redis = getRedis();
+    if (redis) {
+      try {
+        await redis.hdel(livePubKey(postId), socketId);
+      } catch {
+        /* ignore */
+      }
+    }
     io!.to(`live:${postId}`).emit("live:publisher-left", {
       postId,
       socketId,
       role: pub.role,
       userId: pub.userId,
     });
-    if (pub.role === "host" || m.size === 0) {
+    const remaining = await loadPubs(postId);
+    if (pub.role === "host" || remaining.length === 0) {
       if (pub.role === "host") {
         io!.to(`live:${postId}`).emit("live:host-gone", { postId });
-        m.clear();
+        m?.clear();
+        livePubs.delete(postId);
+        if (redis) {
+          try {
+            await redis.del(livePubKey(postId));
+          } catch {
+            /* ignore */
+          }
+        }
+      } else if (!m || m.size === 0) {
+        livePubs.delete(postId);
       }
-      if (m.size === 0) livePubs.delete(postId);
     }
   }
 
@@ -267,8 +333,32 @@ export function initSocket(httpServer: HttpServer) {
       } catch {
         /* ignore */
       }
+      if (pubRole === "host") {
+        try {
+          const allowed = await canHostLivePost(authedUserId, postId);
+          if (!allowed) {
+            socket.emit("live:host-denied", {
+              postId,
+              error: "Only the live host can publish this session",
+            });
+            return;
+          }
+        } catch {
+          socket.emit("live:host-denied", {
+            postId,
+            error: "Host check failed",
+          });
+          return;
+        }
+      }
+
       if (pubRole === "guest") {
         try {
+          const allowed = await canAccessLivePost(authedUserId, postId);
+          if (!allowed) {
+            socket.emit("live:guest-denied", { postId, error: "Live is not available" });
+            return;
+          }
           const ok = await query(
             `SELECT 1 FROM live_join_requests
              WHERE post_id = $1 AND requester_id = $2 AND status = 'approved'`,
@@ -288,10 +378,11 @@ export function initSocket(httpServer: HttpServer) {
       socket.data.livePubRole = pubRole;
       socket.join(`live:${postId}`);
       const pub: LivePub = { socketId: socket.id, userId: authedUserId, name, role: pubRole };
-      pubsFor(postId).set(socket.id, pub);
+      await persistPub(postId, pub);
 
       const publisher = { socketId: socket.id, userId: authedUserId, name, role: pubRole };
-      const others = listPubs(postId).filter((p) => p.socketId !== socket.id);
+      const currentPubs = await loadPubs(postId);
+      const others = currentPubs.filter((p) => p.socketId !== socket.id);
       socket.emit("live:publishers", { postId, publishers: others });
       socket.to(`live:${postId}`).emit("live:publisher-joined", { postId, publisher });
       if (pubRole === "host") {
@@ -299,19 +390,17 @@ export function initSocket(httpServer: HttpServer) {
       }
       // Passive watchers need an offer from this publisher.
       // Guest → host: guest sends the offer (avoid glare). Host receives via live:room.
-      const room = io!.sockets.adapter.rooms.get(`live:${postId}`);
-      if (room) {
-        for (const sid of room) {
-          if (sid === socket.id) continue;
-          const otherPub = pubsFor(postId).get(sid);
-          if (otherPub) {
-            if (pubRole === "guest" && otherPub.role === "host") {
-              socket.emit("live:viewer", { postId, viewerId: sid, userId });
-            }
-            continue;
+      const roomSockets = await io!.in(`live:${postId}`).allSockets();
+      for (const sid of roomSockets) {
+        if (sid === socket.id) continue;
+        const otherPub = currentPubs.find((p) => p.socketId === sid);
+        if (otherPub) {
+          if (pubRole === "guest" && otherPub.role === "host") {
+            socket.emit("live:viewer", { postId, viewerId: sid, userId });
           }
-          socket.emit("live:viewer", { postId, viewerId: sid });
+          continue;
         }
+        socket.emit("live:viewer", { postId, viewerId: sid });
       }
     }
 
@@ -330,21 +419,33 @@ export function initSocket(httpServer: HttpServer) {
     socket.on("live:watch", (payload: { postId?: string }) => {
       const postId = String(payload?.postId || "").trim();
       if (!postId) return;
-      socket.join(`live:${postId}`);
-      const pubs = listPubs(postId);
-      if (!pubs.length) {
-        socket.emit("live:waiting", { postId });
-        return;
-      }
-      socket.emit("live:publishers", { postId, publishers: pubs });
-      for (const p of pubs) {
-        if (p.socketId === socket.id) continue;
-        io!.to(p.socketId).emit("live:viewer", {
-          postId,
-          viewerId: socket.id,
-          userId,
-        });
-      }
+      void (async () => {
+        try {
+          const allowed = await canAccessLivePost(authedUserId, postId);
+          if (!allowed) {
+            socket.emit("live:waiting", { postId });
+            return;
+          }
+        } catch {
+          socket.emit("live:waiting", { postId });
+          return;
+        }
+        socket.join(`live:${postId}`);
+        const pubs = await loadPubs(postId);
+        if (!pubs.length) {
+          socket.emit("live:waiting", { postId });
+          return;
+        }
+        socket.emit("live:publishers", { postId, publishers: pubs });
+        for (const p of pubs) {
+          if (p.socketId === socket.id) continue;
+          io!.to(p.socketId).emit("live:viewer", {
+            postId,
+            viewerId: socket.id,
+            userId,
+          });
+        }
+      })();
     });
 
     socket.on(
@@ -357,12 +458,24 @@ export function initSocket(httpServer: HttpServer) {
       }) => {
         const postId = String(payload?.postId || "").trim();
         const to = String(payload?.to || "").trim();
-        if (!postId || !to || !payload?.signal) return;
-        io!.to(to).emit("live:signal", {
-          postId,
-          from: socket.id,
-          signal: payload.signal,
-        });
+        if (!postId || !to || !payload?.signal || to === socket.id) return;
+        void (async () => {
+          const room = `live:${postId}`;
+          if (!socket.rooms.has(room)) return;
+          try {
+            const members = await io!.in(room).allSockets();
+            if (!members.has(to)) return;
+            const allowed = await canAccessLivePost(authedUserId, postId);
+            if (!allowed) return;
+          } catch {
+            return;
+          }
+          io!.to(to).emit("live:signal", {
+            postId,
+            from: socket.id,
+            signal: payload.signal,
+          });
+        })();
       },
     );
 
@@ -370,9 +483,11 @@ export function initSocket(httpServer: HttpServer) {
       const postId = String(payload?.postId || "").trim();
       if (!postId) return;
       socket.leave(`live:${postId}`);
-      for (const p of listPubs(postId)) {
-        io!.to(p.socketId).emit("live:viewer-left", { postId, viewerId: socket.id });
-      }
+      void loadPubs(postId).then((pubs) => {
+        for (const p of pubs) {
+          io!.to(p.socketId).emit("live:viewer-left", { postId, viewerId: socket.id });
+        }
+      });
     });
 
     /** 1:1 video call signaling between user rooms */
@@ -390,52 +505,69 @@ export function initSocket(httpServer: HttpServer) {
         if (!toUserId || !action || toUserId === userId) return;
 
         const conversationId = payload?.conversationId
-          ? String(payload.conversationId)
+          ? String(payload.conversationId).trim()
           : "";
-        const key = callSessionKey(userId, toUserId);
+        if (!conversationId) return;
 
-        if (action === "invite" && conversationId) {
-          void persistCallSession(key, {
+        void (async () => {
+          try {
+            const allowed = await canRelayChatCall({
+              fromUserId: authedUserId,
+              toUserId,
+              conversationId,
+              action,
+            });
+            if (!allowed) return;
+          } catch {
+            return;
+          }
+
+          const key = callSessionKey(userId, toUserId);
+
+          if (action === "invite") {
+            void persistCallSession(key, {
+              conversationId,
+              callerId: userId,
+              calleeId: toUserId,
+              answered: false,
+            });
+          } else if (action === "accept") {
+            void loadCallSession(key).then((session) => {
+              if (!session) return;
+              if (session.conversationId !== conversationId) return;
+              session.answered = true;
+              void persistCallSession(key, session);
+            });
+          } else if (action === "reject" || action === "cancel" || action === "end") {
+            void loadCallSession(key).then((session) => {
+              if (!session) return;
+              const status =
+                action === "end" && session.answered ? "ended" : "missed";
+              void recordCallHistory({
+                conversationId: session.conversationId,
+                actorId: userId,
+                status,
+              }).catch(() => undefined);
+              void clearCallSession(key);
+            });
+          }
+
+          io!.to(`user:${toUserId}`).emit("chat:call", {
+            action,
+            fromUserId: userId,
+            fromSocketId: socket.id,
+            fromName: String(payload?.fromName || "Caller"),
             conversationId,
-            callerId: userId,
-            calleeId: toUserId,
-            answered: false,
+            signal: payload?.signal,
           });
-        } else if (action === "accept") {
-          void loadCallSession(key).then((session) => {
-            if (!session) return;
-            session.answered = true;
-            void persistCallSession(key, session);
-          });
-        } else if (action === "reject" || action === "cancel" || action === "end") {
-          void loadCallSession(key).then((session) => {
-            if (!session) return;
-            const status =
-              action === "end" && session.answered ? "ended" : "missed";
-            void recordCallHistory({
-              conversationId: session.conversationId,
-              actorId: userId,
-              status,
-            }).catch(() => undefined);
-            void clearCallSession(key);
-          });
-        }
-
-        io!.to(`user:${toUserId}`).emit("chat:call", {
-          action,
-          fromUserId: userId,
-          fromSocketId: socket.id,
-          fromName: String(payload?.fromName || "Caller"),
-          conversationId: conversationId || undefined,
-          signal: payload?.signal,
-        });
+        })();
       },
     );
 
     socket.on("disconnect", () => {
       const hostedPostId = socket.data.livePostId as string | undefined;
       if (hostedPostId) {
-        removePublisher(socket.id, hostedPostId);
+        void removePublisher(socket.id, hostedPostId);
       }
     });
   });
@@ -481,9 +613,9 @@ export async function notifyDistrictUsers(opts: {
   );
   for (const row of users.rows) {
     const id = nanoid();
-    await query(
+    const inserted = await query(
       `INSERT INTO notifications (id, user_id, title, body, href, kind)
-       VALUES ($1,$2,$3,$4,$5,$6)`,
+       SELECT $1, id, $3, $4, $5, $6 FROM users WHERE id = $2`,
       [
         id,
         row.id,
@@ -492,6 +624,15 @@ export async function notifyDistrictUsers(opts: {
         opts.href || null,
         opts.kind || "info",
       ],
+    );
+    if (!inserted.rowCount) continue;
+    void import("../notifications/webPush.js").then(({ sendPushToUser }) =>
+      sendPushToUser(row.id, {
+        title: opts.title,
+        body: opts.body,
+        href: opts.href,
+        tag: opts.kind || "info",
+      }),
     );
     getIO()?.to(`user:${row.id}`).emit("notification:new", {
       notification: {

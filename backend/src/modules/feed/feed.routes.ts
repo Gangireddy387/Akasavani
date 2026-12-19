@@ -8,7 +8,7 @@ import {
   setCachedFeed,
   toPublicFeedPosts,
 } from "../../shared/cache/feedCache.js";
-import { query } from "../../shared/database/postgres.js";
+import { query, withTransaction } from "../../shared/database/postgres.js";
 import {
   mapCivic,
   mapEvent,
@@ -23,18 +23,32 @@ import {
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
-import {
-  bumpCommentCount,
-  recordPostView,
-  togglePostLike,
-} from "./engagementWrites.js";
+import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
+import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
+import { recordPostView, togglePostLike } from "./engagementWrites.js";
 import { appendPublicOnlySampleFilter } from "../../shared/sampleData/sampleVisibility.js";
+import { canAccessPost, isCircleMember } from "../../shared/circles/membership.js";
+import { blockedUserIds, isBlockedEitherWay } from "../../shared/safety/blocks.js";
 import { loadViewerSampleFeedCards } from "../../shared/sampleData/viewerSampleFeed.js";
 import {
   encodeFeedCursor,
   decodeFeedCursor,
   parseFeedLimit,
 } from "./feed.cursor.js";
+import {
+  decodeOpaqueCursor,
+  encodeOpaqueCursor,
+} from "../../shared/http/keysetCursor.js";
+import { followedUserIds, viewedPostIds } from "../../shared/follows/follows.js";
+import {
+  RANK_MIXIN_CAP,
+  RANK_POST_CAP,
+  appendTextSearch,
+  compareRanked,
+  parseFeedMode,
+  type FeedMode,
+  type RankContext,
+} from "./feedRank.js";
 import {
   recalculateAuthorTrust,
   recalculateTrustScore,
@@ -349,8 +363,8 @@ function mapJoinRequest(row: Record<string, unknown>): LiveJoinRequest {
     hostId: String(row.host_id),
     status: row.status as LiveJoinRequest["status"],
     note: row.note ? String(row.note) : undefined,
-    createdAt: new Date(String(row.created_at)).toISOString(),
-    reviewedAt: row.reviewed_at ? new Date(String(row.reviewed_at)).toISOString() : undefined,
+    createdAt: toIsoTimestamp(row.created_at),
+    reviewedAt: row.reviewed_at ? toIsoTimestamp(row.reviewed_at) : undefined,
     requesterName: row.requester_name ? String(row.requester_name) : undefined,
     requesterPhone: row.requester_phone ? String(row.requester_phone) : undefined,
   };
@@ -381,6 +395,92 @@ async function closeLiveJoinRequests(postId: string) {
   } catch {
     /* table may be missing until migrate */
   }
+}
+
+function mixInHref(module: "job" | "event" | "civic" | "alert" | "classified", id: string) {
+  const path: Record<typeof module, string> = {
+    job: "/app/jobs",
+    event: "/app/events",
+    civic: "/app/civic",
+    alert: "/app/alerts",
+    classified: "/app/classifieds",
+  };
+  return `${path[module]}?id=${encodeURIComponent(id)}`;
+}
+
+function feedCardMatchesQuery(
+  card: { title?: unknown; body?: unknown },
+  q: unknown,
+) {
+  if (typeof q !== "string" || !q.trim()) return true;
+  const hay = `${String(card.title || "")} ${String(card.body || "")}`.toLowerCase();
+  return hay.includes(q.trim().toLowerCase());
+}
+
+type MixOffsets = {
+  j: number;
+  e: number;
+  c: number;
+  a: number;
+  l: number;
+  v: number;
+};
+
+const EMPTY_MIX_OFFSETS: MixOffsets = { j: 0, e: 0, c: 0, a: 0, l: 0, v: 0 };
+
+function asOffset(value: unknown) {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return Math.min(500, Math.floor(n));
+}
+
+function decodeRankCursor(raw: unknown): { asOf: string; offset: number } | null {
+  const parsed = decodeOpaqueCursor(raw);
+  if (!parsed || parsed.k !== "fy") return null;
+  const asOf = typeof parsed.a === "string" ? parsed.a : "";
+  if (!asOf || Number.isNaN(Date.parse(asOf))) return null;
+  return { asOf, offset: asOffset(parsed.o) };
+}
+
+function decodeMixOffsets(raw: unknown, hasCursor: boolean): MixOffsets {
+  const parsed = decodeOpaqueCursor(raw);
+  if (!parsed) {
+    return hasCursor
+      ? { j: 999, e: 999, c: 999, a: 999, l: 999, v: 999 }
+      : { ...EMPTY_MIX_OFFSETS };
+  }
+  if (parsed.k === "fy") return { ...EMPTY_MIX_OFFSETS };
+  if (!hasCursor) return { ...EMPTY_MIX_OFFSETS };
+  const hasMix =
+    parsed.j != null ||
+    parsed.e != null ||
+    parsed.c != null ||
+    parsed.a != null ||
+    parsed.l != null ||
+    parsed.v != null;
+  if (!hasMix) {
+    return { j: 999, e: 999, c: 999, a: 999, l: 999, v: 999 };
+  }
+  return {
+    j: asOffset(parsed.j),
+    e: asOffset(parsed.e),
+    c: asOffset(parsed.c),
+    a: asOffset(parsed.a),
+    l: asOffset(parsed.l),
+    v: asOffset(parsed.v),
+  };
+}
+
+function encodeLatestCursor(
+  at: string | Date,
+  id: string,
+  offsets: MixOffsets,
+): string {
+  return encodeOpaqueCursor({
+    t: toIsoTimestamp(at),
+    i: id,
+    ...offsets,
+  });
 }
 
 function locationClauses(
@@ -435,7 +535,7 @@ async function overlayViewerFeedState(
       lat: row.lat != null ? Number(row.lat) : null,
       lng: row.lng != null ? Number(row.lng) : null,
       createdAt: row.created_at
-        ? new Date(String(row.created_at)).toISOString()
+        ? toIsoTimestamp(row.created_at)
         : undefined,
     });
   }
@@ -455,7 +555,7 @@ async function overlayViewerFeedState(
       label: String(row.location_label || "Unknown location"),
       lat: row.lat != null ? Number(row.lat) : null,
       lng: row.lng != null ? Number(row.lng) : null,
-      createdAt: new Date(String(row.created_at)).toISOString(),
+      createdAt: toIsoTimestamp(row.created_at),
     });
   }
 
@@ -473,9 +573,15 @@ async function overlayViewerFeedState(
     /* table may be missing */
   }
 
+  const followed = new Set(await followedUserIds(viewerId));
+
   return posts.map((post) => {
     const id = String(post.id || "");
-    if (!id || id.includes(":")) return post;
+    const authorId = String((post as { authorId?: string }).authorId || "");
+    const followedByMe = Boolean(authorId && authorId !== viewerId && followed.has(authorId));
+    if (!id || id.includes(":")) {
+      return { ...post, followedByMe };
+    }
     const like = likeMap.get(id);
     const report = reportMap.get(id);
     return {
@@ -492,17 +598,44 @@ async function overlayViewerFeedState(
       reportedByMe: Boolean(report),
       reportedFrom: report || null,
       myJoinStatus: joinMap.get(id) || null,
+      followedByMe,
     };
   });
 }
 
 router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res) => {
-  const { district, mandal, type, q, circleId, cursor, limit: limitRaw } = req.query;
-  // Unauthenticated feed scrapes must scope to a district (share UX still uses GET /:id)
-  if (!req.userId && !String(district || "").trim()) {
-    return res.status(400).json({ error: "district query is required" });
+  const { mandal, type, q, circleId, cursor, limit: limitRaw } = req.query;
+  let district = String(req.query.district || "").trim();
+  const nationwide = String(req.query.scope || "") === "all";
+  const circleScope = String(circleId || "").trim();
+  const feedMode: FeedMode = circleScope ? "latest" : parseFeedMode(req.query.mode);
+  const searchQ = typeof q === "string" ? q.trim() : "";
+  const rankCursor = decodeRankCursor(cursor);
+  const rankedPath =
+    !circleScope && (feedMode === "forYou" || feedMode === "following" || Boolean(searchQ));
+  if (feedMode === "following" && !req.userId) {
+    return res.status(401).json({ error: "Sign in to see people you follow" });
+  }
+
+  // District lists stay scoped. Logged-in callers inherit their home district unless
+  // they explicitly ask for All areas (`scope=all`) or a membership-checked circle.
+  if (!district) {
+    if (!req.userId) {
+      return res.status(400).json({ error: "district query is required" });
+    }
+    if (!nationwide && !circleScope) {
+      const loc = await query<{ district: string | null }>(
+        `SELECT district FROM users WHERE id = $1`,
+        [req.userId],
+      );
+      district = String(loc.rows[0]?.district || "").trim();
+      if (!district) {
+        return res.status(400).json({ error: "district query is required" });
+      }
+    }
   }
   const limit = parseFeedLimit(limitRaw, 20);
+  const cacheable = feedMode === "latest" && !searchQ && !rankedPath;
   const cacheKey = feedCacheKey({
     district,
     mandal,
@@ -511,19 +644,28 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     q,
     cursor,
     limit,
+    mode: feedMode,
   });
 
-  const cached = await getCachedFeed(cacheKey);
+  const cached = cacheable ? await getCachedFeed(cacheKey) : null;
   if (cached) {
     let posts = req.userId
       ? await overlayViewerFeedState(cached.posts, req.userId)
       : cached.posts;
+    if (req.userId) {
+      const blocked = new Set(await blockedUserIds(req.userId));
+      if (blocked.size) {
+        posts = posts.filter((p) => !blocked.has(String((p as { authorId?: string }).authorId || "")));
+      }
+    }
     if (req.userId && !cursor) {
       const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
       if (samples.length) {
         const seen = new Set(posts.map((p) => String(p.id)));
         posts = [
-          ...samples.filter((s) => !seen.has(String(s.id))),
+          ...samples.filter(
+            (s) => !seen.has(String(s.id)) && feedCardMatchesQuery(s, q),
+          ),
           ...posts,
         ];
       }
@@ -537,8 +679,18 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     return;
   }
 
-  const cursorKey = decodeFeedCursor(cursor);
-  const isFirstPage = !cursorKey;
+  const cursorKey = rankCursor ? null : decodeFeedCursor(cursor);
+  const isFirstPage = !cursor && !rankCursor;
+  const mixOffsets = decodeMixOffsets(cursor, Boolean(cursor) && !rankCursor);
+  const rankOffset = rankCursor?.offset || 0;
+  const asOf = rankCursor?.asOf || new Date().toISOString();
+  const followedIds = req.userId ? await followedUserIds(req.userId) : [];
+  const followedSet = new Set(followedIds);
+  if (feedMode === "following" && !followedIds.length) {
+    res.setHeader("X-Feed-Cache", "BYPASS");
+    return res.json({ posts: [], nextCursor: null, hasMore: false });
+  }
+
   const clauses: string[] = [];
   const params: unknown[] = [];
 
@@ -555,18 +707,34 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     clauses.push(`type = $${params.length}`);
   }
   if (typeof circleId === "string" && circleId) {
+    if (!req.userId) {
+      return res.status(401).json({ error: "Sign in to view circle posts" });
+    }
+    if (!(await isCircleMember(req.userId, circleId))) {
+      return res.status(403).json({ error: "Join this circle to see updates" });
+    }
     params.push(circleId);
     clauses.push(`circle_id = $${params.length}`);
+  } else {
+    clauses.push(`circle_id IS NULL`);
   }
-  if (typeof q === "string" && q.trim()) {
-    params.push(`%${q.trim()}%`);
-    clauses.push(`(title ILIKE $${params.length} OR body ILIKE $${params.length})`);
+  if (searchQ) {
+    appendTextSearch(clauses, params, searchQ, ["title", "body"]);
+  }
+  if (feedMode === "following") {
+    params.push(followedIds);
+    clauses.push(`author_id = ANY($${params.length}::text[])`);
   }
 
   clauses.push(`COALESCE(hidden, false) = false`);
   appendPublicOnlySampleFilter(clauses);
 
-  if (cursorKey) {
+  if (cursorKey && !rankedPath) {
+    params.push(cursorKey.t, cursorKey.i);
+    clauses.push(
+      `(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::text)`,
+    );
+  } else if (cursorKey && rankedPath && !rankCursor) {
     params.push(cursorKey.t, cursorKey.i);
     clauses.push(
       `(created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::text)`,
@@ -575,28 +743,37 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   const typeFilter = typeof type === "string" && type ? type : "";
   const includePosts = !typeFilter || !["job", "event", "civic"].includes(typeFilter);
+  const postFetchLimit = rankedPath ? RANK_POST_CAP : limit + 1;
 
   let pageRows: { id: string; created_at: string | Date }[] = [];
   let nextCursor: string | null = null;
+  let hasMorePosts = false;
+  let rankedWindowFull = false;
 
   if (includePosts) {
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const pageParams = [...params, limit + 1];
+    const pageParams = [...params, postFetchLimit];
     const rows = await query<{ id: string; created_at: string | Date }>(
       `SELECT id, created_at FROM posts ${where}
        ORDER BY created_at DESC, id DESC
        LIMIT $${pageParams.length}`,
       pageParams,
     );
-    pageRows = rows.rows.slice(0, limit);
-    const hasMorePosts = rows.rows.length > limit;
-    nextCursor =
-      hasMorePosts && pageRows.length
-        ? encodeFeedCursor(
-            pageRows[pageRows.length - 1].created_at as string | Date,
-            String(pageRows[pageRows.length - 1].id),
-          )
-        : null;
+    if (rankedPath) {
+      pageRows = rows.rows;
+      rankedWindowFull = rows.rows.length >= RANK_POST_CAP;
+      hasMorePosts = rankedWindowFull;
+    } else {
+      pageRows = rows.rows.slice(0, limit);
+      hasMorePosts = rows.rows.length > limit;
+      nextCursor =
+        hasMorePosts && pageRows.length
+          ? encodeFeedCursor(
+              pageRows[pageRows.length - 1].created_at as string | Date,
+              String(pageRows[pageRows.length - 1].id),
+            )
+          : null;
+    }
   }
 
   const posts: Record<string, unknown>[] = [];
@@ -616,8 +793,14 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  // Mix-ins only on the first page so cursor pages stay posts-only and do not repeat jobs/events.
-  const mixInLimit = 8;
+  const mixInLimit = rankedPath ? RANK_MIXIN_CAP : 8;
+  const rankedMixIns = rankedPath && (!cursorKey || Boolean(rankCursor));
+  const mixinHasMore = { j: false, e: false, c: false, a: false, l: false, v: false };
+  const followSql = (column: string, params: unknown[]) => {
+    if (feedMode !== "following") return "";
+    params.push(followedIds);
+    return ` AND ${column} = ANY($${params.length}::text[])`;
+  };
 
   // Mix local Jobs / Events / Civic into the same Way2News-style feed (first page only)
   const wantJobs = !typeFilter || typeFilter === "job";
@@ -627,15 +810,23 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   const wantClassifieds = !typeFilter || typeFilter === "classified";
   const loc = locationClauses(district, mandal);
 
-  if (isFirstPage && wantJobs && !circleId) {
+  if (wantJobs && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.j < 500))) {
     try {
-      const jobWhere = loc.sql
+      const jobParams = [...loc.params];
+      let jobWhere = loc.sql
         ? `${loc.sql} AND jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`
         : `WHERE jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`;
+      if (typeof q === "string" && q.trim()) {
+        jobParams.push(`%${q.trim()}%`);
+        jobWhere += ` AND (jobs.title ILIKE $${jobParams.length} OR jobs.company ILIKE $${jobParams.length} OR jobs.description ILIKE $${jobParams.length})`;
+      }
+      jobWhere += followSql("jobs.posted_by", jobParams);
+      const jobOffset = rankedPath ? 0 : mixOffsets.j;
       const jobRows = await query(
-        `SELECT * FROM jobs ${jobWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
-        loc.params,
+        `SELECT * FROM jobs ${jobWhere} ORDER BY created_at DESC LIMIT ${mixInLimit} OFFSET ${jobOffset}`,
+        jobParams,
       );
+      if (!rankedPath && jobRows.rows.length === mixInLimit) mixinHasMore.j = true;
       for (const row of jobRows.rows) {
         const job = mapJob(row);
         if (typeof q === "string" && q.trim()) {
@@ -664,7 +855,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           commentCount: 0,
           likedByMe: false,
           sourceModule: "job",
-          href: "/app/jobs",
+          href: mixInHref("job", job.id),
           salary: job.salary,
         });
       }
@@ -673,14 +864,22 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  if (isFirstPage && wantEvents && !circleId) {
-    const eventWhere = loc.sql
-      ? `${loc.sql} AND COALESCE(is_sample, false) = false`
-      : `WHERE COALESCE(is_sample, false) = false`;
+  if (wantEvents && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.e < 500))) {
+    const eventParams = [...loc.params];
+    let eventWhere = loc.sql
+      ? `${loc.sql} AND COALESCE(is_sample, false) = false AND COALESCE(hidden, false) = false`
+      : `WHERE COALESCE(is_sample, false) = false AND COALESCE(hidden, false) = false`;
+    if (typeof q === "string" && q.trim()) {
+      eventParams.push(`%${q.trim()}%`);
+      eventWhere += ` AND (events.title ILIKE $${eventParams.length} OR events.venue ILIKE $${eventParams.length} OR events.description ILIKE $${eventParams.length})`;
+    }
+    eventWhere += followSql("events.organizer_id", eventParams);
+    const eventOffset = rankedPath ? 0 : mixOffsets.e;
     const eventRows = await query(
-      `SELECT * FROM events ${eventWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
-      loc.params,
+      `SELECT * FROM events ${eventWhere} ORDER BY created_at DESC LIMIT ${mixInLimit} OFFSET ${eventOffset}`,
+      eventParams,
     );
+    if (!rankedPath && eventRows.rows.length === mixInLimit) mixinHasMore.e = true;
     for (const row of eventRows.rows) {
       const event = mapEvent(row);
       if (typeof q === "string" && q.trim()) {
@@ -707,14 +906,14 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         commentCount: 0,
         likedByMe: false,
         sourceModule: "event",
-        href: "/app/events",
+        href: mixInHref("event", event.id),
         venue: event.venue,
         startsAt: event.startsAt,
       });
     }
   }
 
-  if (isFirstPage && wantAlerts && !circleId) {
+  if (wantAlerts && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.a < 500))) {
     try {
       const alertClauses: string[] = [];
       const alertParams: unknown[] = [];
@@ -727,15 +926,28 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         alertClauses.push(`LOWER(a.mandal) = LOWER($${alertParams.length})`);
       }
       alertClauses.push(`COALESCE(a.is_sample, false) = false`);
+      alertClauses.push(`COALESCE(a.hidden, false) = false`);
+      if (typeof q === "string" && q.trim()) {
+        alertParams.push(`%${q.trim()}%`);
+        alertClauses.push(
+          `(a.title ILIKE $${alertParams.length} OR a.body ILIKE $${alertParams.length})`,
+        );
+      }
+      if (feedMode === "following") {
+        alertParams.push(followedIds);
+        alertClauses.push(`a.author_id = ANY($${alertParams.length}::text[])`);
+      }
       const alertSql = `WHERE ${alertClauses.join(" AND ")}`;
+      const alertOffset = rankedPath ? 0 : mixOffsets.a;
       const alertRows = await query(
         `SELECT a.*, u.name AS author_name, u.verified AS author_verified
          FROM local_alerts a
          LEFT JOIN users u ON u.id = a.author_id
          ${alertSql}
-         ORDER BY a.created_at DESC LIMIT ${mixInLimit}`,
+         ORDER BY a.created_at DESC LIMIT ${mixInLimit} OFFSET ${alertOffset}`,
         alertParams,
       );
+      if (!rankedPath && alertRows.rows.length === mixInLimit) mixinHasMore.a = true;
       for (const row of alertRows.rows) {
         const title = String(row.title);
         const body = String(row.body);
@@ -760,7 +972,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           comments: [],
           reportCount: 0,
           verifiedLocal: Boolean(row.author_verified),
-          createdAt: new Date(String(row.created_at)).toISOString(),
+          createdAt: toIsoTimestamp(row.created_at),
           author: {
             name: row.author_name ? String(row.author_name) : "Local alert",
             verified: Boolean(row.author_verified),
@@ -769,7 +981,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           commentCount: 0,
           likedByMe: false,
           sourceModule: "alert",
-          href: "/app/alerts",
+          href: mixInHref("alert", String(row.id)),
           severity: String(row.severity || "info"),
           alertKind: String(row.kind || "general"),
         });
@@ -779,7 +991,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  if (isFirstPage && wantClassifieds && !circleId) {
+  if (wantClassifieds && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.l < 500))) {
     try {
       const cClauses: string[] = [
         `c.status = 'approved'`,
@@ -794,14 +1006,26 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         cParams.push(mandal);
         cClauses.push(`LOWER(c.mandal) = LOWER($${cParams.length})`);
       }
+      if (typeof q === "string" && q.trim()) {
+        cParams.push(`%${q.trim()}%`);
+        cClauses.push(
+          `(c.title ILIKE $${cParams.length} OR c.description ILIKE $${cParams.length})`,
+        );
+      }
+      if (feedMode === "following") {
+        cParams.push(followedIds);
+        cClauses.push(`c.posted_by = ANY($${cParams.length}::text[])`);
+      }
+      const classifiedOffset = rankedPath ? 0 : mixOffsets.l;
       const cRows = await query(
         `SELECT c.*, u.name AS poster_name, u.verified AS poster_verified
          FROM classifieds c
          LEFT JOIN users u ON u.id = c.posted_by
          WHERE ${cClauses.join(" AND ")}
-         ORDER BY c.created_at DESC LIMIT ${mixInLimit}`,
+         ORDER BY c.created_at DESC LIMIT ${mixInLimit} OFFSET ${classifiedOffset}`,
         cParams,
       );
+      if (!rankedPath && cRows.rows.length === mixInLimit) mixinHasMore.l = true;
       for (const row of cRows.rows) {
         const title = String(row.title);
         const description = String(row.description);
@@ -836,7 +1060,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           comments: [],
           reportCount: 0,
           verifiedLocal: Boolean(row.poster_verified),
-          createdAt: new Date(String(row.created_at)).toISOString(),
+          createdAt: toIsoTimestamp(row.created_at),
           author: {
             name: row.poster_name ? String(row.poster_name) : "Classified",
             verified: Boolean(row.poster_verified),
@@ -845,7 +1069,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           commentCount: 0,
           likedByMe: false,
           sourceModule: "classified",
-          href: "/app/classifieds",
+          href: mixInHref("classified", String(row.id)),
           salary: row.price ? String(row.price) : undefined,
         });
       }
@@ -854,14 +1078,22 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  if (isFirstPage && wantCivic && !circleId) {
-    const civicWhere = loc.sql
+  if (wantCivic && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.c < 500))) {
+    const civicParams = [...loc.params];
+    let civicWhere = loc.sql
       ? `${loc.sql} AND COALESCE(is_sample, false) = false`
       : `WHERE COALESCE(is_sample, false) = false`;
+    if (typeof q === "string" && q.trim()) {
+      civicParams.push(`%${q.trim()}%`);
+      civicWhere += ` AND (civic_reports.title ILIKE $${civicParams.length} OR civic_reports.category ILIKE $${civicParams.length} OR civic_reports.description ILIKE $${civicParams.length})`;
+    }
+    civicWhere += followSql("civic_reports.user_id", civicParams);
+    const civicOffset = rankedPath ? 0 : mixOffsets.c;
     const civicRows = await query(
-      `SELECT * FROM civic_reports ${civicWhere} ORDER BY created_at DESC LIMIT ${mixInLimit}`,
-      loc.params,
+      `SELECT * FROM civic_reports ${civicWhere} ORDER BY created_at DESC LIMIT ${mixInLimit} OFFSET ${civicOffset}`,
+      civicParams,
     );
+    if (!rankedPath && civicRows.rows.length === mixInLimit) mixinHasMore.c = true;
     for (const row of civicRows.rows) {
       const report = mapCivic(row);
       if (typeof q === "string" && q.trim()) {
@@ -888,7 +1120,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         commentCount: 0,
         likedByMe: false,
         sourceModule: "civic",
-        href: "/app/civic",
+        href: mixInHref("civic", report.id),
         civicStatus: report.status,
         category: report.category,
       });
@@ -897,7 +1129,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   // Approved / live press meets & broadcasts (merged with local feed)
   if (
-    isFirstPage &&
+    (rankedMixIns || (!rankedPath && mixOffsets.v < 500)) &&
     (!typeFilter || typeFilter === "live" || typeFilter === "press_meet") &&
     !circleId
   ) {
@@ -915,15 +1147,21 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         liveParams.push(mandal);
         liveClauses.push(`LOWER(s.mandal) = LOWER($${liveParams.length})`);
       }
+      if (feedMode === "following") {
+        liveParams.push(followedIds);
+        liveClauses.push(`s.host_id = ANY($${liveParams.length}::text[])`);
+      }
+      const liveOffset = rankedPath ? 0 : mixOffsets.v;
       const liveRows = await query(
         `SELECT s.*, u.name AS host_name
          FROM live_sessions s
          LEFT JOIN users u ON u.id = s.host_id
          WHERE ${liveClauses.join(" AND ")}
          ORDER BY CASE WHEN s.status = 'live' THEN 0 ELSE 1 END, s.scheduled_at ASC
-         LIMIT ${mixInLimit}`,
+         LIMIT ${mixInLimit} OFFSET ${liveOffset}`,
         liveParams,
       );
+      if (!rankedPath && liveRows.rows.length === mixInLimit) mixinHasMore.v = true;
       for (const row of liveRows.rows) {
         const session = mapLiveSession(row);
         if (typeof q === "string" && q.trim()) {
@@ -968,38 +1206,140 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  posts.sort(
-    (a, b) =>
-      +new Date(String(b.createdAt || 0)) - +new Date(String(a.createdAt || 0)),
-  );
+  if (req.userId) {
+    const blocked = new Set(await blockedUserIds(req.userId));
+    if (blocked.size) {
+      for (let i = posts.length - 1; i >= 0; i -= 1) {
+        if (blocked.has(String(posts[i].authorId || ""))) posts.splice(i, 1);
+      }
+    }
+  }
+
+  let pagePosts = posts;
+  if (rankedPath) {
+    let village = "";
+    let viewerMandal = typeof mandal === "string" ? mandal : "";
+    if (req.userId) {
+      const locRow = await query<{ village: string | null; mandal: string | null }>(
+        `SELECT village, mandal FROM users WHERE id = $1`,
+        [req.userId],
+      );
+      village = String(locRow.rows[0]?.village || "");
+      if (!viewerMandal) viewerMandal = String(locRow.rows[0]?.mandal || "");
+    }
+    const realIds = posts
+      .map((p) => String(p.id || ""))
+      .filter((id) => id && !id.includes(":"));
+    const viewed = req.userId ? await viewedPostIds(req.userId, realIds) : new Set<string>();
+    const liked = new Set<string>();
+    if (req.userId && realIds.length) {
+      const likeRows = await query<{ post_id: string }>(
+        `SELECT post_id FROM post_likes WHERE user_id = $1 AND post_id = ANY($2::text[])`,
+        [req.userId, realIds],
+      );
+      for (const row of likeRows.rows) liked.add(String(row.post_id));
+    }
+    const ctx: RankContext = {
+      asOfMs: Date.parse(asOf) || Date.now(),
+      village,
+      mandal: viewerMandal,
+      followed: followedSet,
+      viewed,
+      liked,
+      viewerId: req.userId,
+      q: searchQ,
+    };
+    const ranked = [...posts].sort((a, b) => compareRanked(a, b, ctx));
+    pagePosts = ranked.slice(rankOffset, rankOffset + limit);
+    const moreInWindow = rankOffset + limit < ranked.length;
+    if (moreInWindow) {
+      nextCursor = encodeOpaqueCursor({ k: "fy", a: asOf, o: rankOffset + limit });
+    } else if (rankedWindowFull && pageRows.length) {
+      const oldest = pageRows[pageRows.length - 1];
+      nextCursor = encodeFeedCursor(
+        oldest.created_at as string | Date,
+        String(oldest.id),
+      );
+    } else {
+      nextCursor = null;
+    }
+  } else {
+    posts.sort(
+      (a, b) =>
+        +new Date(String(b.createdAt || 0)) - +new Date(String(a.createdAt || 0)),
+    );
+    pagePosts = posts;
+    const nextOffsets: MixOffsets = {
+      j: mixOffsets.j + (mixinHasMore.j ? mixInLimit : 0),
+      e: mixOffsets.e + (mixinHasMore.e ? mixInLimit : 0),
+      c: mixOffsets.c + (mixinHasMore.c ? mixInLimit : 0),
+      a: mixOffsets.a + (mixinHasMore.a ? mixInLimit : 0),
+      l: mixOffsets.l + (mixinHasMore.l ? mixInLimit : 0),
+      v: mixOffsets.v + (mixinHasMore.v ? mixInLimit : 0),
+    };
+    if (!mixinHasMore.j) nextOffsets.j = 500;
+    if (!mixinHasMore.e) nextOffsets.e = 500;
+    if (!mixinHasMore.c) nextOffsets.c = 500;
+    if (!mixinHasMore.a) nextOffsets.a = 500;
+    if (!mixinHasMore.l) nextOffsets.l = 500;
+    if (!mixinHasMore.v) nextOffsets.v = 500;
+    const mixinMore = Object.values(mixinHasMore).some(Boolean);
+    const lastPost = pageRows[pageRows.length - 1];
+    const lastCard = pagePosts[pagePosts.length - 1];
+    const cursorAt =
+      lastPost?.created_at ||
+      (lastCard?.createdAt as string | Date | undefined) ||
+      new Date();
+    const cursorId = lastPost
+      ? String(lastPost.id)
+      : lastCard
+        ? String(lastCard.id || "mix")
+        : "mix";
+    if ((hasMorePosts || mixinMore) && (lastPost || lastCard || mixinMore)) {
+      nextCursor = encodeLatestCursor(cursorAt, cursorId, nextOffsets);
+    } else {
+      nextCursor = null;
+    }
+  }
 
   const publicPayload = {
-    posts: toPublicFeedPosts(posts),
+    posts: toPublicFeedPosts(pagePosts),
     nextCursor,
     hasMore: Boolean(nextCursor),
   };
-  await setCachedFeed(cacheKey, publicPayload);
+  if (cacheable) await setCachedFeed(cacheKey, publicPayload);
 
   let outPosts = req.userId
     ? await overlayViewerFeedState(publicPayload.posts, req.userId)
     : publicPayload.posts;
+  if (req.userId) {
+    const blocked = new Set(await blockedUserIds(req.userId));
+    if (blocked.size) {
+      outPosts = outPosts.filter(
+        (p) => !blocked.has(String((p as { authorId?: string }).authorId || "")),
+      );
+    }
+  }
 
   if (req.userId && isFirstPage) {
     const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
     if (samples.length) {
       const seen = new Set(outPosts.map((p) => String(p.id)));
       outPosts = [
-        ...samples.filter((s) => !seen.has(String(s.id))),
+        ...samples.filter(
+          (s) => !seen.has(String(s.id)) && feedCardMatchesQuery(s, q),
+        ),
         ...outPosts,
       ];
     }
   }
 
-  res.setHeader("X-Feed-Cache", "MISS");
+  res.setHeader("X-Feed-Cache", cacheable ? "MISS" : "BYPASS");
   res.json({
     posts: outPosts,
     nextCursor: publicPayload.nextCursor,
     hasMore: publicPayload.hasMore,
+    mode: feedMode,
   });
 });
 
@@ -1010,7 +1350,7 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
     return res.status(404).json({ error: "Post not found" });
   }
   const row = await query(
-    `SELECT id, hidden, is_sample, author_id FROM posts WHERE id = $1`,
+    `SELECT id, hidden, is_sample, author_id, circle_id FROM posts WHERE id = $1`,
     [postId],
   );
   if (!row.rowCount || Boolean(row.rows[0].hidden)) {
@@ -1022,15 +1362,25 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   ) {
     return res.status(404).json({ error: "Post not found" });
   }
+  const circleId = row.rows[0].circle_id ? String(row.rows[0].circle_id) : "";
+  if (circleId && !(await isCircleMember(req.userId, circleId))) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+  if (
+    req.userId &&
+    (await isBlockedEitherWay(String(req.userId), String(row.rows[0].author_id)))
+  ) {
+    return res.status(404).json({ error: "Post not found" });
+  }
   const post = await enrichPost(postId, req.userId);
   if (!post) return res.status(404).json({ error: "Post not found" });
   res.json({ post: { ...post, sourceModule: "post" } });
 });
 
-const mediaPath = z
-  .string()
-  .url()
-  .or(z.string().regex(/^\/uploads\/[A-Za-z0-9._-]+$/));
+const mediaPath = z.preprocess(
+  (value) => (typeof value === "string" ? canonicalizeUploadRef(value) : value),
+  z.string().url().or(z.string().regex(/^\/uploads\/[A-Za-z0-9._-]+$/)),
+);
 
 const createSchema = z.object({
   title: z.string().min(3),
@@ -1044,7 +1394,8 @@ const createSchema = z.object({
   language: z.enum(["en", "te", "hi"]).default("en"),
 });
 
-const POSTING_ROLES = new Set(["reporter", "admin", "super_admin", "politician"]);
+const POSTING_ROLES = new Set(["citizen", "reporter", "admin", "super_admin", "politician"]);
+const INSTANT_LIVE_ROLES = new Set(["reporter", "admin", "super_admin"]);
 
 router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const parsed = createSchema.safeParse(req.body);
@@ -1056,8 +1407,16 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const role = String(user.role || "citizen");
   if (!POSTING_ROLES.has(role)) {
     return res.status(403).json({
-      error: "Only reporters and admins can publish to the feed. Ask a super admin for access.",
+      error: "Sign in with a local account to publish to the feed.",
     });
+  }
+
+  if (parsed.data.circleId) {
+    const circle = await query(`SELECT id FROM circles WHERE id = $1`, [parsed.data.circleId]);
+    if (!circle.rowCount) return res.status(404).json({ error: "Circle not found" });
+    if (!(await isCircleMember(req.userId, parsed.data.circleId))) {
+      return res.status(403).json({ error: "Join this circle before posting" });
+    }
   }
 
   const postType = parsed.data.type;
@@ -1065,6 +1424,11 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({
       error:
         "Politicians must schedule Live / Press meet at least 5 minutes ahead and get admin approval first.",
+    });
+  }
+  if ((postType === "live" || postType === "press_meet") && !INSTANT_LIVE_ROLES.has(role)) {
+    return res.status(403).json({
+      error: "Only reporters and admins can go live from the feed.",
     });
   }
   const mediaUrls = Array.from(
@@ -1137,10 +1501,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 });
 
 const mediaPatchSchema = z.object({
-  mediaUrl: z
-    .string()
-    .url()
-    .or(z.string().regex(/^\/uploads\/[A-Za-z0-9._-]+$/)),
+  mediaUrl: mediaPath,
   title: z.string().min(3).optional(),
   body: z.string().min(3).optional(),
 });
@@ -1269,6 +1630,10 @@ router.post("/:id/like", requireAuth, async (req: AuthRequest, res) => {
   const postId = String(req.params.id);
   const location = actionLocationSchema.parse(req.body.location);
 
+  if (!(await canAccessPost(req.userId, postId))) {
+    return res.status(404).json({ error: "Post not found" });
+  }
+
   const result = await togglePostLike(postId, String(req.userId), location);
   if (!result) return res.status(404).json({ error: "Post not found" });
 
@@ -1295,6 +1660,9 @@ router.post("/:id/view", requireAuth, async (req: AuthRequest, res) => {
   if (postId.includes(":")) {
     return res.status(400).json({ error: "Views only apply to feed posts" });
   }
+  if (!(await canAccessPost(req.userId, postId))) {
+    return res.status(404).json({ error: "Post not found" });
+  }
   const result = await recordPostView(postId, String(req.userId));
   if (!result) return res.status(404).json({ error: "Post not found" });
   res.json({
@@ -1309,15 +1677,25 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
   if (body.length < 1) return res.status(400).json({ error: "Comment required" });
 
   const postId = String(req.params.id);
-  const exists = await query(`SELECT id FROM posts WHERE id = $1`, [postId]);
-  if (!exists.rowCount) return res.status(404).json({ error: "Post not found" });
+  if (!(await canAccessPost(req.userId, postId))) {
+    return res.status(404).json({ error: "Post not found" });
+  }
 
   const id = nanoid();
-  await query(
-    `INSERT INTO post_comments (id, post_id, author_id, body) VALUES ($1,$2,$3,$4)`,
-    [id, postId, req.userId, body],
-  );
-  const commentCount = await bumpCommentCount(postId);
+  const commentCount = await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO post_comments (id, post_id, author_id, body) VALUES ($1,$2,$3,$4)`,
+      [id, postId, req.userId, body],
+    );
+    const countRes = await client.query<{ comment_count: number }>(
+      `UPDATE posts
+       SET comment_count = (SELECT COUNT(*)::int FROM post_comments WHERE post_id = $1)
+       WHERE id = $1
+       RETURNING comment_count`,
+      [postId],
+    );
+    return Number(countRes.rows[0]?.comment_count || 0);
+  });
 
   const author = await query(`SELECT * FROM users WHERE id = $1`, [req.userId]);
   const comment = {
@@ -1334,10 +1712,14 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
 router.post("/:id/report", requireAuth, async (req: AuthRequest, res) => {
   const postId = String(req.params.id);
   const location = actionLocationSchema.parse(req.body.location);
-  const reason = String(req.body.reason || "").trim() || null;
+  const reason = String(req.body.reason || "").trim();
+  if (reason.length < 3) {
+    return res.status(400).json({ error: "Choose a reason for this report" });
+  }
 
-  const exists = await query(`SELECT id FROM posts WHERE id = $1`, [postId]);
-  if (!exists.rowCount) return res.status(404).json({ error: "Post not found" });
+  if (!(await canAccessPost(req.userId, postId))) {
+    return res.status(404).json({ error: "Post not found" });
+  }
 
   const already = await query(
     `SELECT id FROM post_reports WHERE post_id = $1 AND user_id = $2`,

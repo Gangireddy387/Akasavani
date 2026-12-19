@@ -1,7 +1,10 @@
 import { Button, Chip, EmptyState, Panel } from "@/shared/components/ui";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import type { LiveSession } from "../types";
 
 type Props = {
+  locale: Locale;
   pendingBroadcasts: LiveSession[];
   selectedSet: Set<string>;
   bulkBusy: boolean;
@@ -12,6 +15,7 @@ type Props = {
 };
 
 export function AdminBroadcastsTab({
+  locale,
   pendingBroadcasts,
   selectedSet,
   bulkBusy,
@@ -23,19 +27,17 @@ export function AdminBroadcastsTab({
   return (
     <Panel id="broadcasts" className="admin-section">
       <div className="panel-head">
-        <h2 className="section-label">Live &amp; press meet requests</h2>
+        <h2 className="section-label">{t(locale, "livePressRequests")}</h2>
         <Button type="button" size="sm" variant="ghost" onClick={onRefresh}>
-          Refresh
+          {t(locale, "refresh")}
         </Button>
       </div>
-      <p className="meta !mt-0">
-        Politicians must schedule at least 5 minutes ahead. Approve before they can go live.
-      </p>
+      <p className="meta !mt-0">{t(locale, "livePressDeskHint")}</p>
       {pendingBroadcasts.length === 0 ? (
         <EmptyState
           className="mt-3"
-          title="No pending broadcasts"
-          description="New live / press meet requests will land here."
+          title={t(locale, "noPendingBroadcasts")}
+          description={t(locale, "newBroadcastsLand")}
         />
       ) : (
         <div className="admin-report-list mt-3">
@@ -49,18 +51,18 @@ export function AdminBroadcastsTab({
                     checked={checked}
                     disabled={bulkBusy}
                     onChange={() => onToggleSelected(s.id)}
-                    aria-label={`Select broadcast ${s.title}`}
+                    aria-label={tf(locale, "selectBroadcast", { title: s.title })}
                   />
                 </label>
                 <div className="action-row min-w-0">
                   <p className="admin-report-title">{s.title}</p>
                   <Chip tone={s.kind === "press_meet" ? "primary" : "tertiary"}>
-                    {s.kind === "press_meet" ? "Press meet" : "Live"}
+                    {s.kind === "press_meet" ? t(locale, "pressMeet") : t(locale, "live")}
                   </Chip>
-                  <Chip tone="tertiary">Pending</Chip>
+                  <Chip tone="tertiary">{t(locale, "pendingChip")}</Chip>
                 </div>
                 <p className="meta !mt-0">
-                  {s.hostName || "Host"}
+                  {s.hostName || t(locale, "host")}
                   {s.hostPhone ? ` · ${s.hostPhone}` : ""} · {s.location.district} ·{" "}
                   {new Date(s.scheduledAt).toLocaleString(undefined, {
                     day: "2-digit",
@@ -78,7 +80,7 @@ export function AdminBroadcastsTab({
                     disabled={busyId === s.id || bulkBusy}
                     onClick={() => onReview(s.id, "approved")}
                   >
-                    {busyId === s.id ? "…" : "Approve"}
+                    {busyId === s.id ? "…" : t(locale, "approve")}
                   </Button>
                   <Button
                     type="button"
@@ -87,7 +89,7 @@ export function AdminBroadcastsTab({
                     disabled={busyId === s.id || bulkBusy}
                     onClick={() => onReview(s.id, "rejected")}
                   >
-                    Reject
+                    {t(locale, "reject")}
                   </Button>
                 </div>
               </div>

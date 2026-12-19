@@ -76,7 +76,42 @@
   z-index: 3;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 0.65rem;
   animation: brandCaptionIn 0.6s var(--ease-standard) 0.15s both;
+}
+
+.lang-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.lang-switch-btn {
+  min-width: 2.1rem;
+  padding: 0.4rem 0.45rem;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-xs, 0.75rem);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lang-switch-btn.is-on {
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  background: var(--sky-soft);
+  color: var(--sky);
+}
+
+.lang-switch.is-inverse .lang-switch-btn {
+  border-color: color-mix(in srgb, var(--on-inverse) 28%, transparent);
+  background: color-mix(in srgb, var(--on-inverse) 8%, transparent);
+  color: var(--on-inverse);
+}
+
+.lang-switch.is-inverse .lang-switch-btn.is-on {
+  background: color-mix(in srgb, var(--on-inverse) 22%, transparent);
+  border-color: color-mix(in srgb, var(--on-inverse) 55%, transparent);
 }
 
 .landing-signin {
@@ -633,6 +668,18 @@
   display: grid;
   gap: var(--space-3);
   grid-template-columns: 1fr;
+}
+
+.auth-otp-row {
+  display: grid;
+  gap: var(--space-2);
+  align-items: end;
+}
+
+@media (min-width: 540px) {
+  .auth-otp-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 
 @media (min-width: 540px) {

@@ -8,6 +8,7 @@ import type {
   Post,
   User,
 } from "../types/models.js";
+import { toIsoTimestamp } from "../time/isoTimestamp.js";
 
 function locationFromRow(row: {
   state: string;
@@ -64,6 +65,7 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     verified: Boolean(row.verified),
     trustScore: Number(row.trust_score ?? 0),
     verifiedLocked: Boolean(row.verified_locked),
+    banned: Boolean(row.banned),
     role: row.role as User["role"],
     requestedRole: row.requested_role
       ? (String(row.requested_role) as User["requestedRole"])
@@ -79,12 +81,12 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     joinedCircleIds: Array.isArray(row.joined_circle_ids)
       ? (row.joined_circle_ids as string[])
       : [],
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
     lastLat: row.last_lat != null ? Number(row.last_lat) : null,
     lastLng: row.last_lng != null ? Number(row.last_lng) : null,
     lastLocationLabel: row.last_location_label ? String(row.last_location_label) : null,
     lastLoginAt: row.last_login_at
-      ? new Date(String(row.last_login_at)).toISOString()
+      ? toIsoTimestamp(row.last_login_at)
       : null,
     upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
     upiName: row.upi_name ? String(row.upi_name) : null,
@@ -101,6 +103,7 @@ export function mapCircle(row: Record<string, unknown>): Circle {
     memberCount: Number(row.member_count ?? 0),
     verified: Boolean(row.verified),
     region: String(row.region ?? ""),
+    ownerId: row.owner_id ? String(row.owner_id) : null,
   };
 }
 
@@ -126,7 +129,7 @@ export function mapPost(row: Record<string, unknown>, extras?: Partial<Post>): P
     comments: extras?.comments || [],
     reportCount: Number(row.report_count ?? 0),
     verifiedLocal: Boolean(row.verified_local),
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
   };
 }
 
@@ -155,9 +158,17 @@ export function mapJob(row: Record<string, unknown>): Job {
     postedBy: String(row.posted_by),
     reviewedBy: row.reviewed_by ? String(row.reviewed_by) : undefined,
     reviewedAt: row.reviewed_at
-      ? new Date(String(row.reviewed_at)).toISOString()
+      ? toIsoTimestamp(row.reviewed_at)
       : undefined,
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
+    posterName: row.poster_name ? String(row.poster_name) : undefined,
+    appliedByMe:
+      row.applied_by_me === undefined ? undefined : Boolean(row.applied_by_me),
+    applicationCount:
+      row.application_count === undefined
+        ? undefined
+        : Number(row.application_count),
+    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -185,8 +196,8 @@ export function mapEvent(row: Record<string, unknown>): EventItem {
     title: String(row.title),
     description: String(row.description),
     venue: String(row.venue),
-    startsAt: new Date(String(row.starts_at)).toISOString(),
-    endsAt: row.ends_at ? new Date(String(row.ends_at)).toISOString() : undefined,
+    startsAt: toIsoTimestamp(row.starts_at),
+    endsAt: row.ends_at ? toIsoTimestamp(row.ends_at) : undefined,
     mediaUrl: mediaUrls[0],
     mediaUrls: mediaUrls.length ? mediaUrls : undefined,
     location: locationFromRow({
@@ -196,7 +207,14 @@ export function mapEvent(row: Record<string, unknown>): EventItem {
       village: String(row.village ?? ""),
     }),
     organizerId: String(row.organizer_id),
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
+    goingCount: row.going_count != null ? Number(row.going_count) : 0,
+    maybeCount: row.maybe_count != null ? Number(row.maybe_count) : 0,
+    myRsvp:
+      row.my_rsvp === "going" || row.my_rsvp === "maybe"
+        ? row.my_rsvp
+        : null,
+    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -217,7 +235,25 @@ export function mapCivic(row: Record<string, unknown>): CivicReport {
       village: String(row.village ?? ""),
     }),
     status: row.status as CivicReport["status"],
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
+    reporterName: row.reporter_name ? String(row.reporter_name) : undefined,
+    isSample: Boolean(row.is_sample),
+  };
+}
+
+export function mapCivicUpdate(row: Record<string, unknown>) {
+  const mediaUrls = parseMediaUrls(row);
+  return {
+    id: String(row.id),
+    reportId: String(row.report_id),
+    userId: String(row.user_id),
+    authorName: row.author_name ? String(row.author_name) : undefined,
+    kind: (row.kind === "status" ? "status" : "note") as "note" | "status",
+    body: String(row.body || ""),
+    mediaUrl: mediaUrls[0],
+    mediaUrls: mediaUrls.length ? mediaUrls : undefined,
+    status: row.status ? String(row.status) : undefined,
+    createdAt: toIsoTimestamp(row.created_at),
   };
 }
 
@@ -237,6 +273,7 @@ export function publicUserFromRow(row: Record<string, unknown>) {
     bio: showAbout && row.bio ? String(row.bio) : undefined,
     verified: Boolean(row.verified),
     trustScore: Number(row.trust_score ?? 0),
+    verifiedLocked: Boolean(row.verified_locked),
     role: String(row.role),
     upiVpa: row.upi_vpa ? String(row.upi_vpa) : null,
     upiName: row.upi_name ? String(row.upi_name) : null,
@@ -256,7 +293,7 @@ export function mapLiveSession(row: Record<string, unknown>): LiveSession {
     kind: row.kind as LiveSession["kind"],
     title: String(row.title),
     description: String(row.description || ""),
-    scheduledAt: new Date(String(row.scheduled_at)).toISOString(),
+    scheduledAt: toIsoTimestamp(row.scheduled_at),
     status: row.status as LiveSession["status"],
     mediaUrl: row.media_url ? String(row.media_url) : undefined,
     postId: row.post_id ? String(row.post_id) : undefined,
@@ -267,11 +304,11 @@ export function mapLiveSession(row: Record<string, unknown>): LiveSession {
       village: String(row.village ?? ""),
     }),
     reviewedBy: row.reviewed_by ? String(row.reviewed_by) : undefined,
-    reviewedAt: row.reviewed_at ? new Date(String(row.reviewed_at)).toISOString() : undefined,
+    reviewedAt: row.reviewed_at ? toIsoTimestamp(row.reviewed_at) : undefined,
     reviewNote: row.review_note ? String(row.review_note) : undefined,
-    startedAt: row.started_at ? new Date(String(row.started_at)).toISOString() : undefined,
-    endedAt: row.ended_at ? new Date(String(row.ended_at)).toISOString() : undefined,
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    startedAt: row.started_at ? toIsoTimestamp(row.started_at) : undefined,
+    endedAt: row.ended_at ? toIsoTimestamp(row.ended_at) : undefined,
+    createdAt: toIsoTimestamp(row.created_at),
     hostName: row.host_name ? String(row.host_name) : undefined,
     hostPhone: row.host_phone ? String(row.host_phone) : undefined,
   };

@@ -21,6 +21,33 @@ export async function hidePost(postId: string, hidden: boolean) {
   );
   if (!result.rowCount) return null;
   await invalidateFeedCache(String(result.rows[0].district || ""));
+  if (hidden) {
+    const author = await query(`SELECT author_id FROM posts WHERE id = $1`, [postId]);
+    const authorId = author.rowCount ? String(author.rows[0].author_id) : "";
+    if (authorId) {
+      const { nanoid } = await import("nanoid");
+      await query(
+        `INSERT INTO notifications (id, user_id, title, body, href, kind)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          nanoid(),
+          authorId,
+          "Post hidden",
+          `“${result.rows[0].title}” was hidden after review. You can appeal from Profile.`,
+          "/app/profile",
+          "moderation",
+        ],
+      ).catch(() => undefined);
+      void import("../../shared/notifications/webPush.js").then(({ sendPushToUser }) =>
+        sendPushToUser(authorId, {
+          title: "Post hidden",
+          body: `“${result.rows[0].title}” was hidden after review. You can appeal from Profile.`,
+          href: "/app/profile",
+          tag: "moderation",
+        }),
+      );
+    }
+  }
   return {
     postId: String(result.rows[0].id),
     hidden: Boolean(result.rows[0].hidden),

@@ -20,6 +20,7 @@ import {
   ringtoneLoopMs,
 } from "@/shared/chat/ringtones";
 import { showBrowserNotification } from "@/shared/notifications/browserNotify";
+import { t, tf } from "@/shared/i18n/translations";
 
 export type IncomingChatCall = {
   fromUserId: string;
@@ -61,7 +62,7 @@ type ChatCallState = {
 const ChatCallContext = createContext<ChatCallState | null>(null);
 
 export function ChatCallProvider({ children }: { children: ReactNode }) {
-  const { user, token } = useAuth();
+  const { user, token, locale } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const [incoming, setIncoming] = useState<IncomingChatCall | null>(null);
@@ -116,13 +117,13 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       socket.emit("chat:call", {
         action: "reject",
         toUserId: incoming.fromUserId,
-        fromName: user?.name || "User",
+        fromName: user?.name || t(locale, "userFallback"),
         conversationId: incoming.conversationId,
       });
     }
     stopRing();
     setIncoming(null);
-  }, [incoming, stopRing, user?.name]);
+  }, [incoming, stopRing, user?.name, locale]);
 
   const acceptIncoming = useCallback(() => {
     if (!incoming) return;
@@ -149,7 +150,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       const fromUserId = String(detail?.fromUserId || "");
       if (!fromUserId) return;
       if (user && fromUserId === String(user.id)) return;
-      const fromName = detail?.fromName || "Caller";
+      const fromName = detail?.fromName || t(locale, "caller");
       setIncoming({
         fromUserId,
         fromName,
@@ -159,8 +160,8 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       });
       startRing();
       showBrowserNotification({
-        title: "Incoming video call",
-        body: `${fromName} is calling you on Akasavani`,
+        title: t(locale, "incomingVideoCall"),
+        body: tf(locale, "callingYou", { name: fromName }),
         href: "/app/messages",
         tag: `call-${fromUserId}`,
         force: true,
@@ -185,7 +186,7 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("akasavani-call-ended", onEnded);
       stopRing();
     };
-  }, [startRing, stopRing, user]);
+  }, [startRing, stopRing, user, locale]);
 
   const value = useMemo(
     () => ({
@@ -208,34 +209,34 @@ export function ChatCallProvider({ children }: { children: ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-live="assertive"
-          aria-label="Incoming video call"
+          aria-label={t(locale, "incomingVideoCall")}
         >
           <div className="chat-call-screen-inner">
-            <p className="chat-call-screen-label">Incoming video call</p>
+            <p className="chat-call-screen-label">{t(locale, "incomingVideoCall")}</p>
             <div className="chat-call-avatar-ring" aria-hidden>
               <span className="chat-call-avatar">{initial}</span>
             </div>
             <h2 className="chat-call-screen-name">{incoming.fromName}</h2>
-            <p className="chat-call-screen-sub">Ringing…</p>
+            <p className="chat-call-screen-sub">{t(locale, "ringing")}</p>
 
             <div className="chat-call-actions">
               <button
                 type="button"
                 className="chat-call-fab is-decline"
                 onClick={declineIncoming}
-                aria-label="Decline"
+                aria-label={t(locale, "decline")}
               >
                 <IconCallEnd size={28} />
-                <span>Decline</span>
+                <span>{t(locale, "decline")}</span>
               </button>
               <button
                 type="button"
                 className="chat-call-fab is-accept"
                 onClick={acceptIncoming}
-                aria-label="Accept"
+                aria-label={t(locale, "accept")}
               >
                 <IconCallAccept size={28} />
-                <span>Accept</span>
+                <span>{t(locale, "accept")}</span>
               </button>
             </div>
           </div>

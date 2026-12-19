@@ -4,21 +4,27 @@ import "@/styles/04-auth-landing.css";
 import "@/styles/09-misc.css";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { BrandSplash } from "@/shared/components/BrandSplash";
 import { AuthStage } from "@/shared/components/AuthStage";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
+import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
+import { tf } from "@/shared/i18n/translations";
 import { Banner, Button, Select, TextField } from "@/shared/components/ui";
 import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation";
+import { PlaceSearch } from "@/shared/components/PlaceSearch";
+import { safeNextPath } from "@/shared/utils/safeNextPath";
 
 type LocStatus = "idle" | "detecting" | "ok" | "denied" | "manual";
 
 export default function RegisterPage() {
-  const { register, locale } = useAuth();
+  const { register, requestRegisterOtp, locale, setLocale } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get("next"));
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -32,7 +38,11 @@ export default function RegisterPage() {
     language: "en",
   });
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
+  const [code, setCode] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
   const [locStatus, setLocStatus] = useState<LocStatus>("idle");
   const [locInfo, setLocInfo] = useState<DeviceLocation | null>(null);
 
@@ -43,7 +53,7 @@ export default function RegisterPage() {
     }
   }
 
-  async function captureLocation(auto = false) {
+  const captureLocation = useCallback(async (auto = false) => {
     setLocStatus("detecting");
     setError("");
     const result = await detectLocality();
@@ -51,7 +61,7 @@ export default function RegisterPage() {
       setLocStatus("denied");
       if (!auto) {
         setError(
-          "Could not read GPS. Allow location in the browser, or type your place manually.",
+          t(locale, "couldNotReadGpsManual"),
         );
       }
       return;
@@ -68,43 +78,70 @@ export default function RegisterPage() {
       village: locality.village || prev.village,
     }));
     setLocStatus("ok");
-  }
+  }, [locale]);
 
   useEffect(() => {
     void captureLocation(true);
-  }, []);
+  }, [captureLocation]);
+
+  useEffect(() => {
+    setForm((prev) => (prev.language === locale ? prev : { ...prev, language: locale }));
+  }, [locale]);
+
+  async function onSendCode() {
+    if (!form.email.trim()) {
+      setError(t(locale, "enterEmailFirst"));
+      return;
+    }
+    setSendingCode(true);
+    setError("");
+    setInfo("");
+    try {
+      const result = await requestRegisterOtp(form.email.trim());
+      setCodeSent(true);
+      setInfo(result.message || t(locale, "checkEmailForCode"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotSendCode"));
+    } finally {
+      setSendingCode(false);
+    }
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!form.state.trim() || !form.district.trim()) {
-      setError("State and district are required. Detect location or fill them in.");
+      setError(t(locale, "stateDistrictRequired"));
+      return;
+    }
+    if (!/^\d{6}$/.test(code.trim())) {
+      setError(t(locale, "registerNeedCode"));
       return;
     }
     setBusy(true);
     setError("");
     try {
-      await register(form);
-      router.push("/app");
+      await register({ ...form, code: code.trim() });
+      router.push(nextPath);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      setError(err instanceof Error ? err.message : t(locale, "registrationFailed"));
       setBusy(false);
     }
   }
 
   if (busy) {
-    return <BrandSplash locale={locale} caption="Creating your account…" />;
+    return <BrandSplash locale={locale} caption={t(locale, "creatingAccount")} />;
   }
 
   const locLine =
     locStatus === "detecting"
-      ? "Reading GPS…"
+      ? t(locale, "readingGps")
       : locStatus === "ok"
-        ? `Detected · ${locInfo?.label || `${form.village || form.mandal}, ${form.district}`}`
+        ? `${t(locale, "detectedAt")} · ${locInfo?.label || `${form.village || form.mandal}, ${form.district}`}`
         : locStatus === "manual"
-          ? "Edited manually · still saved with your account"
+          ? t(locale, "editedManually")
           : locStatus === "denied"
-            ? "GPS unavailable · enter locality below"
-            : "Preparing location…";
+            ? t(locale, "gpsUnavailableEnter")
+            : t(locale, "preparingLocation");
 
   return (
     <AuthStage>
@@ -114,14 +151,19 @@ export default function RegisterPage() {
           <Link href="/" className="auth-brand">
             <BrandWordmark locale={locale} />
           </Link>
+          <LanguageSwitch
+            locale={locale}
+            onChange={(next) => {
+              setLocale(next);
+              set("language", next);
+            }}
+          />
           <h1 className="auth-title">{t(locale, "register")}</h1>
-          <p className="auth-sub">
-            GPS fills your locality so the feed starts in your mandal.
-          </p>
+          <p className="auth-sub">{t(locale, "registerSubtitle")}</p>
 
           <div className="auth-loc mt-3">
             <p>
-              <strong>Location</strong>
+              <strong>{t(locale, "location")}</strong>
               <br />
               {locLine}
               {locInfo?.accuracy != null && locStatus === "ok" && (
@@ -137,13 +179,29 @@ export default function RegisterPage() {
               disabled={locStatus === "detecting"}
               onClick={() => void captureLocation(false)}
             >
-              {locStatus === "detecting" ? "Detecting…" : "Detect"}
+              {locStatus === "detecting" ? t(locale, "detecting") : t(locale, "detect")}
             </Button>
           </div>
+          <PlaceSearch
+            locale={locale}
+            onPick={(place) => {
+              setForm((prev) => ({
+                ...prev,
+                state: place.state || prev.state,
+                district: place.district || prev.district,
+                mandal: place.mandal || prev.mandal,
+                village: place.village || prev.village,
+              }));
+              setLocStatus("manual");
+            }}
+          />
 
           <p className="mt-4 hidden text-sm text-[var(--text-muted)] lg:block">
-            Already joined?{" "}
-            <Link href="/login" className="font-semibold text-[var(--sky)]">
+            {t(locale, "alreadyJoined")}{" "}
+            <Link
+              href={nextPath === "/app" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}
+              className="font-semibold text-[var(--sky)]"
+            >
               {t(locale, "login")}
             </Link>
           </p>
@@ -154,7 +212,7 @@ export default function RegisterPage() {
             <TextField
               className="span-2"
               size="sm"
-              label="Full name"
+              label={t(locale, "fullName")}
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
               required
@@ -162,7 +220,7 @@ export default function RegisterPage() {
             />
             <TextField
               size="sm"
-              label="Email"
+              label={t(locale, "email")}
               type="email"
               value={form.email}
               onChange={(e) => set("email", e.target.value)}
@@ -172,18 +230,50 @@ export default function RegisterPage() {
             />
             <TextField
               size="sm"
-              label="Password"
+              label={t(locale, "password")}
               type="password"
               value={form.password}
               onChange={(e) => set("password", e.target.value)}
               required
-              minLength={6}
+              minLength={8}
               autoComplete="new-password"
+              hint={t(locale, "atLeast8Chars")}
             />
+            <div className="span-2">
+              <div className="auth-otp-row">
+                <TextField
+                  size="sm"
+                  label={t(locale, "registerEmailCode")}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  hint={t(locale, "registerCodeHint")}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={sendingCode || busy || !form.email.trim()}
+                  onClick={() => void onSendCode()}
+                >
+                  {sendingCode
+                    ? t(locale, "sending")
+                    : codeSent
+                      ? t(locale, "resendCode")
+                      : t(locale, "sendRegisterCode")}
+                </Button>
+              </div>
+              {info && (
+                <Banner tone="info" size="sm" className="mt-2" title={t(locale, "checkYourEmail")}>
+                  {info}
+                </Banner>
+              )}
+            </div>
             <TextField
               className="span-2"
               size="sm"
-              label="Phone (optional)"
+              label={t(locale, "phoneOptional")}
               value={form.phone}
               onChange={(e) => set("phone", e.target.value)}
               inputMode="tel"
@@ -191,24 +281,24 @@ export default function RegisterPage() {
             />
 
             <div className="span-2 auth-role-pick">
-              <p className="auth-role-label">I want to join as</p>
-              <div className="auth-role-grid" role="radiogroup" aria-label="Choose role">
+              <p className="auth-role-label">{t(locale, "joinAs")}</p>
+              <div className="auth-role-grid" role="radiogroup" aria-label={t(locale, "chooseRole")}>
                 {(
                   [
                     {
                       id: "citizen",
-                      title: "Citizen",
-                      hint: "Read feed, chat, civic, jobs — ready now",
+                      title: t(locale, "roleCitizen"),
+                      hint: t(locale, "citizenHint"),
                     },
                     {
                       id: "reporter",
-                      title: "Reporter",
-                      hint: "Post local news — needs super admin approval",
+                      title: t(locale, "roleReporter"),
+                      hint: t(locale, "reporterHint"),
                     },
                     {
                       id: "politician",
-                      title: "Politician",
-                      hint: "Circles & scheduled live — needs approval",
+                      title: t(locale, "rolePolitician"),
+                      hint: t(locale, "politicianHint"),
                     },
                   ] as const
                 ).map((opt) => (
@@ -227,48 +317,57 @@ export default function RegisterPage() {
               </div>
               {form.requestedRole !== "citizen" && (
                 <p className="auth-role-note">
-                  You can explore as a citizen immediately. Super admin must approve{" "}
-                  {form.requestedRole === "reporter" ? "reporter" : "politician"} access.
+                  {tf(locale, "roleExploreNote", {
+                    role:
+                      form.requestedRole === "reporter"
+                        ? t(locale, "roleReporter")
+                        : t(locale, "rolePolitician"),
+                  })}
                 </p>
               )}
             </div>
 
             <TextField
               size="sm"
-              label="State"
+              label={t(locale, "state")}
               value={form.state}
               onChange={(e) => set("state", e.target.value)}
               required
-              placeholder="Detecting…"
+              placeholder={t(locale, "detecting")}
             />
             <TextField
               size="sm"
-              label="District"
+              label={t(locale, "district")}
               value={form.district}
               onChange={(e) => set("district", e.target.value)}
               required
-              placeholder="Detecting…"
+              placeholder={t(locale, "detecting")}
             />
             <TextField
               size="sm"
-              label="Mandal"
+              label={t(locale, "mandal")}
               value={form.mandal}
               onChange={(e) => set("mandal", e.target.value)}
-              placeholder="Auto from GPS"
+              placeholder={t(locale, "autoFromGps")}
             />
             <TextField
               size="sm"
-              label="Village"
+              label={t(locale, "village")}
               value={form.village}
               onChange={(e) => set("village", e.target.value)}
-              placeholder="Auto from GPS"
+              placeholder={t(locale, "autoFromGps")}
             />
             <Select
               className="span-2"
               size="sm"
-              label="Language"
+              label={t(locale, "language")}
               value={form.language}
-              onChange={(e) => set("language", e.target.value)}
+              onChange={(e) => {
+                set("language", e.target.value);
+                if (e.target.value === "en" || e.target.value === "te" || e.target.value === "hi") {
+                  setLocale(e.target.value);
+                }
+              }}
               options={[
                 { value: "en", label: "English" },
                 { value: "te", label: "తెలుగు" },
@@ -278,7 +377,7 @@ export default function RegisterPage() {
           </div>
 
           {error && (
-            <Banner tone="danger" size="sm" className="mt-3" title="Could not join">
+            <Banner tone="danger" size="sm" className="mt-3" title={t(locale, "couldNotJoin")}>
               {error}
             </Banner>
           )}
@@ -289,14 +388,22 @@ export default function RegisterPage() {
             size="md"
             disabled={busy || locStatus === "detecting"}
           >
-            {busy ? "Creating…" : t(locale, "register")}
+            {busy ? t(locale, "creating") : t(locale, "register")}
           </Button>
 
           <p className="mt-3 text-center text-xs text-[var(--text-muted)] lg:hidden">
-            Already joined?{" "}
-            <Link href="/login" className="font-semibold text-[var(--sky)]">
+            {t(locale, "alreadyJoined")}{" "}
+            <Link
+              href={nextPath === "/app" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`}
+              className="font-semibold text-[var(--sky)]"
+            >
               {t(locale, "login")}
             </Link>
+          </p>
+          <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
+            <Link href="/privacy">{t(locale, "privacy")}</Link>
+            {" · "}
+            <Link href="/community-guidelines">{t(locale, "communityGuidelines")}</Link>
           </p>
         </div>
       </form>

@@ -14,6 +14,7 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { getRealtime } from "@/shared/realtime/socket";
 import { useChatCall } from "@/shared/providers/ChatCallProvider";
 import { Banner } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
 import { normalizeChatTheme } from "@/shared/chat/themes";
 import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
 import { SIDE_TAB_ORDER, type SideTab } from "../constants";
@@ -23,14 +24,23 @@ import { ChatThread } from "../components/ChatThread";
 import { ChatCallScreen } from "../components/ChatCallScreen";
 import { ChatAttachmentPreview } from "../components/ChatAttachmentPreview";
 import { ChatClearConfirm } from "../components/ChatClearConfirm";
+import { ChatGroupPanel } from "../components/ChatGroupPanel";
 import { useChatVideoCall } from "../hooks/useChatVideoCall";
 
 export default function MessagesPage() {
-  const { token, user } = useAuth();
+  const { token, user, locale } = useAuth();
   const { clearIncoming } = useChatCall();
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [hasMoreInbox, setHasMoreInbox] = useState(false);
+  const [loadingMoreInbox, setLoadingMoreInbox] = useState(false);
+  const nextInboxCursorRef = useRef<string | null>(null);
+  const inboxSearchTimerRef = useRef<number | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [hasMoreMessages, setHasMoreMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const nextMessageCursorRef = useRef<string | null>(null);
+  const loadingOlderRef = useRef(false);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -42,6 +52,9 @@ export default function MessagesPage() {
   const [people, setPeople] = useState<ChatPerson[]>([]);
   const [peopleQ, setPeopleQ] = useState("");
   const [busyPeople, setBusyPeople] = useState(false);
+  const [hasMorePeople, setHasMorePeople] = useState(false);
+  const [loadingMorePeople, setLoadingMorePeople] = useState(false);
+  const nextPeopleCursorRef = useRef<string | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [groupTitle, setGroupTitle] = useState("");
@@ -68,6 +81,8 @@ export default function MessagesPage() {
   const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
   const [viewOnce, setViewOnce] = useState(false);
   const [openingViewOnceId, setOpeningViewOnceId] = useState<string | null>(null);
+  const [groupInfoOpen, setGroupInfoOpen] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
 
   const threadRef = useRef<HTMLDivElement>(null);
   const draftRef = useRef<HTMLInputElement>(null);
@@ -79,9 +94,15 @@ export default function MessagesPage() {
       token,
       activeId,
       clearIncoming,
-      setError,
-      setActiveId,
-    });
+    setError,
+    setActiveId,
+    locale,
+  });
+
+  useEffect(() => {
+    const conversationId = new URLSearchParams(window.location.search).get("c");
+    if (conversationId) setActiveId(conversationId);
+  }, []);
 
   const active = useMemo(
     () => conversations.find((c) => c.id === activeId) || null,
@@ -104,49 +125,82 @@ export default function MessagesPage() {
     return ids;
   }, [conversations, user]);
 
-  const filteredPeople = useMemo(() => {
-    const q = peopleQ.trim().toLowerCase();
-    return people.filter((p) => {
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q);
-    });
-  }, [people, peopleQ]);
+  const filteredPeople = people;
+  const filteredChats = conversations;
 
-  const filteredChats = useMemo(() => {
-    const q = peopleQ.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        (c.lastMessage?.body || "").toLowerCase().includes(q),
-    );
-  }, [conversations, peopleQ]);
-
-  async function loadInbox() {
+  async function loadInbox(opts?: { q?: string; more?: boolean; preferChats?: boolean }) {
     if (!token) return;
-    setLoading(true);
+    const q = opts?.q ?? peopleQ;
+    const more = Boolean(opts?.more);
+    if (more) {
+      if (!nextInboxCursorRef.current || loadingMoreInbox) return;
+      setLoadingMoreInbox(true);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
-      const data = await api.chatConversations(token);
-      setConversations(data.conversations);
-      if (data.conversations.length > 0) setSideTab("chats");
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (more && nextInboxCursorRef.current) params.set("cursor", nextInboxCursorRef.current);
+      const qs = params.toString();
+      const data = await api.chatConversations(token, qs ? `?${qs}` : "");
+      setConversations((prev) => {
+        if (!more) return data.conversations;
+        const seen = new Set(prev.map((c) => c.id));
+        return [...prev, ...data.conversations.filter((c) => !seen.has(c.id))];
+      });
+      nextInboxCursorRef.current = data.nextCursor || null;
+      setHasMoreInbox(Boolean(data.hasMore && data.nextCursor));
+      if (!more && opts?.preferChats && data.conversations.length > 0) setSideTab("chats");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load chats");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadChats"));
     } finally {
       setLoading(false);
+      setLoadingMoreInbox(false);
     }
   }
 
-  async function loadPeople(q = "") {
+  async function loadPeople(q = "", more = false) {
     if (!token) return;
-    setBusyPeople(true);
+    if (more) {
+      if (!nextPeopleCursorRef.current || loadingMorePeople) return;
+      setLoadingMorePeople(true);
+    } else {
+      setBusyPeople(true);
+    }
     try {
-      const data = await api.chatPeople(token, q);
-      setPeople(data.people);
+      const extra =
+        more && nextPeopleCursorRef.current
+          ? `cursor=${encodeURIComponent(nextPeopleCursorRef.current)}`
+          : "";
+      const data = await api.chatPeople(token, q, extra);
+      setPeople((prev) => {
+        if (!more) return data.people;
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...data.people.filter((p) => !seen.has(p.id))];
+      });
+      nextPeopleCursorRef.current = data.nextCursor || null;
+      setHasMorePeople(Boolean(data.hasMore && data.nextCursor));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load people");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadPeople"));
     } finally {
       setBusyPeople(false);
+      setLoadingMorePeople(false);
+    }
+  }
+
+  async function ensureConversation(id: string) {
+    if (!token || !id) return;
+    if (conversations.some((c) => c.id === id)) return;
+    try {
+      const { conversation } = await api.chatConversation(token, id);
+      setConversations((current) => [
+        conversation,
+        ...current.filter((c) => c.id !== conversation.id),
+      ]);
+    } catch {
+      /* keep inbox as-is */
     }
   }
 
@@ -165,16 +219,61 @@ export default function MessagesPage() {
     try {
       const data = await api.chatMessages(token, id);
       setMessages(data.messages);
+      nextMessageCursorRef.current = data.nextCursor || null;
+      setHasMoreMessages(Boolean(data.hasMore && data.nextCursor));
       setConversations((prev) =>
         prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load messages");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadMessages"));
     }
   }
 
+  async function loadOlderMessages() {
+    const cursor = nextMessageCursorRef.current;
+    if (!token || !activeId || !cursor || loadingOlderRef.current) return;
+    const el = threadRef.current;
+    const prevHeight = el?.scrollHeight ?? 0;
+    const prevTop = el?.scrollTop ?? 0;
+    loadingOlderRef.current = true;
+    setLoadingOlder(true);
+    try {
+      const data = await api.chatMessages(
+        token,
+        activeId,
+        `?cursor=${encodeURIComponent(cursor)}`,
+      );
+      setMessages((prev) => {
+        const seen = new Set(prev.map((m) => m.id));
+        return [...data.messages.filter((m) => !seen.has(m.id)), ...prev];
+      });
+      nextMessageCursorRef.current = data.nextCursor || null;
+      setHasMoreMessages(Boolean(data.hasMore && data.nextCursor));
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (el) el.scrollTop = el.scrollHeight - prevHeight + prevTop;
+            resolve();
+          });
+        });
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadMessages"));
+    } finally {
+      loadingOlderRef.current = false;
+      setLoadingOlder(false);
+    }
+  }
+
+  function onThreadScroll() {
+    const el = threadRef.current;
+    if (!el || el.scrollTop > 48) return;
+    if (!hasMoreMessages || loadingOlderRef.current) return;
+    void loadOlderMessages();
+  }
+
   useEffect(() => {
-    void loadInbox();
+    void loadInbox({ preferChats: true });
     void loadPeople("");
     void loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,18 +282,25 @@ export default function MessagesPage() {
   useEffect(() => {
     if (!activeId) {
       setMessages([]);
+      nextMessageCursorRef.current = null;
+      setHasMoreMessages(false);
       return;
     }
+    setHasMoreMessages(false);
+    nextMessageCursorRef.current = null;
+    void ensureConversation(activeId);
     void loadMessages(activeId);
     setEmojiOpen(false);
     setChatMenuOpen(false);
     setClearConfirmOpen(false);
+    setGroupInfoOpen(false);
     setMsgMenuId(null);
     clearPendingFile();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, token]);
 
   useEffect(() => {
+    if (loadingOlderRef.current) return;
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
   }, [messages.length, activeId]);
 
@@ -219,7 +325,7 @@ export default function MessagesPage() {
             updatedAt: msg.createdAt,
             lastMessage: {
               id: msg.id,
-              body: previewLine(msg),
+              body: previewLine(locale, msg),
               senderId: msg.senderId,
               senderName: msg.senderName,
               createdAt: msg.createdAt,
@@ -231,6 +337,9 @@ export default function MessagesPage() {
           };
         });
         next.sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt));
+        if (!prev.some((c) => c.id === msg.conversationId)) {
+          void ensureConversation(msg.conversationId);
+        }
         return next;
       });
       if (msg.conversationId === activeId) {
@@ -266,6 +375,11 @@ export default function MessagesPage() {
     function onConversation(payload: { conversation?: ChatConversation }) {
       const c = payload?.conversation;
       if (!c?.id) return;
+      if (user && !c.members.some((m) => m.id === user.id)) {
+        setConversations((prev) => prev.filter((x) => x.id !== c.id));
+        setActiveId((current) => (current === c.id ? null : current));
+        return;
+      }
       setConversations((prev) => {
         const others = prev.filter((x) => x.id !== c.id);
         return [c, ...others];
@@ -293,10 +407,10 @@ export default function MessagesPage() {
       if (payload?.status === "accepted" && payload.conversation?.id) {
         const c = payload.conversation;
         setConversations((prev) => [c, ...prev.filter((x) => x.id !== c.id)]);
-        setInfoBanner("Chat request accepted — you can message now");
+        setInfoBanner(t(locale, "chatRequestAccepted"));
       }
       if (payload?.status === "rejected") {
-        setInfoBanner("Chat request was declined");
+        setInfoBanner(t(locale, "chatRequestDeclined"));
       }
     }
 
@@ -309,7 +423,7 @@ export default function MessagesPage() {
       if (!fromUserId) return;
       if (action === "reject" || action === "end" || action === "cancel") {
         if (callPeer?.userId === fromUserId) {
-          endCallLocal(action === "reject" ? "Call declined" : "Call ended");
+          endCallLocal(action === "reject" ? t(locale, "callDeclined") : t(locale, "callEnded"));
         }
       }
     }
@@ -354,8 +468,8 @@ export default function MessagesPage() {
               ...c.lastMessage,
               body:
                 scope === "everyone"
-                  ? "This message was deleted"
-                  : "Message deleted",
+                  ? t(locale, "messageDeleted")
+                  : t(locale, "messageDeletedMe"),
             },
           };
         }),
@@ -393,7 +507,7 @@ export default function MessagesPage() {
           if (c.id !== conversationId || c.lastMessage?.id !== messageId) return c;
           return {
             ...c,
-            lastMessage: { ...c.lastMessage, body: "Opened" },
+            lastMessage: { ...c.lastMessage, body: t(locale, "opened") },
           };
         }),
       );
@@ -427,7 +541,7 @@ export default function MessagesPage() {
   function onPickFile(file: File | null) {
     if (!file) return;
     if (file.size > 32 * 1024 * 1024) {
-      setError("File too large (max 32MB)");
+      setError(t(locale, "fileTooLarge"));
       return;
     }
     setPendingFile(file);
@@ -474,7 +588,7 @@ export default function MessagesPage() {
       setRecording(true);
       setError("");
     } catch {
-      setError("Microphone permission needed for voice notes");
+      setError(t(locale, "micPermissionNeeded"));
     }
   }
 
@@ -515,15 +629,15 @@ export default function MessagesPage() {
       if (result.status === "incoming") {
         setSideTab("requests");
         void loadRequests();
-        setInfoBanner(result.message || "Accept their chat request first");
+        setInfoBanner(result.message || t(locale, "acceptChatRequestFirst"));
         return;
       }
       setInfoBanner(
-        result.message || "Chat request sent — wait for them to accept",
+        result.message || t(locale, "chatRequestSentWait"),
       );
       setSideTab("people");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open chat");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotOpenChat"));
     } finally {
       setOpeningId(null);
     }
@@ -543,7 +657,7 @@ export default function MessagesPage() {
       setActiveId(conversation.id);
       setSideTab("chats");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not accept");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotAccept"));
     } finally {
       setRequestBusyId(null);
     }
@@ -557,7 +671,7 @@ export default function MessagesPage() {
       await api.chatRejectRequest(token, id);
       setIncomingRequests((prev) => prev.filter((r) => r.id !== id));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reject");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotReject"));
     } finally {
       setRequestBusyId(null);
     }
@@ -570,7 +684,7 @@ export default function MessagesPage() {
     try {
       const { conversation } = await api.chatCreateGroup(
         token,
-        groupTitle.trim() || "Group chat",
+        groupTitle.trim() || t(locale, "groupChatDefault"),
         picked,
       );
       setConversations((prev) => [
@@ -583,7 +697,7 @@ export default function MessagesPage() {
       setPicked([]);
       setGroupTitle("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create group");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotCreateGroup"));
     }
   }
 
@@ -594,29 +708,97 @@ export default function MessagesPage() {
     try {
       const { conversation } = await api.chatClearHistory(token, activeId);
       setMessages([]);
+      nextMessageCursorRef.current = null;
+      setHasMoreMessages(false);
       setConversations((prev) =>
         prev.map((c) => (c.id === conversation.id ? conversation : c)),
       );
       setClearConfirmOpen(false);
       setChatMenuOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not clear chat");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotClearChat"));
     } finally {
       setClearing(false);
+    }
+  }
+
+  function applyGroupConversation(conversation: ChatConversation) {
+    setConversations((prev) => [
+      conversation,
+      ...prev.filter((c) => c.id !== conversation.id),
+    ]);
+  }
+
+  async function renameActiveGroup(title: string) {
+    if (!token || !active || active.type !== "group" || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    try {
+      const { conversation } = await api.chatRenameGroup(token, active.id, title);
+      applyGroupConversation(conversation);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotUpdateGroup"));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function addActiveGroupMembers(memberIds: string[]) {
+    if (!token || !active || active.type !== "group" || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    try {
+      const { conversation } = await api.chatAddGroupMembers(token, active.id, memberIds);
+      applyGroupConversation(conversation);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotAddMembers"));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function removeActiveGroupMember(userId: string) {
+    if (!token || !active || active.type !== "group" || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    try {
+      const result = await api.chatRemoveGroupMember(token, active.id, userId);
+      if (result.conversation) applyGroupConversation(result.conversation);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotRemoveMember"));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function leaveActiveGroup() {
+    if (!token || !user || !active || active.type !== "group" || groupBusy) return;
+    setGroupBusy(true);
+    setError("");
+    try {
+      await api.chatRemoveGroupMember(token, active.id, user.id);
+      setConversations((prev) => prev.filter((c) => c.id !== active.id));
+      setActiveId(null);
+      setGroupInfoOpen(false);
+      setInfoBanner(t(locale, "youLeftGroup"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLeaveGroup"));
+    } finally {
+      setGroupBusy(false);
     }
   }
 
   async function openViewOnce(m: ChatMessage) {
     if (!token || !activeId || !m.viewOnce || openingViewOnceId) return;
     if (m.viewOnceOpened && m.senderId !== user?.id) {
-      setError("This view-once media was already opened");
+      setError(t(locale, "viewOnceAlreadyOpened"));
       return;
     }
     // Sender can open their own from attachmentUrl already on the message
     if (m.senderId === user?.id && m.attachmentUrl) {
       setAttachPreview({
         url: assetUrl(m.attachmentUrl),
-        name: m.attachmentName || (m.attachmentKind === "video" ? "Video" : "Photo"),
+        name: m.attachmentName || (m.attachmentKind === "video" ? t(locale, "video") : t(locale, "photo")),
         kind: (m.attachmentKind as "image" | "video") || "image",
         mime: m.attachmentMime,
       });
@@ -632,14 +814,14 @@ export default function MessagesPage() {
             x.id === m.id ? { ...x, viewOnceOpened: true, attachmentUrl: undefined } : x,
           ),
         );
-        setError("This view-once media was already opened");
+        setError(t(locale, "viewOnceAlreadyOpened"));
         return;
       }
       setAttachPreview({
         url: assetUrl(opened.attachmentUrl),
         name:
           opened.attachmentName ||
-          (opened.attachmentKind === "video" ? "Video" : "Photo"),
+          (opened.attachmentKind === "video" ? t(locale, "video") : t(locale, "photo")),
         kind: (opened.attachmentKind as "image" | "video") || "image",
         mime: opened.attachmentMime || undefined,
       });
@@ -654,7 +836,7 @@ export default function MessagesPage() {
           x.id === m.id ? { ...x, viewOnceOpened: true, attachmentUrl: undefined } : x,
         ),
       );
-      setError(err instanceof Error ? err.message : "Could not open view-once media");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotOpenViewOnce"));
     } finally {
       setOpeningViewOnceId(null);
     }
@@ -695,16 +877,28 @@ export default function MessagesPage() {
               ...c.lastMessage,
               body:
                 scope === "everyone"
-                  ? "This message was deleted"
-                  : "Message deleted",
+                  ? t(locale, "messageDeleted")
+                  : t(locale, "messageDeletedMe"),
             },
           };
         }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete message");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotDeleteMessage"));
     } finally {
       setDeletingMsgId(null);
+    }
+  }
+
+  async function reportMessage(messageId: string) {
+    if (!token || !activeId) return;
+    setMsgMenuId(null);
+    setError("");
+    try {
+      await api.chatReportMessage(token, activeId, messageId, "spam");
+      setInfoBanner(t(locale, "messageReported"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotReportMessage"));
     }
   }
 
@@ -762,7 +956,7 @@ export default function MessagesPage() {
                 updatedAt: message.createdAt,
                 lastMessage: {
                   id: message.id,
-                  body: previewLine(message),
+                  body: previewLine(locale, message),
                   senderId: message.senderId,
                   senderName: message.senderName,
                   createdAt: message.createdAt,
@@ -774,7 +968,7 @@ export default function MessagesPage() {
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotSend"));
       setUploading(false);
     } finally {
       setSending(false);
@@ -788,6 +982,7 @@ export default function MessagesPage() {
     setTabSlide(to > from ? "next" : "prev");
     setSideTab(next);
     if (next === "people" && !people.length) void loadPeople(peopleQ);
+    if (next === "chats") void loadInbox({ q: peopleQ });
     if (next === "requests") void loadRequests();
   }
 
@@ -818,12 +1013,12 @@ export default function MessagesPage() {
   return (
     <div className="page-stack chat-page">
       {error && (
-        <Banner tone="danger" size="sm" title="Messages">
+        <Banner tone="danger" size="sm" title={t(locale, "messages")}>
           {error}
         </Banner>
       )}
       {infoBanner && (
-        <Banner tone="info" size="sm" title="Chat request">
+        <Banner tone="info" size="sm" title={t(locale, "chatRequest")}>
           {infoBanner}
         </Banner>
       )}
@@ -854,14 +1049,27 @@ export default function MessagesPage() {
           filteredPeople={filteredPeople}
           filteredChats={filteredChats}
           conversations={conversations}
+          hasMoreInbox={hasMoreInbox}
+          loadingMoreInbox={loadingMoreInbox}
+          hasMorePeople={hasMorePeople}
+          loadingMorePeople={loadingMorePeople}
           incomingRequests={incomingRequests}
           activeId={activeId}
           openingId={openingId}
           requestBusyId={requestBusyId}
           directPeerIds={directPeerIds}
           user={user}
+          locale={locale}
           onSwitchSideTab={switchSideTab}
           onLoadPeople={(q) => void loadPeople(q)}
+          onLoadInbox={(q) => {
+            if (inboxSearchTimerRef.current) window.clearTimeout(inboxSearchTimerRef.current);
+            inboxSearchTimerRef.current = window.setTimeout(() => {
+              void loadInbox({ q });
+            }, 220);
+          }}
+          onLoadMoreInbox={() => void loadInbox({ more: true })}
+          onLoadMorePeople={() => void loadPeople(peopleQ, true)}
           onInboxTouchStart={onInboxTouchStart}
           onInboxTouchEnd={onInboxTouchEnd}
           onCreateGroup={(e) => void createGroup(e)}
@@ -874,6 +1082,10 @@ export default function MessagesPage() {
         <ChatThread
           active={active}
           messages={messages}
+          hasMoreMessages={hasMoreMessages}
+          loadingOlder={loadingOlder}
+          onLoadOlder={() => void loadOlderMessages()}
+          onThreadScroll={onThreadScroll}
           user={user}
           peerForCall={peerForCall}
           callPeer={callPeer}
@@ -881,6 +1093,10 @@ export default function MessagesPage() {
           chatMenuOpen={chatMenuOpen}
           setChatMenuOpen={setChatMenuOpen}
           setClearConfirmOpen={setClearConfirmOpen}
+          onOpenGroupInfo={() => {
+            setGroupInfoOpen(true);
+            if (!people.length) void loadPeople(peopleQ);
+          }}
           onBack={() => setActiveId(null)}
           onBeginCall={(peer, isCaller) => void beginCall(peer, isCaller)}
           msgMenuId={msgMenuId}
@@ -888,6 +1104,7 @@ export default function MessagesPage() {
           deletingMsgId={deletingMsgId}
           openingViewOnceId={openingViewOnceId}
           onDeleteMessage={(id, scope) => void deleteMessage(id, scope)}
+          onReportMessage={(id) => void reportMessage(id)}
           onOpenViewOnce={(m) => void openViewOnce(m)}
           onAttachPreview={setAttachPreview}
           draft={draft}
@@ -895,6 +1112,7 @@ export default function MessagesPage() {
           draftRef={draftRef}
           fileRef={fileRef}
           token={token}
+          locale={locale}
           pendingFile={pendingFile}
           pendingPreview={pendingPreview}
           viewOnce={viewOnce}
@@ -914,16 +1132,18 @@ export default function MessagesPage() {
 
       {callPeer && (
         <ChatCallScreen
+          locale={locale}
           callPeer={callPeer}
           callStatus={callStatus}
           localVideoRef={localVideoRef}
           remoteVideoRef={remoteVideoRef}
-          onEndCall={() => endCallLocal("Call ended")}
+          onEndCall={() => endCallLocal(t(locale, "callEnded"))}
         />
       )}
 
       {attachPreview && (
         <ChatAttachmentPreview
+          locale={locale}
           attachPreview={attachPreview}
           onClose={() => setAttachPreview(null)}
         />
@@ -931,10 +1151,26 @@ export default function MessagesPage() {
 
       {clearConfirmOpen && active && (
         <ChatClearConfirm
+          locale={locale}
           active={active}
           clearing={clearing}
           onCancel={() => setClearConfirmOpen(false)}
           onConfirm={() => void clearChatHistory()}
+        />
+      )}
+
+      {groupInfoOpen && active?.type === "group" && user && (
+        <ChatGroupPanel
+          locale={locale}
+          userId={user.id}
+          conversation={active}
+          people={people}
+          busy={groupBusy}
+          onClose={() => setGroupInfoOpen(false)}
+          onRename={(title) => void renameActiveGroup(title)}
+          onAddMembers={(ids) => void addActiveGroupMembers(ids)}
+          onRemoveMember={(id) => void removeActiveGroupMember(id)}
+          onLeave={() => void leaveActiveGroup()}
         />
       )}
     </div>

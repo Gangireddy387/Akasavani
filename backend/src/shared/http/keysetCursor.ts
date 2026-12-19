@@ -1,10 +1,11 @@
 /** Opaque keyset cursor: timestamp + id (base64url JSON). */
 
+import { toIsoTimestamp } from "../time/isoTimestamp.js";
+
 export type KeysetCursor = { t: string; i: string };
 
 export function encodeKeysetCursor(at: string | Date, id: string): string {
-  const t =
-    at instanceof Date ? at.toISOString() : new Date(String(at)).toISOString();
+  const t = toIsoTimestamp(at);
   return Buffer.from(JSON.stringify({ t, i: id }), "utf8").toString("base64url");
 }
 
@@ -73,5 +74,42 @@ export function pageResult<T extends { id: string }>(
   const items = hasMore ? rows.slice(0, limit) : rows;
   const last = items[items.length - 1];
   const nextCursor = hasMore && last ? encodeKeysetCursor(atOf(last), last.id) : null;
+  return { items, nextCursor, hasMore: Boolean(nextCursor) };
+}
+
+export function encodeOpaqueCursor(payload: Record<string, string | number>): string {
+  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+}
+
+export function decodeOpaqueCursor(
+  raw: unknown,
+): Record<string, string | number> | null {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const out: Record<string, string | number> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "string" || typeof value === "number") out[key] = value;
+    }
+    return Object.keys(out).length ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+export function pageSlice<T>(rows: T[], limit: number): { items: T[]; hasMore: boolean } {
+  const hasMore = rows.length > limit;
+  return { items: hasMore ? rows.slice(0, limit) : rows, hasMore };
+}
+
+export function pageOpaqueResult<T>(
+  rows: T[],
+  limit: number,
+  cursorOf: (row: T) => Record<string, string | number>,
+): { items: T[]; nextCursor: string | null; hasMore: boolean } {
+  const { items, hasMore } = pageSlice(rows, limit);
+  const last = items[items.length - 1];
+  const nextCursor = hasMore && last ? encodeOpaqueCursor(cursorOf(last)) : null;
   return { items, nextCursor, hasMore: Boolean(nextCursor) };
 }

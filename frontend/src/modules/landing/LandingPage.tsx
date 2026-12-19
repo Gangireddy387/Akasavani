@@ -3,27 +3,34 @@
 import "@/styles/04-auth-landing.css";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { BrandSplash } from "@/shared/components/BrandSplash";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
+import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
+import { safeNextPath } from "@/shared/utils/safeNextPath";
 
 export default function LandingPage() {
-  const { user, loading, locale } = useAuth();
+  const { user, loading, locale, setLocale } = useAuth();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = safeNextPath(searchParams.get("next"));
+  const loginHref = nextPath === "/app" ? "/login" : `/login?next=${encodeURIComponent(nextPath)}`;
+  const registerHref =
+    nextPath === "/app" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`;
 
   useEffect(() => {
-    if (!loading && user) router.replace("/app");
-  }, [loading, user, router]);
+    if (!loading && user) router.replace(nextPath);
+  }, [loading, user, router, nextPath]);
 
   if (loading) {
-    return <BrandSplash locale={locale} caption="Opening your local sky…" />;
+    return <BrandSplash locale={locale} caption={t(locale, "openingLocalSky")} />;
   }
 
   if (user) {
-    return <BrandSplash locale={locale} caption="Taking you in…" />;
+    return <BrandSplash locale={locale} caption={t(locale, "redirecting")} />;
   }
 
   return (
@@ -43,7 +50,8 @@ export default function LandingPage() {
         <div className="landing-hero-sheen" aria-hidden />
 
         <header className="landing-top">
-          <Link href="/login" className="landing-signin">
+          <LanguageSwitch locale={locale} onChange={setLocale} tone="inverse" />
+          <Link href={loginHref} className="landing-signin">
             {t(locale, "login")}
           </Link>
         </header>
@@ -53,60 +61,64 @@ export default function LandingPage() {
             <BrandWordmark className="landing-brand" locale={locale} />
             <p className="landing-tagline">{t(locale, "tagline")}</p>
             <div className="landing-cta">
-              <Link href="/register" className="landing-cta-primary">
+              <Link href={registerHref} className="landing-cta-primary">
                 {t(locale, "register")}
               </Link>
-              <Link href="/login" className="landing-cta-secondary">
+              <Link href={loginHref} className="landing-cta-secondary">
                 {t(locale, "explore")}
               </Link>
             </div>
           </div>
         </div>
 
-        <p className="landing-credit">Developed by: Gangireddy Yerrmreddy</p>
+        <p className="landing-credit">
+          {t(locale, "developedByCredit")}
+        </p>
       </section>
 
       <section className="landing-next">
         <div className="landing-next-inner">
-          <h2 className="landing-next-title">Local news. Whole India.</h2>
-          <p className="landing-next-body">
-            Hyperlocal feed, circles, civic reports, jobs, and events — in English, Telugu, and
-            Hindi. Built for every district, not one region alone.
-          </p>
+          <h2 className="landing-next-title">{t(locale, "landingTitle")}</h2>
+          <p className="landing-next-body">{t(locale, "landingBody")}</p>
 
           <div className="landing-feature-grid">
             <article className="landing-feature">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/auth-feed.jpg" alt="" width={640} height={640} />
               <div>
-                <h3>Hyperlocal feed</h3>
-                <p>Village → mandal → district news, live, and verified local reports.</p>
+                <h3>{t(locale, "landingFeedTitle")}</h3>
+                <p>{t(locale, "landingFeedBody")}</p>
               </div>
             </article>
             <article className="landing-feature">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/auth-community.jpg" alt="" width={640} height={640} />
               <div>
-                <h3>Circles &amp; community</h3>
-                <p>Join parties, civic groups, and neighbourhood circles near you.</p>
+                <h3>{t(locale, "landingCirclesTitle")}</h3>
+                <p>{t(locale, "landingCirclesBody")}</p>
               </div>
             </article>
             <article className="landing-feature">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/brand/auth-sky.jpg" alt="" width={1600} height={900} />
               <div>
-                <h3>Jobs, events &amp; civic</h3>
-                <p>Local services desk — hire, gather, and raise issues in your area.</p>
+                <h3>{t(locale, "landingServicesTitle")}</h3>
+                <p>{t(locale, "landingServicesBody")}</p>
               </div>
             </article>
           </div>
 
           <ul className="landing-points">
-            <li>Village → mandal → district feed</li>
-            <li>Circles for politics &amp; community</li>
-            <li>Jobs, events &amp; civic desk</li>
-            <li>Verified local + safer reporting</li>
+            <li>{t(locale, "landingPointFeed")}</li>
+            <li>{t(locale, "landingPointCircles")}</li>
+            <li>{t(locale, "landingPointServices")}</li>
+            <li>{t(locale, "landingPointTrust")}</li>
           </ul>
+          <p className="meta mt-4">
+            <Link href="/privacy">{t(locale, "privacy")}</Link>
+            {" · "}
+            <Link href="/community-guidelines">{t(locale, "communityGuidelines")}</Link>
+          </p>
         </div>
       </section>
     </div>

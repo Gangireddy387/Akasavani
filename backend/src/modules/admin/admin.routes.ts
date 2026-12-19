@@ -4,12 +4,13 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { query } from "../../shared/database/postgres.js";
-import { mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
+import { mapCivic, mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
 import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
   requireAuth,
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
+import { revokeAllRefreshTokensForUser } from "../../shared/auth/refreshTokens.js";
 import {
   deletePost,
   hidePost,
@@ -17,8 +18,21 @@ import {
   setJobStatus,
   setLiveSessionStatus,
 } from "./admin.moderation.service.js";
+import {
+  appendKeysetAsc,
+  appendKeysetDesc,
+  decodeKeysetCursor,
+  decodeOpaqueCursor,
+  pageOpaqueResult,
+  pageResult,
+  parseLimit,
+} from "../../shared/http/keysetCursor.js";
 
 const router = Router();
+
+function adminLimit(raw: unknown) {
+  return parseLimit(raw, 40, 100);
+}
 
 const ASSIGNABLE_ROLES = ["citizen", "reporter", "admin", "politician"] as const;
 
@@ -88,23 +102,56 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
     clauses.push(`role_status = 'pending' AND requested_role IS NOT NULL`);
   }
 
-  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-  const rows = await query(
-    `SELECT * FROM users ${where} ORDER BY
-       CASE WHEN role_status = 'pending' THEN 0 ELSE 1 END,
-       CASE role
+  const pendingKey = `CASE WHEN role_status = 'pending' THEN 0 ELSE 1 END`;
+  const roleRank = `CASE role
          WHEN 'super_admin' THEN 0
          WHEN 'admin' THEN 1
          WHEN 'reporter' THEN 2
          WHEN 'politician' THEN 3
          ELSE 4
-       END,
-       name ASC
-     LIMIT 300`,
+       END`;
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  if (
+    cursor &&
+    typeof cursor.p === "number" &&
+    typeof cursor.r === "number" &&
+    typeof cursor.n === "string" &&
+    typeof cursor.i === "string"
+  ) {
+    params.push(cursor.p, cursor.r, cursor.n, cursor.i);
+    clauses.push(
+      `((${pendingKey}) > $${params.length - 3}
+        OR ((${pendingKey}) = $${params.length - 3} AND (${roleRank}) > $${params.length - 2})
+        OR ((${pendingKey}) = $${params.length - 3} AND (${roleRank}) = $${params.length - 2} AND name > $${params.length - 1})
+        OR ((${pendingKey}) = $${params.length - 3} AND (${roleRank}) = $${params.length - 2} AND name = $${params.length - 1} AND id > $${params.length}))`,
+    );
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = adminLimit(req.query.limit);
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT *, (${pendingKey}) AS pending_key, (${roleRank}) AS role_rank
+     FROM users ${where}
+     ORDER BY pending_key ASC, role_rank ASC, name ASC, id ASC
+     LIMIT $${params.length}`,
     params,
   );
-
-  res.json({ users: rows.rows.map((r) => publicUser(r)) });
+  const mapped = rows.rows.map((r) => ({
+    ...publicUser(r),
+    pendingKey: Number(r.pending_key ?? 1),
+    roleRank: Number(r.role_rank ?? 4),
+  }));
+  const page = pageOpaqueResult(mapped, limit, (user) => ({
+    p: user.pendingKey,
+    r: user.roleRank,
+    n: user.name,
+    i: user.id,
+  }));
+  res.json({
+    users: page.items.map(({ pendingKey: _p, roleRank: _r, ...user }) => user),
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, res) => {
@@ -160,6 +207,9 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
     );
   }
 
+  if (parsed.data.action === "approve") {
+    await revokeAllRefreshTokensForUser(targetId);
+  }
   await recalculateTrustScore(targetId).catch(() => undefined);
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
   const user = publicUser(updated.rows[0]);
@@ -242,7 +292,7 @@ const createReporterSchema = z.object({
   name: z.string().min(2).max(80),
   email: z.string().trim().email().max(160),
   phone: z.string().max(15).optional().default(""),
-  password: z.string().min(6).max(80),
+  password: z.string().min(8).max(80),
   state: z.string().min(2).max(80).optional(),
   district: z.string().min(2).max(80).optional(),
   mandal: z.string().max(80).optional().default(""),
@@ -332,6 +382,24 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
 
+  const limit = adminLimit(req.query.limit);
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  const params: unknown[] = [];
+  let cursorSql = "";
+  if (
+    cursor &&
+    typeof cursor.c === "number" &&
+    typeof cursor.t === "string" &&
+    typeof cursor.i === "string"
+  ) {
+    params.push(cursor.c, cursor.t, cursor.i);
+    cursorSql = ` AND (
+      COALESCE(p.report_count, 0) < $1
+      OR (COALESCE(p.report_count, 0) = $1 AND p.created_at < $2::timestamptz)
+      OR (COALESCE(p.report_count, 0) = $1 AND p.created_at = $2::timestamptz AND p.id < $3)
+    )`;
+  }
+  params.push(limit + 1);
   const rows = await query(
     `SELECT
        p.id AS post_id,
@@ -355,28 +423,105 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
        ) AS latest_reason
      FROM posts p
      JOIN users u ON u.id = p.author_id
-     WHERE p.report_count > 0 OR EXISTS (
+     WHERE (p.report_count > 0 OR EXISTS (
        SELECT 1 FROM post_reports pr WHERE pr.post_id = p.id
-     )
-     ORDER BY p.report_count DESC, p.created_at DESC
-     LIMIT 100`,
+     ))${cursorSql}
+     ORDER BY COALESCE(p.report_count, 0) DESC, p.created_at DESC, p.id DESC
+     LIMIT $${params.length}`,
+    params,
   );
 
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.post_id),
+    postId: String(r.post_id),
+    title: String(r.title),
+    body: String(r.body),
+    mediaUrl: r.media_url ? String(r.media_url) : null,
+    district: String(r.district),
+    reportCount: Number(r.report_count || r.reports || 0),
+    hidden: Boolean(r.hidden),
+    createdAt: new Date(String(r.post_created_at)).toISOString(),
+    authorName: String(r.author_name),
+    authorPhone: String(r.author_phone),
+    latestReason: r.latest_reason ? String(r.latest_reason) : null,
+  }));
+  const page = pageOpaqueResult(mapped, limit, (row) => ({
+    c: row.reportCount,
+    t: row.createdAt,
+    i: row.id,
+  }));
   res.json({
-    reports: rows.rows.map((r) => ({
-      postId: String(r.post_id),
-      title: String(r.title),
-      body: String(r.body),
-      mediaUrl: r.media_url ? String(r.media_url) : null,
-      district: String(r.district),
-      reportCount: Number(r.report_count || r.reports || 0),
-      hidden: Boolean(r.hidden),
-      createdAt: new Date(String(r.post_created_at)).toISOString(),
-      authorName: String(r.author_name),
-      authorPhone: String(r.author_phone),
-      latestReason: r.latest_reason ? String(r.latest_reason) : null,
-    })),
+    reports: page.items.map(({ id: _id, ...report }) => report),
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
   });
+});
+
+router.get("/appeals", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [];
+  const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT a.*, p.title, u.name AS author_name
+     FROM moderation_appeals a
+     JOIN posts p ON p.id = a.post_id
+     JOIN users u ON u.id = a.user_id
+     WHERE a.status = 'pending'${keyset}
+     ORDER BY a.created_at DESC, a.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    postId: String(r.post_id),
+    title: String(r.title),
+    body: String(r.body),
+    authorName: String(r.author_name),
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
+  res.json({
+    appeals: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+const appealReviewSchema = z.object({
+  action: z.enum(["accept", "reject"]),
+});
+
+router.patch("/appeals/:id", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const parsed = appealReviewSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid action" });
+  const id = String(req.params.id);
+  const appeal = await query(`SELECT * FROM moderation_appeals WHERE id = $1`, [id]);
+  if (!appeal.rowCount) return res.status(404).json({ error: "Appeal not found" });
+  const status = parsed.data.action === "accept" ? "accepted" : "rejected";
+  await query(
+    `UPDATE moderation_appeals
+     SET status = $2, reviewed_at = NOW(), reviewed_by = $3
+     WHERE id = $1`,
+    [id, status, actor.id],
+  );
+  if (parsed.data.action === "accept") {
+    await hidePost(String(appeal.rows[0].post_id), false);
+  }
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: `appeal.${parsed.data.action}`,
+    entityType: "moderation_appeal",
+    entityId: id,
+    after: { status, postId: appeal.rows[0].post_id },
+    req,
+  });
+  res.json({ ok: true, status });
 });
 
 router.post("/posts/:id/hide", requireAuth, async (req: AuthRequest, res) => {
@@ -463,6 +608,7 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
      WHERE id = $1`,
     [targetId, parsed.data.role, grantVerified, grantVerified],
   );
+  await revokeAllRefreshTokensForUser(targetId);
 
   await recalculateTrustScore(targetId).catch(() => undefined);
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
@@ -479,6 +625,197 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ user });
 });
 
+router.get("/civic", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+
+  const status = String(req.query.status || "open").trim();
+  const allowed = new Set(["open", "in_progress", "resolved", "closed", "all"]);
+  const statusFilter = allowed.has(status) ? status : "open";
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (statusFilter !== "all") {
+    params.push(statusFilter);
+    clauses.push(`r.status = $${params.length}`);
+  }
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
+  if (keyset) {
+    clauses.push(keyset.replace(/^ AND /, ""));
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT r.*, u.name AS reporter_name
+     FROM civic_reports r
+     LEFT JOIN users u ON u.id = r.user_id
+     ${where}
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const page = pageResult(
+    rows.rows.map((r) => mapCivic(r)),
+    limit,
+    (row) => row.createdAt,
+  );
+  res.json({
+    reports: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.get("/classifieds", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+
+  const status = String(req.query.status || "pending").trim();
+  const allowed = new Set(["pending", "approved", "rejected", "all"]);
+  const statusFilter = allowed.has(status) ? status : "pending";
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (statusFilter !== "all") {
+    params.push(statusFilter);
+    clauses.push(`c.status = $${params.length}`);
+  }
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const keyset = appendKeysetDesc("c.created_at", "c.id", cursorKey, params);
+  if (keyset) clauses.push(keyset.replace(/^ AND /, ""));
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT c.*, u.name AS poster_name, u.phone AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     ${where}
+     ORDER BY c.created_at DESC, c.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    price: r.price ? String(r.price) : undefined,
+    category: String(r.category || "general"),
+    description: String(r.description),
+    status: String(r.status || "pending"),
+    posterName: r.poster_name ? String(r.poster_name) : "",
+    posterPhone: r.poster_phone ? String(r.poster_phone) : "",
+    location: {
+      district: String(r.district),
+      mandal: String(r.mandal || ""),
+      village: String(r.village || ""),
+    },
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
+  res.json({
+    classifieds: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.get("/classified-reports", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [];
+  const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT r.id, r.reason, r.created_at, c.id AS listing_id, c.title, c.status,
+            reporter.name AS reporter_name, poster.name AS poster_name
+     FROM classified_reports r
+     JOIN classifieds c ON c.id = r.listing_id
+     LEFT JOIN users reporter ON reporter.id = r.user_id
+     LEFT JOIN users poster ON poster.id = c.posted_by
+     WHERE TRUE${keyset}
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    reason: String(r.reason || ""),
+    createdAt: new Date(String(r.created_at)).toISOString(),
+    listingId: String(r.listing_id),
+    title: String(r.title),
+    status: String(r.status),
+    reporterName: r.reporter_name ? String(r.reporter_name) : "",
+    posterName: r.poster_name ? String(r.poster_name) : "",
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
+  res.json({
+    reports: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+const classifiedStatusSchema = z.object({
+  status: z.enum(["approved", "rejected", "pending"]),
+});
+
+router.patch("/classifieds/:id/status", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const parsed = classifiedStatusSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
+  const id = String(req.params.id);
+  const before = await query(`SELECT id, title, status, posted_by FROM classifieds WHERE id = $1`, [
+    id,
+  ]);
+  if (!before.rowCount) return res.status(404).json({ error: "Listing not found" });
+  const result = await query(
+    `UPDATE classifieds SET status = $2 WHERE id = $1 RETURNING *`,
+    [id, parsed.data.status],
+  );
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "classified.status.set",
+    entityType: "classified",
+    entityId: id,
+    before: { status: before.rows[0].status },
+    after: { status: parsed.data.status, title: before.rows[0].title },
+    req,
+  });
+  const posterId = String(before.rows[0].posted_by || "");
+  if (posterId) {
+    await query(
+      `INSERT INTO notifications (id, user_id, title, body, href, kind)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        nanoid(),
+        posterId,
+        "Classified listing update",
+        `“${before.rows[0].title}” was ${parsed.data.status}.`,
+        "/app/classifieds",
+        "classified",
+      ],
+    ).catch(() => undefined);
+    void import("../../shared/notifications/webPush.js").then(({ sendPushToUser }) =>
+      sendPushToUser(posterId, {
+        title: "Classified listing update",
+        body: `“${before.rows[0].title}” was ${parsed.data.status}.`,
+        href: "/app/classifieds",
+        tag: "classified",
+      }),
+    );
+  }
+  res.json({
+    classified: {
+      id: String(result.rows[0].id),
+      title: String(result.rows[0].title),
+      status: String(result.rows[0].status),
+    },
+  });
+});
+
 router.get("/jobs", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
@@ -493,23 +830,31 @@ router.get("/jobs", requireAuth, async (req: AuthRequest, res) => {
     params.push(statusFilter);
     clauses.push(`status = $${params.length}`);
   }
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const keyset = appendKeysetDesc("j.created_at", "j.id", cursorKey, params);
+  if (keyset) clauses.push(keyset.replace(/^ AND /, ""));
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  params.push(limit + 1);
   const rows = await query(
     `SELECT j.*, u.name AS poster_name, u.phone AS poster_phone
      FROM jobs j
      LEFT JOIN users u ON u.id = j.posted_by
      ${where}
-     ORDER BY j.created_at DESC
-     LIMIT 100`,
+     ORDER BY j.created_at DESC, j.id DESC
+     LIMIT $${params.length}`,
     params,
   );
-
+  const mapped = rows.rows.map((r) => ({
+    ...mapJob(r),
+    posterName: r.poster_name ? String(r.poster_name) : "",
+    posterPhone: r.poster_phone ? String(r.poster_phone) : "",
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
   res.json({
-    jobs: rows.rows.map((r) => ({
-      ...mapJob(r),
-      posterName: r.poster_name ? String(r.poster_name) : "",
-      posterPhone: r.poster_phone ? String(r.poster_phone) : "",
-    })),
+    jobs: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
   });
 });
 
@@ -553,18 +898,28 @@ router.get("/live-sessions", requireAuth, async (req: AuthRequest, res) => {
     params.push(statusFilter);
     clauses.push(`s.status = $${params.length}`);
   }
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const keyset = appendKeysetAsc("s.scheduled_at", "s.id", cursorKey, params);
+  if (keyset) clauses.push(keyset.replace(/^ AND /, ""));
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  params.push(limit + 1);
   const rows = await query(
     `SELECT s.*, u.name AS host_name, u.phone AS host_phone
      FROM live_sessions s
      LEFT JOIN users u ON u.id = s.host_id
      ${where}
-     ORDER BY s.scheduled_at ASC
-     LIMIT 100`,
+     ORDER BY s.scheduled_at ASC, s.id ASC
+     LIMIT $${params.length}`,
     params,
   );
-
-  res.json({ sessions: rows.rows.map((r) => mapLiveSession(r)) });
+  const mapped = rows.rows.map((r) => mapLiveSession(r));
+  const page = pageResult(mapped, limit, (row) => row.scheduledAt);
+  res.json({
+    sessions: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 const liveStatusSchema = z.object({
@@ -603,6 +958,464 @@ router.patch("/live-sessions/:id/status", requireAuth, async (req: AuthRequest, 
     req,
   });
   return res.json({ session: result.session });
+});
+
+router.get("/alerts", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  const params: unknown[] = [];
+  let cursorSql = "";
+  if (
+    cursor &&
+    typeof cursor.c === "number" &&
+    typeof cursor.t === "string" &&
+    typeof cursor.i === "string"
+  ) {
+    params.push(cursor.c, cursor.t, cursor.i);
+    cursorSql = ` WHERE (
+      COALESCE(rep.report_count, 0) < $1
+      OR (COALESCE(rep.report_count, 0) = $1 AND a.created_at < $2::timestamptz)
+      OR (COALESCE(rep.report_count, 0) = $1 AND a.created_at = $2::timestamptz AND a.id < $3)
+    )`;
+  }
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT a.*, u.name AS author_name,
+            COALESCE(rep.report_count, 0)::int AS report_count
+     FROM local_alerts a
+     LEFT JOIN users u ON u.id = a.author_id
+     LEFT JOIN (
+       SELECT alert_id, COUNT(*)::int AS report_count
+       FROM alert_reports
+       GROUP BY alert_id
+     ) rep ON rep.alert_id = a.id
+     ${cursorSql}
+     ORDER BY COALESCE(rep.report_count, 0) DESC, a.created_at DESC, a.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    body: String(r.body),
+    kind: String(r.kind || "general"),
+    severity: String(r.severity || "info"),
+    hidden: Boolean(r.hidden),
+    reportCount: Number(r.report_count || 0),
+    authorName: r.author_name ? String(r.author_name) : "",
+    location: {
+      district: String(r.district),
+      mandal: String(r.mandal || ""),
+      village: String(r.village || ""),
+    },
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+  const page = pageOpaqueResult(mapped, limit, (row) => ({
+    c: row.reportCount,
+    t: row.createdAt,
+    i: row.id,
+  }));
+  res.json({
+    alerts: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.patch("/alerts/:id/hidden", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const hidden = Boolean(req.body?.hidden);
+  const id = String(req.params.id);
+  const prior = await query(`SELECT id, title, hidden FROM local_alerts WHERE id = $1`, [id]);
+  if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
+  await query(`UPDATE local_alerts SET hidden = $2 WHERE id = $1`, [id, hidden]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: hidden ? "alert.hide" : "alert.unhide",
+    entityType: "alert",
+    entityId: id,
+    before: { hidden: Boolean(prior.rows[0].hidden), title: prior.rows[0].title },
+    after: { hidden },
+    req,
+  });
+  return res.json({ ok: true, id, hidden });
+});
+
+router.delete("/alerts/:id", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const id = String(req.params.id);
+  const prior = await query(`SELECT id, title FROM local_alerts WHERE id = $1`, [id]);
+  if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
+  await query(`DELETE FROM local_alerts WHERE id = $1`, [id]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "alert.delete",
+    entityType: "alert",
+    entityId: id,
+    before: { title: prior.rows[0].title },
+    req,
+  });
+  return res.json({ ok: true, id });
+});
+
+router.get("/circles", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  const params: unknown[] = [];
+  let cursorSql = "";
+  if (
+    cursor &&
+    typeof cursor.m === "number" &&
+    typeof cursor.n === "string" &&
+    typeof cursor.i === "string"
+  ) {
+    params.push(cursor.m, cursor.n, cursor.i);
+    cursorSql = ` WHERE (
+      c.member_count < $1
+      OR (c.member_count = $1 AND c.name > $2)
+      OR (c.member_count = $1 AND c.name = $2 AND c.id > $3)
+    )`;
+  }
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT c.*, u.name AS owner_name
+     FROM circles c
+     LEFT JOIN users u ON u.id = c.owner_id
+     ${cursorSql}
+     ORDER BY c.member_count DESC, c.name ASC, c.id ASC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    description: String(r.description || ""),
+    category: String(r.category || "community"),
+    memberCount: Number(r.member_count || 0),
+    verified: Boolean(r.verified),
+    hidden: Boolean(r.hidden),
+    region: String(r.region || ""),
+    ownerName: r.owner_name ? String(r.owner_name) : "",
+    isSample: Boolean(r.is_sample),
+  }));
+  const page = pageOpaqueResult(mapped, limit, (row) => ({
+    m: row.memberCount,
+    n: row.name,
+    i: row.id,
+  }));
+  res.json({
+    circles: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.patch("/circles/:id", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const parsed = z
+    .object({
+      verified: z.boolean().optional(),
+      hidden: z.boolean().optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success || (parsed.data.verified === undefined && parsed.data.hidden === undefined)) {
+    return res.status(400).json({ error: "verified or hidden is required" });
+  }
+  const id = String(req.params.id);
+  const prior = await query(`SELECT * FROM circles WHERE id = $1`, [id]);
+  if (!prior.rowCount) return res.status(404).json({ error: "Circle not found" });
+  const nextVerified =
+    parsed.data.verified === undefined ? Boolean(prior.rows[0].verified) : parsed.data.verified;
+  const nextHidden =
+    parsed.data.hidden === undefined ? Boolean(prior.rows[0].hidden) : parsed.data.hidden;
+  await query(`UPDATE circles SET verified = $2, hidden = $3 WHERE id = $1`, [
+    id,
+    nextVerified,
+    nextHidden,
+  ]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "circle.moderate",
+    entityType: "circle",
+    entityId: id,
+    before: {
+      verified: Boolean(prior.rows[0].verified),
+      hidden: Boolean(prior.rows[0].hidden),
+      name: prior.rows[0].name,
+    },
+    after: { verified: nextVerified, hidden: nextHidden },
+    req,
+  });
+  return res.json({ ok: true, id, verified: nextVerified, hidden: nextHidden });
+});
+
+router.get("/chat-reports", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [];
+  const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT r.id, r.reason, r.created_at, r.message_id, r.user_id AS reporter_id,
+            m.body, m.conversation_id, m.deleted_for_everyone, m.sender_id,
+            reporter.name AS reporter_name, sender.name AS sender_name
+     FROM message_reports r
+     JOIN messages m ON m.id = r.message_id
+     LEFT JOIN users reporter ON reporter.id = r.user_id
+     LEFT JOIN users sender ON sender.id = m.sender_id
+     WHERE TRUE${keyset}
+     ORDER BY r.created_at DESC, r.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    reason: String(r.reason || ""),
+    messageId: String(r.message_id),
+    conversationId: String(r.conversation_id),
+    body: Boolean(r.deleted_for_everyone) ? "" : String(r.body || ""),
+    deleted: Boolean(r.deleted_for_everyone),
+    reporterName: r.reporter_name ? String(r.reporter_name) : "",
+    senderName: r.sender_name ? String(r.sender_name) : "",
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
+  res.json({
+    reports: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.post("/chat-reports/:id/hide", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const reportId = String(req.params.id);
+  const found = await query(
+    `SELECT r.id, r.message_id, m.conversation_id, m.deleted_for_everyone
+     FROM message_reports r
+     JOIN messages m ON m.id = r.message_id
+     WHERE r.id = $1`,
+    [reportId],
+  );
+  if (!found.rowCount) return res.status(404).json({ error: "Report not found" });
+  const messageId = String(found.rows[0].message_id);
+  await query(
+    `UPDATE messages
+     SET deleted_for_everyone = TRUE,
+         deleted_at = NOW(),
+         body = '',
+         attachment_url = NULL,
+         attachment_name = NULL,
+         attachment_kind = NULL,
+         attachment_mime = NULL
+     WHERE id = $1`,
+    [messageId],
+  );
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "chat.message.hide",
+    entityType: "message",
+    entityId: messageId,
+    before: { reportId, conversationId: found.rows[0].conversation_id },
+    after: { deletedForEveryone: true },
+    req,
+  });
+  return res.json({ ok: true, messageId });
+});
+
+router.patch("/users/:id/ban", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const parsed = z
+    .object({
+      banned: z.boolean(),
+      reason: z.string().max(240).optional(),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "banned boolean required" });
+  const targetId = String(req.params.id);
+  if (targetId === actor.id) {
+    return res.status(400).json({ error: "Cannot ban your own account" });
+  }
+  const prior = await query(`SELECT id, name, role, banned FROM users WHERE id = $1`, [targetId]);
+  if (!prior.rowCount) return res.status(404).json({ error: "User not found" });
+  if (String(prior.rows[0].role) === "super_admin") {
+    return res.status(403).json({ error: "Cannot ban a super admin" });
+  }
+  const banned = parsed.data.banned;
+  const reason = banned ? String(parsed.data.reason || "Banned by admin").trim() : null;
+  await query(
+    `UPDATE users
+     SET banned = $2,
+         banned_reason = $3,
+         banned_at = CASE WHEN $2 THEN NOW() ELSE NULL END
+     WHERE id = $1`,
+    [targetId, banned, reason],
+  );
+  if (banned) await revokeAllRefreshTokensForUser(targetId);
+  const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: banned ? "user.ban" : "user.unban",
+    entityType: "user",
+    entityId: targetId,
+    before: { banned: Boolean(prior.rows[0].banned), name: prior.rows[0].name },
+    after: { banned, reason },
+    req,
+  });
+  return res.json({ user: publicUser(updated.rows[0]) });
+});
+
+router.get("/audit", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const params: unknown[] = [];
+  const keyset = appendKeysetDesc("e.created_at", "e.id", cursorKey, params);
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT e.*, u.name AS actor_name
+     FROM audit_events e
+     LEFT JOIN users u ON u.id = e.actor_id
+     WHERE TRUE${keyset}
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    action: String(r.action),
+    entityType: String(r.entity_type),
+    entityId: r.entity_id ? String(r.entity_id) : "",
+    actorName: r.actor_name ? String(r.actor_name) : "",
+    createdAt: new Date(String(r.created_at)).toISOString(),
+  }));
+  const page = pageResult(mapped, limit, (row) => row.createdAt);
+  res.json({
+    events: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.get("/events", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const limit = adminLimit(req.query.limit);
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  const params: unknown[] = [];
+  let cursorSql = "";
+  if (
+    cursor &&
+    typeof cursor.c === "number" &&
+    typeof cursor.t === "string" &&
+    typeof cursor.i === "string"
+  ) {
+    params.push(cursor.c, cursor.t, cursor.i);
+    cursorSql = ` WHERE (
+      COALESCE(rep.report_count, 0) < $1
+      OR (COALESCE(rep.report_count, 0) = $1 AND e.starts_at > $2::timestamptz)
+      OR (COALESCE(rep.report_count, 0) = $1 AND e.starts_at = $2::timestamptz AND e.id > $3)
+    )`;
+  }
+  params.push(limit + 1);
+  const rows = await query(
+    `SELECT e.*, u.name AS organizer_name,
+            COALESCE(rep.report_count, 0)::int AS report_count,
+            COALESCE(going.going_count, 0)::int AS going_count
+     FROM events e
+     LEFT JOIN users u ON u.id = e.organizer_id
+     LEFT JOIN (
+       SELECT event_id, COUNT(*)::int AS report_count
+       FROM event_reports
+       GROUP BY event_id
+     ) rep ON rep.event_id = e.id
+     LEFT JOIN (
+       SELECT event_id, COUNT(*)::int AS going_count
+       FROM event_rsvps
+       WHERE status = 'going'
+       GROUP BY event_id
+     ) going ON going.event_id = e.id
+     ${cursorSql}
+     ORDER BY COALESCE(rep.report_count, 0) DESC, e.starts_at ASC, e.id ASC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const mapped = rows.rows.map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    description: String(r.description),
+    venue: String(r.venue),
+    startsAt: new Date(String(r.starts_at)).toISOString(),
+    hidden: Boolean(r.hidden),
+    reportCount: Number(r.report_count || 0),
+    goingCount: Number(r.going_count || 0),
+    organizerName: r.organizer_name ? String(r.organizer_name) : "",
+    location: {
+      district: String(r.district),
+      mandal: String(r.mandal || ""),
+      village: String(r.village || ""),
+    },
+  }));
+  const page = pageOpaqueResult(mapped, limit, (row) => ({
+    c: row.reportCount,
+    t: row.startsAt,
+    i: row.id,
+  }));
+  res.json({
+    events: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
+});
+
+router.patch("/events/:id/hidden", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const hidden = Boolean(req.body?.hidden);
+  const id = String(req.params.id);
+  const prior = await query(`SELECT id, title, hidden FROM events WHERE id = $1`, [id]);
+  if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
+  await query(`UPDATE events SET hidden = $2 WHERE id = $1`, [id, hidden]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: hidden ? "event.hide" : "event.unhide",
+    entityType: "event",
+    entityId: id,
+    before: { hidden: Boolean(prior.rows[0].hidden), title: prior.rows[0].title },
+    after: { hidden },
+    req,
+  });
+  return res.json({ ok: true, id, hidden });
+});
+
+router.delete("/events/:id", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const id = String(req.params.id);
+  const prior = await query(`SELECT id, title FROM events WHERE id = $1`, [id]);
+  if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
+  await query(`DELETE FROM events WHERE id = $1`, [id]);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "event.delete",
+    entityType: "event",
+    entityId: id,
+    before: { title: prior.rows[0].title },
+    req,
+  });
+  return res.json({ ok: true, id });
 });
 
 export default router;

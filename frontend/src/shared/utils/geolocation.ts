@@ -17,60 +17,6 @@ function coordsLabel(lat: number, lng: number) {
   return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
 }
 
-function pick(...vals: Array<string | undefined | null>) {
-  for (const v of vals) {
-    const s = String(v || "").trim();
-    if (s) return s;
-  }
-  return "";
-}
-
-type NominatimAddress = Record<string, string | undefined>;
-
-function localityFromAddress(a: NominatimAddress): LocalityParts {
-  // India-oriented mapping from OSM / Nominatim fields
-  const state = pick(a.state);
-
-  const district = pick(
-    a.state_district,
-    a.county,
-    a.city_district,
-    a.district,
-    a.region,
-  );
-
-  const mandal = pick(
-    a.municipality,
-    a.county && a.county !== district ? a.county : "",
-    a.city,
-    a.town,
-    a.suburb,
-    a.borough,
-  );
-
-  const village = pick(
-    a.village,
-    a.hamlet,
-    a.neighbourhood,
-    a.suburb,
-    a.residential,
-    a.locality,
-    a.city_district,
-  );
-
-  // Avoid duplicating the same name across levels
-  const cleanMandal = mandal && mandal !== district && mandal !== village ? mandal : mandal || "";
-  const cleanVillage =
-    village && village !== cleanMandal && village !== district ? village : village || "";
-
-  return {
-    state: state || "Andhra Pradesh",
-    district: district || "",
-    mandal: cleanMandal,
-    village: cleanVillage,
-  };
-}
-
 function labelFromLocality(parts: LocalityParts, fallback: string) {
   const line = [parts.village, parts.mandal, parts.district, parts.state]
     .filter(Boolean)
@@ -90,24 +36,30 @@ async function reverseGeocode(lat: number, lng: number): Promise<{
     village: "",
   };
   try {
-    const url =
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
-      `&lat=${lat}&lon=${lng}&zoom=16&addressdetails=1`;
-    const res = await fetch(url, {
-      headers: {
-        Accept: "application/json",
-        "Accept-Language": "en",
-      },
-    });
+    const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+    const res = await fetch(`${api}/location/reverse?lat=${lat}&lng=${lng}`);
     if (!res.ok) {
       return { label: coordsLabel(lat, lng), locality: empty };
     }
-    const data = await res.json();
-    const a = (data.address || {}) as NominatimAddress;
-    const locality = localityFromAddress(a);
+    const data = (await res.json()) as {
+      place?: {
+        label?: string;
+        state?: string;
+        district?: string;
+        mandal?: string;
+        village?: string;
+      };
+    };
+    const place = data.place;
+    const locality: LocalityParts = {
+      state: place?.state || "",
+      district: place?.district || "",
+      mandal: place?.mandal || "",
+      village: place?.village || "",
+    };
     const label =
       labelFromLocality(locality, "") ||
-      String(data.display_name || "") ||
+      String(place?.label || "") ||
       coordsLabel(lat, lng);
     return { label, locality };
   } catch {

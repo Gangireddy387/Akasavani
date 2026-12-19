@@ -26,10 +26,11 @@ export interface User {
   location: Location;
   language: Locale;
   verified: boolean;
-  /** 0–100 activity/role score; ≥70 usually unlocks verified badge */
+  /** 0–100 activity/role score; ≥70 usually unlocks the Trusted badge */
   trustScore?: number;
-  /** When true, admin controls verified — auto rules won't flip it */
+  /** When true, admin controls Verified — auto trust rules won't flip it */
   verifiedLocked?: boolean;
+  banned?: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician";
   /** Role asked at registration; awaits super admin approval when pending */
   requestedRole?: "citizen" | "reporter" | "politician" | null;
@@ -89,6 +90,7 @@ export interface Circle {
   memberCount: number;
   verified: boolean;
   region: string;
+  ownerId?: string | null;
 }
 
 export interface Job {
@@ -105,6 +107,11 @@ export interface Job {
   reviewedBy?: string;
   reviewedAt?: string;
   createdAt: string;
+  posterName?: string;
+  appliedByMe?: boolean;
+  applicationCount?: number;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
 }
 
 export interface EventItem {
@@ -119,6 +126,11 @@ export interface EventItem {
   mediaUrls?: string[];
   organizerId: string;
   createdAt: string;
+  goingCount?: number;
+  maybeCount?: number;
+  myRsvp?: "going" | "maybe" | null;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
 }
 
 export interface CivicReport {
@@ -130,7 +142,23 @@ export interface CivicReport {
   mediaUrl?: string;
   mediaUrls?: string[];
   location: Location;
-  status: "open" | "in_progress" | "resolved";
+  status: "open" | "in_progress" | "resolved" | "closed";
+  createdAt: string;
+  reporterName?: string;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
+}
+
+export interface CivicReportUpdate {
+  id: string;
+  reportId: string;
+  userId: string;
+  authorName?: string;
+  kind: "note" | "status";
+  body: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  status?: string;
   createdAt: string;
 }
 

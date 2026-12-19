@@ -62,12 +62,17 @@ export function PageHeader({
 export function Card({
   children,
   className = "",
+  itemId,
 }: {
   children: ReactNode;
   className?: string;
+  itemId?: string;
 }) {
   return (
-    <article className={`glass rounded-[var(--radius-lg)] p-[var(--space-card)] ${className}`}>
+    <article
+      className={`glass rounded-[var(--radius-lg)] p-[var(--space-card)] ${className}`}
+      data-item-id={itemId}
+    >
       {children}
     </article>
   );

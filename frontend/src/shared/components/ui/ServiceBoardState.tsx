@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { Card } from "./Panel";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 
 type BoardVariant = "grid" | "list";
 
@@ -17,12 +19,13 @@ export function ServiceBoardSkeleton({
   count?: number;
   className?: string;
 }) {
+  const { locale } = useAuth();
   if (variant === "list") {
     return (
       <div
         className={`service-board-skel-list ${className}`}
         aria-busy
-        aria-label="Loading"
+        aria-label={t(locale, "loading")}
       >
         {Array.from({ length: count }).map((_, i) => (
           <div key={i} className="service-board-skel-row">
@@ -40,7 +43,7 @@ export function ServiceBoardSkeleton({
     <div
       className={`card-grid cols-3 service-board-grid ${className}`}
       aria-busy
-      aria-label="Loading"
+      aria-label={t(locale, "loading")}
     >
       {Array.from({ length: count }).map((_, i) => (
         <Card key={i} className="service-board-card service-board-skel">

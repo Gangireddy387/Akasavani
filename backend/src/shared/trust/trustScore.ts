@@ -1,6 +1,6 @@
 import { query } from "../database/postgres.js";
 
-/** Score at/above this earns the verified badge (unless admin locked). */
+/** Score at/above this earns the Trusted badge (unless admin locked). */
 export const TRUST_VERIFIED_THRESHOLD = 70;
 /** Reporters/politicians with this score get verified_local on new posts. */
 export const TRUST_LOCAL_POST_THRESHOLD = 50;
@@ -9,7 +9,7 @@ export type TrustBreakdown = {
   score: number;
   verified: boolean;
   verifiedLocked: boolean;
-  badge: "verified" | "rising" | "new";
+  badge: "verified" | "trusted" | "rising" | "new";
   parts: {
     role: number;
     posts: number;
@@ -40,8 +40,10 @@ function roleBase(role: string) {
 export function trustBadgeFromScore(
   score: number,
   verified: boolean,
+  verifiedLocked = false,
 ): TrustBreakdown["badge"] {
-  if (verified || score >= TRUST_VERIFIED_THRESHOLD) return "verified";
+  if (verified && verifiedLocked) return "verified";
+  if (verified || score >= TRUST_VERIFIED_THRESHOLD) return "trusted";
   if (score >= 40) return "rising";
   return "new";
 }
@@ -146,7 +148,7 @@ export async function recalculateTrustScore(
     score,
     verified,
     verifiedLocked: locked,
-    badge: trustBadgeFromScore(score, verified),
+    badge: trustBadgeFromScore(score, verified, locked),
     parts,
   };
 }

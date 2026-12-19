@@ -1,5 +1,5 @@
 import { RefObject, useEffect, useState } from "react";
-import { isHorizontalFeed } from "../utils/feedHelpers";
+import { isMobileFeed } from "../utils/feedHelpers";
 
 export function useFeedSwipe(options: {
   feedRef: RefObject<HTMLDivElement | null>;
@@ -12,11 +12,7 @@ export function useFeedSwipe(options: {
 
   function goSlide(dir: -1 | 1) {
     const el = feedRef.current;
-    if (!el) return;
-    if (isHorizontalFeed()) {
-      el.scrollBy({ left: dir * el.clientWidth, behavior: "smooth" });
-      return;
-    }
+    if (!el || !isMobileFeed()) return;
     el.scrollBy({ top: dir * el.clientHeight, behavior: "smooth" });
   }
 
@@ -28,13 +24,14 @@ export function useFeedSwipe(options: {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (!isMobileFeed()) return;
       if (composeOpen || liveSheetOpen) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === "ArrowRight") {
+      if (e.key === "ArrowDown" || e.key === "PageDown") {
         e.preventDefault();
         goSlide(1);
-      } else if (e.key === "ArrowUp" || e.key === "PageUp" || e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowUp" || e.key === "PageUp") {
         e.preventDefault();
         goSlide(-1);
       }
@@ -47,38 +44,20 @@ export function useFeedSwipe(options: {
   useEffect(() => {
     const el = feedRef.current;
     if (!el) return;
-    let wheelLock = 0;
-    function onWheel(e: WheelEvent) {
-      if (!isHorizontalFeed()) return;
-      if (composeOpen || liveSheetOpen) return;
-      if (Math.abs(e.deltaY) < 8 && Math.abs(e.deltaX) < 8) return;
-      e.preventDefault();
-      const now = Date.now();
-      if (now - wheelLock < 420) return;
-      wheelLock = now;
-      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      goSlide(delta > 0 ? 1 : -1);
-    }
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- goSlide uses latest slide state
-  }, [composeOpen, liveSheetOpen, visibleCount]);
-
-  useEffect(() => {
-    const el = feedRef.current;
-    if (!el) return;
     function syncFeedIndex() {
       const feed = feedRef.current;
       if (!feed) return;
+      if (!isMobileFeed()) {
+        setFeedIndex(0);
+        return;
+      }
       const total = Math.max(1, visibleCount);
-      const horizontal = isHorizontalFeed();
-      const size = horizontal ? feed.clientWidth : feed.clientHeight;
-      const offset = horizontal ? feed.scrollLeft : feed.scrollTop;
+      const size = feed.clientHeight;
       if (size <= 0) {
         setFeedIndex(0);
         return;
       }
-      const next = Math.min(total - 1, Math.max(0, Math.round(offset / size)));
+      const next = Math.min(total - 1, Math.max(0, Math.round(feed.scrollTop / size)));
       setFeedIndex(next);
     }
     syncFeedIndex();

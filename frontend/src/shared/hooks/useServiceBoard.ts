@@ -42,6 +42,11 @@ export function useServiceBoardShareDeepLink<T extends { id: string }>(
     if (items.some((item) => item.id === id)) {
       onOpenId(id);
       setStatus?.(openedMessage);
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-item-id="${CSS.escape(id)}"]`)
+          ?.scrollIntoView({ block: "center", behavior: "smooth" });
+      });
     }
     const params = new URLSearchParams(window.location.search);
     params.delete("id");

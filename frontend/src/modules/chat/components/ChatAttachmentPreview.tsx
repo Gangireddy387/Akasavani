@@ -1,4 +1,6 @@
 import { Button } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 
 export type AttachPreviewState = {
   url: string;
@@ -8,17 +10,18 @@ export type AttachPreviewState = {
 };
 
 type Props = {
+  locale: Locale;
   attachPreview: AttachPreviewState;
   onClose: () => void;
 };
 
-export function ChatAttachmentPreview({ attachPreview, onClose }: Props) {
+export function ChatAttachmentPreview({ locale, attachPreview, onClose }: Props) {
   return (
     <div
       className="chat-preview-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Attachment preview"
+      aria-label={t(locale, "attachmentPreview")}
       onClick={onClose}
     >
       <div className="chat-preview-panel" onClick={(e) => e.stopPropagation()}>
@@ -27,16 +30,16 @@ export function ChatAttachmentPreview({ attachPreview, onClose }: Props) {
             <strong>{attachPreview.name}</strong>
             <em>
               {attachPreview.kind === "image"
-                ? "Photo"
+                ? t(locale, "photo")
                 : attachPreview.kind === "video"
-                  ? "Video"
-                  : attachPreview.mime || "File"}
+                  ? t(locale, "video")
+                  : attachPreview.mime || t(locale, "file")}
             </em>
           </div>
           <button
             type="button"
             className="chat-preview-close"
-            aria-label="Close preview"
+            aria-label={t(locale, "closePreview")}
             onClick={onClose}
           >
             ×
@@ -65,14 +68,14 @@ export function ChatAttachmentPreview({ attachPreview, onClose }: Props) {
               <div className="chat-preview-file-card">
                 <span aria-hidden>📎</span>
                 <p>{attachPreview.name}</p>
-                <em>Preview not available for this file type.</em>
+                <em>{t(locale, "previewUnavailable")}</em>
               </div>
             ))}
         </div>
 
         <footer className="chat-preview-actions">
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-            Close
+            {t(locale, "close")}
           </Button>
           <a
             href={attachPreview.url}
@@ -81,7 +84,7 @@ export function ChatAttachmentPreview({ attachPreview, onClose }: Props) {
             target="_blank"
             rel="noreferrer"
           >
-            Download
+            {t(locale, "download")}
           </a>
         </footer>
       </div>

@@ -3,19 +3,24 @@
 import "@/styles/05-feed.css";
 import "@/styles/07-chat.css";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, type Job } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t } from "@/shared/i18n/translations";
+import { t, tf } from "@/shared/i18n/translations";
 import { canManageReporters } from "@/shared/utils/roles";
 import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
+import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import type { Locale } from "@/shared/types/models";
 import {
   Button,
   Card,
+  Chip,
   ImageUploadField,
   MediaGallery,
+  LoadMoreBar,
   SearchField,
   ServiceBoardBody,
   TextArea,
@@ -30,14 +35,17 @@ function jobMedia(job: { mediaUrls?: string[]; mediaUrl?: string }) {
       : [];
 }
 
-async function shareListing(job: {
-  id: string;
-  title: string;
-  company: string;
-  salary?: string;
-  description: string;
-  location: { district: string; mandal?: string };
-}) {
+async function shareListing(
+  job: {
+    id: string;
+    title: string;
+    company: string;
+    salary?: string;
+    description: string;
+    location: { district: string; mandal?: string };
+  },
+  locale: Locale,
+) {
   const { shareAkasavaniItem } = await import("@/shared/utils/whatsappShare");
   const result = await shareAkasavaniItem({
     module: "job",
@@ -48,8 +56,8 @@ async function shareListing(job: {
     mandal: job.location.mandal,
     place: job.location.district,
   });
-  if (result === "shared" || result === "whatsapp") return "Shared on WhatsApp";
-  if (result === "copied") return "Copied district link";
+  if (result === "shared" || result === "whatsapp") return t(locale, "sharedOnWhatsApp");
+  if (result === "copied") return t(locale, "copiedDistrictLink");
   return "";
 }
 
@@ -61,6 +69,8 @@ function JobCardBody({
   place,
   mediaUrls,
   expanded,
+  locale,
+  isSample,
 }: {
   title: string;
   company: string;
@@ -69,12 +79,21 @@ function JobCardBody({
   place?: string;
   mediaUrls?: string[];
   expanded?: boolean;
+  locale: Locale;
+  isSample?: boolean;
 }) {
   return (
     <>
       <MediaGallery urls={mediaUrls} className="story-media-bleed" />
       <div className="story-body">
-        <h2 className="card-title">{title || "Untitled role"}</h2>
+        <h2 className="card-title">
+          {isSample ? (
+            <Chip tone="neutral" className="mr-2">
+              {t(locale, "sample")}
+            </Chip>
+          ) : null}
+          {title || t(locale, "untitledRole")}
+        </h2>
         <p className="meta">
           {[company, place, salary].filter(Boolean).join(" · ")}
         </p>
@@ -88,8 +107,17 @@ function JobCardBody({
 
 export default function JobsPage() {
   const { token, user, locale } = useAuth();
+  const router = useRouter();
   const district = user?.location.district;
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const nextCursorRef = useRef<string | null>(null);
+  const [myJobs, setMyJobs] = useState<Job[]>([]);
+  const [openAppsId, setOpenAppsId] = useState<string | null>(null);
+  const [applications, setApplications] = useState<
+    Array<{ id: string; userId: string; name: string; note: string }>
+  >([]);
   const [q, setQ] = useState("");
   const [appliedQ, setAppliedQ] = useState("");
   const [composeOpen, setComposeOpen] = useState(false);
@@ -130,7 +158,44 @@ export default function JobsPage() {
 
   useEffect(() => {
     setJobs(district ? jobsData?.jobs ?? [] : []);
+    nextCursorRef.current = jobsData?.nextCursor || null;
+    setHasMore(Boolean(jobsData?.hasMore && jobsData?.nextCursor));
   }, [district, jobsData]);
+
+  async function loadMoreJobs() {
+    const cursor = nextCursorRef.current;
+    if (!district || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    setActionError("");
+    try {
+      const query = new URLSearchParams();
+      query.set("district", district);
+      if (appliedQ.trim()) query.set("q", appliedQ.trim());
+      query.set("cursor", cursor);
+      const data = await api.jobs(token, `?${query}`);
+      setJobs((prev) => {
+        const seen = new Set(prev.map((j) => j.id));
+        return [...prev, ...data.jobs.filter((j) => !seen.has(j.id))];
+      });
+      nextCursorRef.current = data.nextCursor || null;
+      setHasMore(Boolean(data.hasMore && data.nextCursor));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t(locale, "couldNotLoadMoreJobs"));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!token) {
+      setMyJobs([]);
+      return;
+    }
+    void api
+      .myJobs(token)
+      .then((data) => setMyJobs(data.jobs))
+      .catch(() => setMyJobs([]));
+  }, [token, status]);
 
   const load = useCallback(
     (search = q) => {
@@ -156,7 +221,7 @@ export default function JobsPage() {
   useServiceBoardShareDeepLink(jobs, loading, {
     onOpenId: setExpandedId,
     setStatus,
-    openedMessage: "Opened shared job",
+    openedMessage: t(locale, "openedSharedJob"),
   });
 
   useEffect(() => {
@@ -165,14 +230,14 @@ export default function JobsPage() {
       if (!job?.id) return;
       if (job.status === "approved") {
         setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)]);
-        setStatus(`Approved: ${job.title}`);
+        setStatus(tf(locale, "approvedNamed", { title: job.title }));
       } else if (job.status === "rejected") {
-        setStatus(`Rejected: ${job.title}`);
+        setStatus(tf(locale, "rejectedNamed", { title: job.title }));
       }
     }
     window.addEventListener("akasavani-job-status", onStatus);
     return () => window.removeEventListener("akasavani-job-status", onStatus);
-  }, []);
+  }, [locale]);
 
   function closeCompose() {
     setComposeOpen(false);
@@ -211,21 +276,75 @@ export default function JobsPage() {
       setStatus(
         res.message ||
           (isAdmin
-            ? "Job published"
-            : "Submitted — admin must approve before it shows in Jobs and Feed"),
+            ? t(locale, "jobPublished")
+            : t(locale, "jobSubmittedPending")),
       );
       setComposeOpen(false);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not post job");
+      setActionError(err instanceof Error ? err.message : t(locale, "couldNotPostJob"));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onApply(job: Job) {
+    if (!token) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await api.applyJob(token, job.id);
+      setJobs((prev) =>
+        prev.map((j) => (j.id === job.id ? { ...j, appliedByMe: true } : j)),
+      );
+      setStatus(res.message || t(locale, "applicationSent"));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t(locale, "couldNotApply"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onContact(job: Job) {
+    if (!token || !job.postedBy) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await api.chatOpenDirect(
+        token,
+        job.postedBy,
+        tf(locale, "chatAboutJob", { title: job.title, company: job.company }),
+      );
+      if (res.status === "open" && res.conversation?.id) {
+        router.push(`/app/messages?c=${encodeURIComponent(res.conversation.id)}`);
+        return;
+      }
+      setStatus(res.message || t(locale, "chatRequestSentPoster"));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t(locale, "couldNotContactPoster"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onShowApplications(jobId: string) {
+    if (!token) return;
+    if (openAppsId === jobId) {
+      setOpenAppsId(null);
+      return;
+    }
+    try {
+      const data = await api.jobApplications(token, jobId);
+      setApplications(data.applications);
+      setOpenAppsId(jobId);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t(locale, "couldNotLoadApplications"));
     }
   }
 
   return (
     <ServiceBoardPage
       title={t(locale, "jobs")}
-      subtitle="Approved local jobs in your district. New posts wait for admin review."
+      subtitle={t(locale, "jobsSubtitle")}
       errorTitle={t(locale, "jobs")}
       error={error}
       status={status}
@@ -246,7 +365,7 @@ export default function JobsPage() {
               value={q}
               onChange={setQ}
               onSearch={() => void load(q)}
-              placeholder="Search roles or companies"
+              placeholder={t(locale, "searchJobs")}
             />
           </div>
           <p className="meta service-board-count">
@@ -258,15 +377,68 @@ export default function JobsPage() {
         </div>
       }
     >
+      {myJobs.length ? (
+        <div className="card-grid" style={{ marginBottom: 16 }}>
+          {myJobs.map((job) => (
+            <Card key={job.id}>
+              <p className="meta">
+                {t(locale, "yourPost")} · {job.status || t(locale, "pending")}
+                {typeof job.applicationCount === "number"
+                  ? ` · ${job.applicationCount} ${
+                      job.applicationCount === 1
+                        ? t(locale, "applicationOne")
+                        : t(locale, "applicationMany")
+                    }`
+                  : ""}
+              </p>
+              <h2 className="card-title">
+                {job.isSample ? (
+                  <Chip tone="neutral" className="mr-2">
+                    {t(locale, "sample")}
+                  </Chip>
+                ) : null}
+                {job.title}
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant="tonal"
+                onClick={() => void onShowApplications(job.id)}
+              >
+                {openAppsId === job.id ? t(locale, "hideApplications") : t(locale, "viewApplications")}
+              </Button>
+              {openAppsId === job.id ? (
+                <ul>
+                  {applications.length ? (
+                    applications.map((app) => (
+                      <li key={app.id}>
+                        {app.name}
+                        {app.note ? ` — ${app.note}` : ""}
+                      </li>
+                    ))
+                  ) : (
+                    <li>{t(locale, "noApplicationsYet")}</li>
+                  )}
+                </ul>
+              ) : null}
+            </Card>
+          ))}
+        </div>
+      ) : null}
+
+      {user && !district ? (
+        <MissingDistrictPrompt locale={locale} />
+      ) : (
+      <>
       <ServiceBoardBody
         loading={loading}
         isEmpty={!jobs.length}
-        emptyTitle="No approved jobs yet"
-        emptyDescription="Approved local roles will show here. Post a job to submit for review."
+        emptyTitle={t(locale, "noApprovedJobs")}
+        emptyDescription={t(locale, "noApprovedJobsHint")}
         emptyAction={
           canSubmit ? (
             <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-              + Post a job
+              {t(locale, "postJob")}
             </Button>
           ) : undefined
         }
@@ -275,8 +447,8 @@ export default function JobsPage() {
           {jobs.map((job) => {
             const open = expandedId === job.id;
             return (
-              <Card key={job.id} className="service-board-card">
-                <span className="service-board-chip">Hiring</span>
+              <Card key={job.id} className="service-board-card" itemId={job.id}>
+                <span className="service-board-chip">{t(locale, "hiring")}</span>
                 <JobCardBody
                   title={job.title}
                   company={job.company}
@@ -285,7 +457,12 @@ export default function JobsPage() {
                   place={job.location.district}
                   mediaUrls={jobMedia(job)}
                   expanded={open}
+                  locale={locale}
+                  isSample={job.isSample}
                 />
+                {job.posterName ? (
+                  <p className="meta">{tf(locale, "postedBy", { name: job.posterName })}</p>
+                ) : null}
                 <div className="service-board-actions">
                   {job.description.length > 120 && (
                     <Button
@@ -302,45 +479,76 @@ export default function JobsPage() {
                     size="sm"
                     variant="tonal"
                     onClick={() =>
-                      void shareListing(job).then((msg) => msg && setStatus(msg))
+                      void shareListing(job, locale).then((msg) => msg && setStatus(msg))
                     }
                   >
                     {t(locale, "share")}
                   </Button>
+                  {token && job.postedBy && job.postedBy !== user?.id ? (
+                    <>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy || job.appliedByMe}
+                        onClick={() => void onApply(job)}
+                      >
+                        {job.appliedByMe ? t(locale, "applied") : t(locale, "apply")}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="tonal"
+                        disabled={busy}
+                        onClick={() => void onContact(job)}
+                      >
+                        {t(locale, "contactPoster")}
+                      </Button>
+                    </>
+                  ) : null}
                 </div>
               </Card>
             );
           })}
         </div>
       </ServiceBoardBody>
+      {!loading && (
+        <LoadMoreBar
+          hasMore={hasMore}
+          loading={loadingMore}
+          onLoadMore={() => void loadMoreJobs()}
+          locale={locale}
+        />
+      )}
+      </>
+      )}
 
       {composeOpen && canSubmit && (
         <div className="compose-sheet" role="dialog" aria-modal="true">
           <button
             type="button"
             className="compose-backdrop"
-            aria-label="Close"
+            aria-label={t(locale, "close")}
             onClick={closeCompose}
           />
           <form className="compose-panel glass" onSubmit={onCreate}>
             <div className="panel-head">
-              <h2 className="section-label">Post a job</h2>
-              <button type="button" className="nav-back" aria-label="Close" onClick={closeCompose}>
+              <h2 className="section-label">{t(locale, "postJobTitle")}</h2>
+              <button type="button" className="nav-back" aria-label={t(locale, "close")} onClick={closeCompose}>
                 ✕
               </button>
             </div>
             <p className="compose-lead meta">
               {isAdmin
-                ? "As admin, your job goes live immediately."
-                : "Needs admin approval before it shows in Jobs and Feed."}
+                ? t(locale, "adminJobLiveNow")
+                : t(locale, "jobNeedsApproval")}
             </p>
             <div className="compose-body">
               <div className="form-section">
-                <p className="form-section-title">Basics</p>
+                <p className="form-section-title">{t(locale, "basics")}</p>
                 <div className="field-grid cols-2">
                   <TextField
                     size="sm"
-                    label="Role title"
+                    label={t(locale, "roleTitle")}
                     value={form.title}
                     onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
                     required
@@ -348,7 +556,7 @@ export default function JobsPage() {
                   />
                   <TextField
                     size="sm"
-                    label="Company / office"
+                    label={t(locale, "companyOffice")}
                     value={form.company}
                     onChange={(e) => setForm((p) => ({ ...p, company: e.target.value }))}
                     required
@@ -357,18 +565,18 @@ export default function JobsPage() {
                   <TextField
                     className="span-2"
                     size="sm"
-                    label="Salary (optional)"
+                    label={t(locale, "salaryOptional")}
                     value={form.salary}
                     onChange={(e) => setForm((p) => ({ ...p, salary: e.target.value }))}
-                    placeholder="₹18,000 – ₹25,000"
+                    placeholder={t(locale, "salaryExample")}
                   />
                   <TextArea
                     className="span-2"
                     size="sm"
-                    label="Description"
+                    label={t(locale, "description")}
                     value={form.description}
                     onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
-                    placeholder="Duties, hours, who to contact"
+                    placeholder={t(locale, "jobDutiesPlaceholder")}
                     required
                     minLength={10}
                     rows={3}
@@ -376,9 +584,9 @@ export default function JobsPage() {
                 </div>
               </div>
               <div className="form-section">
-                <p className="form-section-title">Photos (optional)</p>
+                <p className="form-section-title">{t(locale, "photosOptional")}</p>
                 <ImageUploadField
-                  label="Job photos"
+                  label={t(locale, "jobPhotos")}
                   maxImages={4}
                   resetKey={uploadReset}
                   onFramedUrlsChange={setFramedUrls}
@@ -387,10 +595,10 @@ export default function JobsPage() {
             </div>
             <div className="compose-actions">
               <Button type="button" size="sm" variant="ghost" onClick={closeCompose}>
-                Cancel
+                {t(locale, "cancel")}
               </Button>
               <Button type="submit" size="sm" disabled={busy}>
-                {busy ? "Submitting…" : isAdmin ? "Publish job" : "Submit for approval"}
+                {busy ? t(locale, "submitting") : isAdmin ? t(locale, "publishJob") : t(locale, "submitForApproval")}
               </Button>
             </div>
           </form>

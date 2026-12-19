@@ -4,6 +4,7 @@ import {
   canCreateCircle,
   canInstantLive,
   canManageReporters,
+  canPostAlerts,
   canPublishFeed,
   canScheduleBroadcast,
   roleLabel,
@@ -30,11 +31,18 @@ function user(role: User["role"]): User {
 }
 
 describe("roles", () => {
-  it("canPublishFeed for reporter/admin/politician only", () => {
-    expect(canPublishFeed(user("citizen"))).toBe(false);
+  it("lets signed-in residents publish local feed posts", () => {
+    expect(canPublishFeed(user("citizen"))).toBe(true);
     expect(canPublishFeed(user("reporter"))).toBe(true);
     expect(canPublishFeed(user("politician"))).toBe(true);
     expect(canPublishFeed(user("admin"))).toBe(true);
+  });
+
+  it("keeps urgent alerts off citizen accounts", () => {
+    expect(canPostAlerts(user("citizen"))).toBe(false);
+    expect(canPostAlerts(user("reporter"))).toBe(true);
+    expect(canPostAlerts(user("politician"))).toBe(true);
+    expect(canPostAlerts(user("admin"))).toBe(true);
   });
 
   it("canManageReporters for managers only", () => {
@@ -46,6 +54,7 @@ describe("roles", () => {
   it("politicians schedule; reporters go instant live", () => {
     expect(canScheduleBroadcast(user("politician"))).toBe(true);
     expect(canInstantLive(user("politician"))).toBe(false);
+    expect(canInstantLive(user("citizen"))).toBe(false);
     expect(canInstantLive(user("reporter"))).toBe(true);
   });
 

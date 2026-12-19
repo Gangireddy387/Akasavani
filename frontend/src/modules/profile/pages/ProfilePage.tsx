@@ -1,17 +1,20 @@
 "use client";
 
 import "@/styles/07-chat.css";
+import "@/styles/09-misc.css";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
 import { api } from "@/shared/services/api-client";
-import { t } from "@/shared/i18n/translations";
+import { t, tf, type DictKey } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import Link from "next/link";
 import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation";
+import { PlaceSearch } from "@/shared/components/PlaceSearch";
 import { canManageReporters, canPublishFeed, roleLabel } from "@/shared/utils/roles";
+import { trustBadgeLabel } from "@/shared/utils/trustBadge";
 import {
   AppearancePicker,
   Banner,
@@ -30,10 +33,11 @@ import {
   FEED_CONTENT_OPTIONS,
   readFeedContentPrefs,
   writeFeedContentPrefs,
+  type FeedContentKey,
   type FeedContentPrefs,
 } from "@/shared/feed/preferences";
 import {
-  ABOUT_PRESETS,
+  ABOUT_PRESET_KEYS,
   CHAT_THEMES,
   normalizeChatTheme,
   type ChatThemeId,
@@ -44,11 +48,68 @@ import {
   playRingtoneOnce,
   type RingtoneId,
 } from "@/shared/chat/ringtones";
+import { ProfileSafetyPanel } from "../components/ProfileSafetyPanel";
 
 type LocStatus = "idle" | "detecting" | "ok" | "denied" | "manual";
 type FeedScope = "district" | "mandal" | "all";
 
 const FEED_SCOPE_KEY = "akasavani_feed_scope";
+
+const FEED_CONTENT_LABELS: Record<FeedContentKey, DictKey> = {
+  posts: "newsAndPosts",
+  jobs: "jobsChip",
+  events: "events",
+  civic: "civicChip",
+  live: "livePressChip",
+  alerts: "alertsChip",
+  classifieds: "classifiedsChip",
+};
+
+const CHAT_THEME_LABELS: Record<ChatThemeId, DictKey> = {
+  leaf: "themeLeaf",
+  classic: "themeClassic",
+  ocean: "themeOcean",
+  dusk: "themeDusk",
+  warm: "themeSunset",
+  night: "themeNight",
+};
+
+const CHAT_THEME_HINTS: Record<ChatThemeId, DictKey> = {
+  leaf: "chatThemeLeafHint",
+  classic: "chatThemeClassicHint",
+  ocean: "chatThemeOceanHint",
+  dusk: "chatThemeDuskHint",
+  warm: "chatThemeSunsetHint",
+  night: "chatThemeNightHint",
+};
+
+const RINGTONE_LABELS: Record<RingtoneId, DictKey> = {
+  classic: "toneClassic",
+  nokia: "toneNokia",
+  nokia_sms: "toneNokiaSms",
+  nokia_keypad: "toneNokiaKeypad",
+  nokia_alarm: "toneNokiaAlarm",
+  nokia_tri: "toneNokiaTri",
+  pulse: "tonePulse",
+  chime: "toneChime",
+  marimba: "toneMarimba",
+  radar: "toneRadar",
+  soft: "toneSoft",
+};
+
+const RINGTONE_HINTS: Record<RingtoneId, DictKey> = {
+  classic: "toneClassicHint",
+  nokia: "toneNokiaHint",
+  nokia_sms: "toneNokiaSmsHint",
+  nokia_keypad: "toneNokiaKeypadHint",
+  nokia_alarm: "toneNokiaAlarmHint",
+  nokia_tri: "toneNokiaTriHint",
+  pulse: "tonePulseHint",
+  chime: "toneChimeHint",
+  marimba: "toneMarimbaHint",
+  radar: "toneRadarHint",
+  soft: "toneSoftHint",
+};
 
 function readFeedScope(): FeedScope {
   if (typeof window === "undefined") return "district";
@@ -63,6 +124,7 @@ export default function ProfilePage() {
     token,
     locale,
     updateProfile,
+    changePassword,
     logout,
     setLocale,
     loadSampleData,
@@ -74,6 +136,7 @@ export default function ProfilePage() {
 
   const [form, setForm] = useState({
     name: "",
+    phone: "",
     bio: "",
     avatar: "",
     upiVpa: "",
@@ -101,6 +164,9 @@ export default function ProfilePage() {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saved, setSaved] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
   const [notifyState, setNotifyState] = useState<"default" | "granted" | "denied">("default");
   const [previewingTone, setPreviewingTone] = useState<RingtoneId | null>(null);
   const previewAudioRef = useRef<AudioContext | null>(null);
@@ -117,6 +183,7 @@ export default function ProfilePage() {
     if (!user) return;
     setForm({
       name: user.name || "",
+      phone: user.phone || "",
       bio: user.bio || "",
       avatar: user.avatar || "",
       upiVpa: user.upiVpa || "",
@@ -168,7 +235,7 @@ export default function ProfilePage() {
         setPreviewingTone((cur) => (cur === id ? null : cur));
       }, 1200);
     } catch {
-      setError("Could not play ringtone preview");
+      setError(t(locale, "couldNotPlayRingtone"));
     }
   }
 
@@ -181,11 +248,11 @@ export default function ProfilePage() {
   function onPickPhoto(file: File | null) {
     if (!file || !token) return;
     if (!file.type.startsWith("image/") && !/\.jfif$/i.test(file.name)) {
-      setError("Choose a photo (PNG, JPEG, or WebP)");
+      setError(t(locale, "choosePhoto"));
       return;
     }
     if (file.size > 8 * 1024 * 1024) {
-      setError("Photo too large (max ~8MB)");
+      setError(t(locale, "photoTooLarge"));
       return;
     }
     setError("");
@@ -202,9 +269,9 @@ export default function ProfilePage() {
       const uploaded = await api.uploadImage(token, framedDataUrl, `avatar-${Date.now()}`);
       set("avatar", uploaded.url);
       setPhotoDraft(null);
-      setStatus("Photo updated — Save profile to keep it");
+      setStatus(t(locale, "photoUpdatedSave"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not upload photo");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotUploadPhoto"));
     } finally {
       setPhotoBusy(false);
     }
@@ -224,7 +291,7 @@ export default function ProfilePage() {
     const result = await detectLocality();
     if (!result) {
       setLocStatus("denied");
-      setError("Could not read GPS. Allow location, or edit locality manually.");
+      setError(t(locale, "couldNotReadGpsProfile"));
       return;
     }
     const { location } = result;
@@ -243,7 +310,7 @@ export default function ProfilePage() {
   async function onSave(e: FormEvent) {
     e.preventDefault();
     if (!form.name.trim() || !form.state.trim() || !form.district.trim()) {
-      setError("Name, state, and district are required.");
+      setError(t(locale, "nameStateDistrictRequired"));
       return;
     }
     setBusy(true);
@@ -252,6 +319,7 @@ export default function ProfilePage() {
     try {
       await updateProfile({
         name: form.name.trim(),
+        phone: form.phone.trim(),
         bio: form.bio.trim(),
         avatar: form.avatar.trim(),
         upiVpa: form.upiVpa.trim(),
@@ -277,7 +345,7 @@ export default function ProfilePage() {
       setLocale(form.language);
       setSaved(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save profile");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotSaveProfile"));
     } finally {
       setBusy(false);
     }
@@ -287,23 +355,23 @@ export default function ProfilePage() {
 
   const locLine =
     locStatus === "detecting"
-      ? "Reading GPS…"
+      ? t(locale, "readingGps")
       : locStatus === "ok"
-        ? `Updated from GPS · ${locInfo?.label || form.district}`
+        ? tf(locale, "gpsUpdated", { place: locInfo?.label || form.district })
         : locStatus === "manual"
-          ? "Locality edited manually"
+          ? t(locale, "localityEdited")
           : locStatus === "denied"
-            ? "GPS unavailable · edit fields below"
-            : "Use Detect to refresh locality from GPS";
+            ? t(locale, "gpsUnavailableEdit")
+            : t(locale, "detectToRefresh");
 
   return (
     <div className="page-stack profile-page">
       <PageHeader
         title={t(locale, "profile")}
-        subtitle="Name, About, chat theme, locality, and language — available for every role"
+        subtitle={t(locale, "profileSubtitle")}
         actions={
           <Button type="submit" form="profile-settings-form" size="sm" disabled={busy}>
-            {busy ? "Saving…" : "Save profile"}
+            {busy ? t(locale, "saving") : t(locale, "saveProfile")}
           </Button>
         }
       />
@@ -332,54 +400,65 @@ export default function ProfilePage() {
                 disabled={photoBusy || busy || !token}
                 onClick={() => photoRef.current?.click()}
               >
-                {photoBusy ? "Uploading…" : "Upload photo"}
+                {photoBusy ? t(locale, "uploading") : t(locale, "uploadPhoto")}
               </Button>
-              <p className="meta !mt-0 text-center">Preview &amp; resize before upload</p>
+              <p className="meta !mt-0 text-center">{t(locale, "previewResize")}</p>
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-[length:var(--fs-lg)] font-bold text-[var(--text)]">
                 {form.name || user.name}
               </h2>
               <p className="meta !mt-1">
-                {user.email || user.phone} · {roleLabel(user.role)}
+                {user.email || user.phone} · {roleLabel(user.role, locale)}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {user.verified ? (
-                  <Chip tone="success">Verified</Chip>
-                ) : (user.trustScore ?? 0) >= 40 ? (
-                  <Chip tone="tertiary">Rising · {user.trustScore ?? 0}</Chip>
-                ) : null}
+                {(() => {
+                  const badge = trustBadgeLabel({
+                    verified: user.verified,
+                    verifiedLocked: user.verifiedLocked,
+                    trustScore: user.trustScore,
+                    role: user.role,
+                  }, locale);
+                  if (badge.kind === "new") return null;
+                  return (
+                    <Chip
+                      tone={badge.kind === "rising" ? "tertiary" : "success"}
+                      title={badge.title}
+                    >
+                      {badge.kind === "verified"
+                        ? t(locale, "verified")
+                        : badge.kind === "trusted"
+                          ? t(locale, "trusted")
+                          : badge.label}
+                      {badge.kind === "rising" ? ` · ${user.trustScore ?? 0}` : ""}
+                    </Chip>
+                  );
+                })()}
                 <Chip tone="primary">{form.language.toUpperCase()}</Chip>
                 <Chip tone={canPublishFeed(user) ? "success" : "tertiary"}>
-                  {canPublishFeed(user) ? "Can post" : "Read feed"}
+                  {canPublishFeed(user) ? t(locale, "canPost") : t(locale, "readFeed")}
                 </Chip>
               </div>
-              {(user.role === "reporter" ||
-                user.role === "politician" ||
-                (user.trustScore ?? 0) > 0) && (
-                <div className="trust-meter mt-3" title="Trust score from posts, likes, and reports">
-                  <div className="trust-meter-head">
-                    <span>Trust score</span>
-                    <strong>{user.trustScore ?? 0}/100</strong>
-                  </div>
-                  <div className="trust-meter-track" aria-hidden>
-                    <span
-                      className="trust-meter-fill"
-                      style={{ width: `${Math.min(100, Math.max(0, user.trustScore ?? 0))}%` }}
-                    />
-                  </div>
-                  <p className="meta !mt-1">
-                    Verified badge unlocks at 70 · reports lower the score
-                  </p>
+              <div className="trust-meter mt-3" title={t(locale, "trustScoreHint")}>
+                <div className="trust-meter-head">
+                  <span>{t(locale, "trustScore")}</span>
+                  <strong>{user.trustScore ?? 0}/100</strong>
                 </div>
-              )}
+                <div className="trust-meter-track" aria-hidden>
+                  <span
+                    className="trust-meter-fill"
+                    style={{ width: `${Math.min(100, Math.max(0, user.trustScore ?? 0))}%` }}
+                  />
+                </div>
+                <p className="meta !mt-1">{t(locale, "trustHint")}</p>
+              </div>
               {canManageReporters(user) && (
                 <Link href="/app/admin" className="feed-fast mt-3 inline-flex">
-                  Manage reporters →
+                  {t(locale, "manageReporters")}
                 </Link>
               )}
               <p className="meta mt-2">
-                Choose a photo, adjust crop/zoom, then Save profile.
+                {t(locale, "photoSaveHint")}
               </p>
             </div>
           </div>
@@ -396,7 +475,7 @@ export default function ProfilePage() {
             <TextField
               className="span-2"
               size="sm"
-              label="Full name"
+              label={t(locale, "fullName")}
               value={form.name}
               onChange={(e) => set("name", e.target.value)}
               required
@@ -404,84 +483,89 @@ export default function ProfilePage() {
             />
             <TextField
               size="sm"
-              label="Email"
+              label={t(locale, "email")}
               value={user.email}
               disabled
-              hint="Email is your login ID"
+              hint={t(locale, "emailLoginHint")}
             />
             <TextField
               size="sm"
-              label="Phone"
-              value={user.phone || "—"}
-              disabled
-              hint="Optional contact number"
+              label={t(locale, "phone")}
+              value={form.phone}
+              onChange={(e) => set("phone", e.target.value)}
+              inputMode="tel"
+              autoComplete="tel"
+              hint={t(locale, "phoneLoginHint")}
             />
             <TextField
               size="sm"
-              label="UPI ID (for tips)"
+              label={t(locale, "upiIdTips")}
               value={form.upiVpa}
               onChange={(e) => set("upiVpa", e.target.value)}
               placeholder="name@upi"
-              hint="Reporters/politicians can receive UPI tips from readers"
+              hint={t(locale, "upiTipsHint")}
             />
             <TextField
               size="sm"
-              label="UPI display name"
+              label={t(locale, "upiDisplayName")}
               value={form.upiName}
               onChange={(e) => set("upiName", e.target.value)}
-              placeholder="Payee name on UPI"
+              placeholder={t(locale, "payeeNameUpi")}
             />
           </div>
         </Panel>
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">About</h2>
+            <h2 className="section-label">{t(locale, "about")}</h2>
           </div>
           <p className="meta !mt-0">
-            Like WhatsApp status — others see this under your name in Messages.
+            {t(locale, "aboutHint")}
           </p>
           <TextArea
             className="mt-3"
             size="sm"
-            label="Your about"
+            label={t(locale, "yourAbout")}
             value={form.bio}
             onChange={(e) => set("bio", e.target.value)}
             maxLength={140}
             rows={2}
-            placeholder="Hey there! I am using Akasavani."
+            placeholder={t(locale, "aboutPlaceholder")}
             hint={`${form.bio.length}/140`}
           />
-          <div className="about-presets mt-3" role="group" aria-label="About presets">
-            {ABOUT_PRESETS.map((preset) => (
+          <div className="about-presets mt-3" role="group" aria-label={t(locale, "aboutPresets")}>
+            {ABOUT_PRESET_KEYS.map((key) => {
+              const preset = t(locale, key);
+              return (
               <button
-                key={preset}
+                key={key}
                 type="button"
                 className={`about-preset ${form.bio === preset ? "is-active" : ""}`}
                 onClick={() => set("bio", preset)}
               >
                 {preset}
               </button>
-            ))}
+              );
+            })}
           </div>
         </Panel>
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Chat privacy</h2>
+            <h2 className="section-label">{t(locale, "chatPrivacy")}</h2>
           </div>
           <p className="meta !mt-0">
-            Control who you see and who can message you — location-based, not everyone.
+            {t(locale, "chatPrivacyHint")}
           </p>
 
-          <h3 className="section-label mt-4">People list area</h3>
-          <p className="meta !mt-0">Only show people from this area in Messages.</p>
-          <div className="chat-privacy-row mt-2" role="radiogroup" aria-label="People list area">
+          <h3 className="section-label mt-4">{t(locale, "peopleListArea")}</h3>
+          <p className="meta !mt-0">{t(locale, "peopleListHint")}</p>
+          <div className="chat-privacy-row mt-2" role="radiogroup" aria-label={t(locale, "peopleListArea")}>
             {(
               [
-                ["village", form.village || "My village"],
-                ["mandal", form.mandal || "My mandal"],
-                ["district", form.district || "My district"],
+                ["village", form.village || t(locale, "myVillage")],
+                ["mandal", form.mandal || t(locale, "myMandal")],
+                ["district", form.district || t(locale, "myDistrict")],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -499,13 +583,13 @@ export default function ProfilePage() {
             ))}
           </div>
 
-          <h3 className="section-label mt-4">Who can message me</h3>
-          <div className="chat-privacy-row mt-2" role="radiogroup" aria-label="Who can message me">
+          <h3 className="section-label mt-4">{t(locale, "whoCanMessage")}</h3>
+          <div className="chat-privacy-row mt-2" role="radiogroup" aria-label={t(locale, "whoCanMessage")}>
             {(
               [
-                ["everyone", "Anyone in my area"],
-                ["contacts", "Only existing chats"],
-                ["nobody", "Nobody new"],
+                ["everyone", t(locale, "anyoneInArea")],
+                ["contacts", t(locale, "onlyExistingChats")],
+                ["nobody", t(locale, "nobodyNew")],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -525,17 +609,17 @@ export default function ProfilePage() {
 
           <div className="chat-privacy-toggles mt-4">
             <Checkbox
-              label="Read receipts (blue ✓✓)"
+              label={t(locale, "readReceipts")}
               checked={form.chatReadReceipts}
               onChange={(e) => set("chatReadReceipts", e.target.checked)}
             />
             <Checkbox
-              label="Show my About in chats"
+              label={t(locale, "showAboutChats")}
               checked={form.chatShowAbout}
               onChange={(e) => set("chatShowAbout", e.target.checked)}
             />
             <Checkbox
-              label="Show my profile photo in chats"
+              label={t(locale, "showPhotoChats")}
               checked={form.chatShowPhoto}
               onChange={(e) => set("chatShowPhoto", e.target.checked)}
             />
@@ -544,12 +628,63 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Chat theme</h2>
+            <h2 className="section-label">{t(locale, "password")}</h2>
+          </div>
+          <p className="meta !mt-0">{t(locale, "passwordChangeHint")}</p>
+          <div className="mt-3 grid gap-2">
+            <TextField
+              size="sm"
+              label={t(locale, "currentPassword")}
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+            />
+            <TextField
+              size="sm"
+              label={t(locale, "newPassword")}
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              minLength={8}
+              autoComplete="new-password"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={passwordBusy || currentPassword.length < 1 || newPassword.length < 8}
+              onClick={() => {
+                void (async () => {
+                  setPasswordBusy(true);
+                  setError("");
+                  try {
+                    await changePassword(currentPassword, newPassword);
+                    setCurrentPassword("");
+                    setNewPassword("");
+                    setStatus(t(locale, "passwordUpdated"));
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : t(locale, "couldNotChangePassword"));
+                  } finally {
+                    setPasswordBusy(false);
+                  }
+                })();
+              }}
+            >
+              {passwordBusy ? t(locale, "saving") : t(locale, "changePassword")}
+            </Button>
+          </div>
+        </Panel>
+
+        <ProfileSafetyPanel token={token} />
+
+        <Panel>
+          <div className="panel-head">
+            <h2 className="section-label">{t(locale, "chatTheme")}</h2>
           </div>
           <p className="meta !mt-0">
-            Wallpaper and bubble colors for your Messages — works for every role.
+            {t(locale, "chatThemeHint")}
           </p>
-          <div className="chat-theme-grid mt-3" role="radiogroup" aria-label="Chat theme">
+          <div className="chat-theme-grid mt-3" role="radiogroup" aria-label={t(locale, "chatTheme")}>
             {CHAT_THEMES.map((theme) => (
               <button
                 key={theme.id}
@@ -569,8 +704,8 @@ export default function ProfilePage() {
                   <span className="chat-theme-bubble theirs" />
                   <span className="chat-theme-bubble mine" />
                 </span>
-                <strong>{theme.label}</strong>
-                <em>{theme.hint}</em>
+                <strong>{t(locale, CHAT_THEME_LABELS[theme.id])}</strong>
+                <em>{t(locale, CHAT_THEME_HINTS[theme.id])}</em>
               </button>
             ))}
           </div>
@@ -592,6 +727,10 @@ export default function ProfilePage() {
                     "@/shared/notifications/browserNotify"
                   );
                   const next = await requestNotifyPermission();
+                  if (next === "granted" && token) {
+                    const { subscribeWebPush } = await import("@/shared/pwa/registerPwa");
+                    await subscribeWebPush(token);
+                  }
                   setStatus(
                     next === "granted"
                       ? t(locale, "notificationsOn")
@@ -628,13 +767,12 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Call ringtone</h2>
+            <h2 className="section-label">{t(locale, "callRingtone")}</h2>
           </div>
           <p className="meta !mt-0">
-            Choose the sound for incoming video calls — including Nokia-style keypad tones.
-            Tap a tone to preview, then save.
+            {t(locale, "ringtoneHint")}
           </p>
-          <div className="ringtone-grid mt-3" role="radiogroup" aria-label="Call ringtone">
+          <div className="ringtone-grid mt-3" role="radiogroup" aria-label={t(locale, "callRingtone")}>
             {RINGTONES.map((tone) => (
               <button
                 key={tone.id}
@@ -653,11 +791,11 @@ export default function ProfilePage() {
                   {tone.id.startsWith("nokia") ? "📱" : "🔔"}
                 </span>
                 <span className="ringtone-card-text">
-                  <strong>{tone.label}</strong>
-                  <em>{tone.hint}</em>
+                  <strong>{t(locale, RINGTONE_LABELS[tone.id])}</strong>
+                  <em>{t(locale, RINGTONE_HINTS[tone.id])}</em>
                 </span>
                 <span className="ringtone-card-play">
-                  {previewingTone === tone.id ? "Playing…" : "Preview"}
+                  {previewingTone === tone.id ? t(locale, "playingTone") : t(locale, "preview")}
                 </span>
               </button>
             ))}
@@ -666,7 +804,7 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Locality</h2>
+            <h2 className="section-label">{t(locale, "locality")}</h2>
           </div>
           <p className="meta !mt-0">{locLine}</p>
 
@@ -678,57 +816,71 @@ export default function ProfilePage() {
               disabled={locStatus === "detecting" || busy}
               onClick={() => void captureLocation()}
             >
-              {locStatus === "detecting" ? "Detecting…" : "Detect from GPS"}
+              {locStatus === "detecting" ? t(locale, "working") : t(locale, "detectFromGps")}
             </Button>
           </div>
+          <PlaceSearch
+            locale={locale}
+            onPick={(place) => {
+              setForm((prev) => ({
+                ...prev,
+                state: place.state || prev.state,
+                district: place.district || prev.district,
+                mandal: place.mandal || prev.mandal,
+                village: place.village || prev.village,
+              }));
+              setLocStatus("manual");
+              setSaved(false);
+            }}
+          />
 
           <div className="field-grid cols-2 mt-3">
             <TextField
               size="sm"
-              label="State"
+              label={t(locale, "state")}
               value={form.state}
               onChange={(e) => set("state", e.target.value)}
               required
             />
             <TextField
               size="sm"
-              label="District"
+              label={t(locale, "district")}
               value={form.district}
               onChange={(e) => set("district", e.target.value)}
               required
             />
             <TextField
               size="sm"
-              label="Mandal"
+              label={t(locale, "mandal")}
               value={form.mandal}
               onChange={(e) => set("mandal", e.target.value)}
             />
             <TextField
               size="sm"
-              label="Village"
+              label={t(locale, "village")}
               value={form.village}
               onChange={(e) => set("village", e.target.value)}
             />
           </div>
 
           {user.lastLocationLabel && (
-            <Banner tone="info" className="mt-4" title="Last login location">
+            <Banner tone="info" className="mt-4" title={t(locale, "lastLoginLocation")}>
               {user.lastLocationLabel}
               {user.lastLoginAt ? ` · ${new Date(user.lastLoginAt).toLocaleString()}` : ""}
             </Banner>
           )}
 
-          <p className="meta mt-3">Joined circles: {user.joinedCircleIds.length}</p>
+          <p className="meta mt-3">{tf(locale, "joinedCircles", { n: user.joinedCircleIds.length })}</p>
         </Panel>
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Language</h2>
+            <h2 className="section-label">{t(locale, "language")}</h2>
           </div>
           <p className="meta !mt-0">
-            Choose once here — the app stays in this language until you change it.
+            {t(locale, "languageHint")}
           </p>
-          <div className="lang-choice-row mt-3" role="radiogroup" aria-label="App language">
+          <div className="lang-choice-row mt-3" role="radiogroup" aria-label={t(locale, "appLanguage")}>
             {(
               [
                 ["en", "English", "EN"],
@@ -752,7 +904,7 @@ export default function ProfilePage() {
               </button>
             ))}
           </div>
-          <p className="meta mt-2">Save profile to keep this language on your account.</p>
+          <p className="meta mt-2">{t(locale, "saveLanguageHint")}</p>
         </Panel>
 
         <Panel>
@@ -761,11 +913,10 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Sample data tour</h2>
+            <h2 className="section-label">{t(locale, "sampleDataTour")}</h2>
           </div>
           <p className="meta !mt-0">
-            Try Feed, Jobs, Events, Civic, Alerts, and Classifieds with private sample content.
-            Only you can see it. Remove it when you are ready for real neighbourhood posts.
+            {t(locale, "sampleTourHint")}
           </p>
           <div className="action-row mt-3">
             {user.sampleDataActive ? (
@@ -779,17 +930,17 @@ export default function ProfilePage() {
                   setError("");
                   try {
                     await clearSampleData();
-                    setStatus("Sample data removed.");
+                    setStatus(t(locale, "sampleRemoved"));
                   } catch (err) {
                     setError(
-                      err instanceof Error ? err.message : "Could not remove sample data",
+                      err instanceof Error ? err.message : t(locale, "couldNotRemoveSample"),
                     );
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Remove sample data
+                {t(locale, "removeSampleData")}
               </Button>
             ) : (
               <Button
@@ -802,17 +953,17 @@ export default function ProfilePage() {
                   setError("");
                   try {
                     await loadSampleData();
-                    setStatus("Sample data loaded — only visible to you.");
+                    setStatus(t(locale, "sampleLoaded"));
                   } catch (err) {
                     setError(
-                      err instanceof Error ? err.message : "Could not load sample data",
+                      err instanceof Error ? err.message : t(locale, "couldNotLoadSample"),
                     );
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Load sample data
+                {t(locale, "loadSampleData")}
               </Button>
             )}
           </div>
@@ -820,17 +971,17 @@ export default function ProfilePage() {
 
         <Panel>
           <div className="panel-head">
-            <h2 className="section-label">Feed settings</h2>
+            <h2 className="section-label">{t(locale, "feedSettings")}</h2>
           </div>
           <p className="meta !mt-0">
-            Choose which area the news flip shows. Saved here — not on the feed screen.
+            {t(locale, "feedSettingsHint")}
           </p>
-          <div className="feed-settings-scope mt-3" role="group" aria-label="Feed area">
+          <div className="feed-settings-scope mt-3" role="group" aria-label={t(locale, "feedArea")}>
             {(
               [
-                ["district", form.district || user.location.district || "District"],
-                ["mandal", form.mandal || user.location.mandal || "Mandal"],
-                ["all", "All areas"],
+                ["district", form.district || user.location.district || t(locale, "district")],
+                ["mandal", form.mandal || user.location.mandal || t(locale, "mandal")],
+                ["all", t(locale, "allAreas")],
               ] as [FeedScope, string][]
             ).map(([key, label]) => (
               <button
@@ -848,23 +999,23 @@ export default function ProfilePage() {
             ))}
           </div>
           <p className="meta mt-3">
-            Current feed:{" "}
+            {t(locale, "currentFeed")}{" "}
             {feedScope === "all"
-              ? "All areas"
+              ? t(locale, "allAreas")
               : feedScope === "mandal"
-                ? form.mandal || user.location.mandal || "Mandal"
-                : form.district || user.location.district || "District"}
+                ? form.mandal || user.location.mandal || t(locale, "mandal")
+                : form.district || user.location.district || t(locale, "district")}
           </p>
 
-          <h3 className="section-label mt-5">What to show in Feed</h3>
+          <h3 className="section-label mt-5">{t(locale, "whatToShowInFeed")}</h3>
           <p className="meta !mt-0">
-            Pick which cards appear in your flip feed. Jobs only show after admin approval.
+            {t(locale, "feedContentHint")}
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {FEED_CONTENT_OPTIONS.map((opt) => (
               <Checkbox
                 key={opt.key}
-                label={opt.label}
+                label={t(locale, FEED_CONTENT_LABELS[opt.key])}
                 checked={feedContent[opt.key]}
                 onChange={(e) => {
                   const next = { ...feedContent, [opt.key]: e.target.checked };
@@ -877,7 +1028,7 @@ export default function ProfilePage() {
         </Panel>
 
         {error && (
-          <Banner tone="danger" size="sm" title="Could not save">
+          <Banner tone="danger" size="sm" title={t(locale, "couldNotSave")}>
             {error}
           </Banner>
         )}
@@ -887,15 +1038,15 @@ export default function ProfilePage() {
           </Banner>
         )}
         {saved && (
-          <Banner tone="success" size="sm" title="Profile updated">
-            Your details are saved across the app.
+          <Banner tone="success" size="sm" title={t(locale, "profileUpdated")}>
+            {t(locale, "profileUpdatedBody")}
           </Banner>
         )}
 
         <div className="profile-save-bar">
           <div className="profile-save-bar-inner">
             <Button type="submit" size="sm" disabled={busy}>
-              {busy ? "Saving…" : "Save profile"}
+              {busy ? t(locale, "saving") : t(locale, "saveProfile")}
             </Button>
             <Button
               type="button"

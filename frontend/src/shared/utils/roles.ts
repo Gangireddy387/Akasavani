@@ -1,11 +1,20 @@
-import type { User } from "@/shared/types/models";
+import { t } from "@/shared/i18n/translations";
+import type { Locale, User } from "@/shared/types/models";
 
-const POSTING_ROLES = new Set(["reporter", "admin", "super_admin", "politician"]);
+const POSTING_ROLES = new Set(["citizen", "reporter", "admin", "super_admin", "politician"]);
+const ALERT_ROLES = new Set(["reporter", "admin", "super_admin", "politician"]);
+const LIVE_ROLES = new Set(["reporter", "admin", "super_admin"]);
 const MANAGER_ROLES = new Set(["super_admin", "admin"]);
 
 export function canPublishFeed(user?: User | null) {
   if (!user?.role) return false;
   return POSTING_ROLES.has(user.role);
+}
+
+/** Urgent district alerts stay with reporters, politicians, and admins. */
+export function canPostAlerts(user?: User | null) {
+  if (!user?.role) return false;
+  return ALERT_ROLES.has(user.role);
 }
 
 export function canManageReporters(user?: User | null) {
@@ -18,10 +27,10 @@ export function canScheduleBroadcast(user?: User | null) {
   return isPolitician(user);
 }
 
-/** Instant live clip — reporters & admins (not politicians) */
+/** Instant live clip — reporters & admins (not citizens or politicians) */
 export function canInstantLive(user?: User | null) {
-  if (!canPublishFeed(user)) return false;
-  return !isPolitician(user);
+  if (!user?.role) return false;
+  return LIVE_ROLES.has(user.role);
 }
 
 export function isPolitician(user?: User | null) {
@@ -39,17 +48,17 @@ export function canCreateCircle(user?: User | null) {
   );
 }
 
-export function roleLabel(role?: string) {
+export function roleLabel(role?: string, locale: Locale = "en") {
   switch (role) {
     case "super_admin":
-      return "Super admin";
+      return t(locale, "roleSuperAdmin");
     case "admin":
-      return "Admin";
+      return t(locale, "roleAdmin");
     case "reporter":
-      return "Reporter";
+      return t(locale, "roleReporter");
     case "politician":
-      return "Politician";
+      return t(locale, "rolePolitician");
     default:
-      return "Citizen";
+      return t(locale, "roleCitizen");
   }
 }

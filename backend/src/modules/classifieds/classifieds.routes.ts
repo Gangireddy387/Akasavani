@@ -9,6 +9,8 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
+import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import {
   appendKeysetDesc,
   decodeKeysetCursor,
@@ -16,9 +18,13 @@ import {
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
 import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
+import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
+
+const AUTO_APPROVE_ROLES = new Set(["admin", "super_admin"]);
+const MANAGER_ROLES = new Set(["admin", "super_admin"]);
 
 const CATEGORIES = [
   "general",
@@ -58,7 +64,8 @@ function mapClassified(row: Record<string, unknown>) {
     postedBy: row.posted_by ? String(row.posted_by) : null,
     posterName: row.poster_name ? String(row.poster_name) : null,
     posterPhone: row.poster_phone ? String(row.poster_phone) : null,
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
+    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -112,6 +119,19 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
   });
 });
 
+router.get("/mine", requireAuth, async (req: AuthRequest, res) => {
+  const rows = await query(
+    `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     WHERE c.posted_by = $1
+     ORDER BY c.created_at DESC, c.id DESC
+     LIMIT 100`,
+    [req.userId],
+  );
+  res.json({ classifieds: rows.rows.map((r) => mapClassified(r)) });
+});
+
 const createSchema = z.object({
   title: z.string().min(3).max(120),
   price: z.string().max(40).optional(),
@@ -130,19 +150,21 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const user = userRes.rows[0];
 
   const mediaUrls = (parsed.data.mediaUrls || [])
-    .map((u) => u.trim())
+    .map((u) => canonicalizeUploadRef(u.trim()))
     .filter(Boolean)
     .slice(0, 6);
   if (!mediaUrls.length && parsed.data.mediaUrl?.trim()) {
-    mediaUrls.push(parsed.data.mediaUrl.trim());
+    mediaUrls.push(canonicalizeUploadRef(parsed.data.mediaUrl.trim()));
   }
 
   const id = nanoid();
+  const autoApprove = AUTO_APPROVE_ROLES.has(String(user.role || "citizen"));
+  const status = autoApprove ? "approved" : "pending";
   await query(
     `INSERT INTO classifieds
       (id, title, price, category, description, media_url, media_urls, status,
        state, district, mandal, village, posted_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,'approved',$8,$9,$10,$11,$12)`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13)`,
     [
       id,
       parsed.data.title.trim(),
@@ -151,6 +173,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       parsed.data.description.trim(),
       mediaUrls[0] || null,
       JSON.stringify(mediaUrls),
+      status,
       user.state,
       user.district,
       user.mandal,
@@ -200,11 +223,11 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
   }
 
   const mediaUrls = (parsed.data.mediaUrls || [])
-    .map((u) => u.trim())
+    .map((u) => canonicalizeUploadRef(u.trim()))
     .filter(Boolean)
     .slice(0, 6);
   if (!mediaUrls.length && parsed.data.mediaUrl?.trim()) {
-    mediaUrls.push(parsed.data.mediaUrl.trim());
+    mediaUrls.push(canonicalizeUploadRef(parsed.data.mediaUrl.trim()));
   }
 
   const keepExistingMedia = mediaUrls.length === 0;
@@ -221,6 +244,9 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
     nextMediaUrl = row.media_url ? String(row.media_url) : nextMediaUrls[0] || null;
   }
 
+  const nextStatus =
+    isAdmin || String(row.status) === "pending" ? String(row.status) : "pending";
+
   await query(
     `UPDATE classifieds
      SET title = $2,
@@ -228,7 +254,8 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
          category = $4,
          description = $5,
          media_url = $6,
-         media_urls = $7::jsonb
+         media_urls = $7::jsonb,
+         status = $8
      WHERE id = $1`,
     [
       id,
@@ -238,6 +265,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
       parsed.data.description.trim(),
       nextMediaUrl,
       JSON.stringify(nextMediaUrls),
+      nextStatus,
     ],
   );
 
@@ -249,6 +277,58 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
     [id],
   );
   res.json({ classified: mapClassified(updated.rows[0]) });
+});
+
+router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  const existing = await query(`SELECT * FROM classifieds WHERE id = $1`, [id]);
+  if (!existing.rowCount) return res.status(404).json({ error: "Listing not found" });
+  const row = existing.rows[0];
+  const actor = await query(`SELECT role FROM users WHERE id = $1`, [req.userId]);
+  const role = actor.rowCount ? String(actor.rows[0].role) : "";
+  const isOwner = String(row.posted_by || "") === String(req.userId);
+  if (!isOwner && !MANAGER_ROLES.has(role)) {
+    return res.status(403).json({ error: "You can only delete your own listings" });
+  }
+  await query(`DELETE FROM classifieds WHERE id = $1`, [id]);
+  await writeAuditEvent({
+    actorId: req.userId,
+    action: "classified.delete",
+    entityType: "classified",
+    entityId: id,
+    before: { title: row.title, status: row.status },
+    req,
+  });
+  res.json({ ok: true, id });
+});
+
+const reportSchema = z.object({
+  reason: z.string().min(3).max(400),
+});
+
+router.post("/:id/report", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = reportSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Add a short reason" });
+  const id = String(req.params.id || "").trim();
+  const existing = await query(`SELECT id, posted_by, status FROM classifieds WHERE id = $1`, [id]);
+  if (!existing.rowCount) return res.status(404).json({ error: "Listing not found" });
+  if (String(existing.rows[0].posted_by || "") === String(req.userId)) {
+    return res.status(400).json({ error: "You cannot report your own listing" });
+  }
+  try {
+    await query(
+      `INSERT INTO classified_reports (id, listing_id, user_id, reason)
+       VALUES ($1,$2,$3,$4)`,
+      [nanoid(), id, req.userId, parsed.data.reason.trim()],
+    );
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    if (code === "23505") {
+      return res.status(409).json({ error: "You already reported this listing" });
+    }
+    throw err;
+  }
+  res.status(201).json({ ok: true });
 });
 
 export default router;

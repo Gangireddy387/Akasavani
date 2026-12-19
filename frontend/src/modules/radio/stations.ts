@@ -16,7 +16,7 @@ export type RadioStation = {
   tone: "teal" | "amber" | "rose" | "indigo" | "emerald" | "sky";
 };
 
-/** South India–first curated picks via Radio Garden (free live streams). */
+/** Featured curated picks via Radio Garden. Search still covers stations across India. */
 export const SOUTH_RADIO_PICKS: RadioStation[] = [
   // ── Telangana / Hyderabad ──
   {
@@ -460,6 +460,9 @@ const SOUTH_STATE_ORDER: SouthState[] = [
 
 /** City chips — South first. */
 export const SOUTH_RADIO_CITIES = [
+  { label: "Delhi", query: "Delhi India", state: "Delhi" },
+  { label: "Mumbai", query: "Mumbai India", state: "Maharashtra" },
+  { label: "Kolkata", query: "Kolkata India", state: "West Bengal" },
   { label: "Hyderabad", query: "Hyderabad India", state: "Telangana" },
   { label: "Vijayawada", query: "Vijayawada", state: "Andhra Pradesh" },
   { label: "Kakinada", query: "Kakinada", state: "Andhra Pradesh" },

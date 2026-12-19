@@ -12,6 +12,8 @@ export const postTypes = [
 ];
 
 export type FeedScope = "district" | "mandal" | "all";
+export type FeedMode = "forYou" | "latest" | "following";
+export const FEED_MODE_KEY = "akasavani_feed_mode";
 export type ComposeMode = "update" | "photo" | "video" | "live" | "press_meet";
 
 export const FEED_SCOPE_KEY = "akasavani_feed_scope";
@@ -22,6 +24,13 @@ export function readFeedScope(): FeedScope {
   const saved = localStorage.getItem(FEED_SCOPE_KEY);
   if (saved === "district" || saved === "mandal" || saved === "all") return saved;
   return "district";
+}
+
+export function readFeedMode(): FeedMode {
+  if (typeof window === "undefined") return "forYou";
+  const saved = localStorage.getItem(FEED_MODE_KEY);
+  if (saved === "forYou" || saved === "latest" || saved === "following") return saved;
+  return "forYou";
 }
 
 export function dedupePostsById(posts: Post[]) {
@@ -41,6 +50,10 @@ export function filterFeedPosts(posts: Post[], prefs: FeedContentPrefs) {
     if (mod === "job") return prefs.jobs;
     if (mod === "event") return prefs.events;
     if (mod === "civic") return prefs.civic;
+    if (mod === "alert" || post.type === "alert") return prefs.alerts !== false;
+    if (mod === "classified" || post.type === "classified") {
+      return prefs.classifieds !== false;
+    }
     if (
       mod === "live" ||
       post.type === "live" ||
@@ -61,6 +74,10 @@ export function defaultScheduleLocal() {
   return toLocalInputValue(new Date(Date.now() + 10 * 60 * 1000));
 }
 
-export function isHorizontalFeed() {
-  return typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches;
+export function isMobileFeed() {
+  return typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+}
+
+export function isGridFeed() {
+  return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
 }

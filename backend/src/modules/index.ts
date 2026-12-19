@@ -8,6 +8,7 @@ import eventsRoutes from "./events/events.routes.js";
 import civicRoutes from "./civic/civic.routes.js";
 import healthRoutes from "./health/health.routes.js";
 import iceRoutes from "./health/ice.routes.js";
+import locationRoutes from "./location/location.routes.js";
 import adminRoutes from "./admin/admin.routes.js";
 import uploadsRoutes from "./uploads/uploads.routes.js";
 import liveRoutes from "./live/live.routes.js";
@@ -16,6 +17,8 @@ import radioRoutes from "./radio/radio.routes.js";
 import alertsRoutes from "./alerts/alerts.routes.js";
 import classifiedsRoutes from "./classifieds/classifieds.routes.js";
 import notificationsRoutes from "./notifications/notifications.routes.js";
+import safetyRoutes from "./safety/safety.routes.js";
+import followsRoutes from "./follows/follows.routes.js";
 
 function mount(app: Express, base: string, router: Router) {
   app.use(base, wrapRouterAsync(router));
@@ -25,6 +28,7 @@ function mount(app: Express, base: string, router: Router) {
 export function registerModules(app: Express): void {
   mount(app, "/api/health", healthRoutes);
   mount(app, "/api/webrtc/ice", iceRoutes);
+  mount(app, "/api/location", locationRoutes);
   mount(app, "/api/auth", authRoutes);
   mount(app, "/api/posts", feedRoutes);
   mount(app, "/api/circles", circlesRoutes);
@@ -34,6 +38,8 @@ export function registerModules(app: Express): void {
   mount(app, "/api/alerts", alertsRoutes);
   mount(app, "/api/classifieds", classifiedsRoutes);
   mount(app, "/api/notifications", notificationsRoutes);
+  mount(app, "/api/safety", safetyRoutes);
+  mount(app, "/api/follows", followsRoutes);
   mount(app, "/api/live", liveRoutes);
   mount(app, "/api/chat", chatRoutes);
   mount(app, "/api/radio", radioRoutes);

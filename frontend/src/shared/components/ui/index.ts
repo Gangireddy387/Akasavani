@@ -12,6 +12,7 @@ export { Spinner } from "./Spinner";
 export { Skeleton } from "./Skeleton";
 export { EmptyState } from "./EmptyState";
 export { ServiceBoardBody } from "./ServiceBoardState";
+export { LoadMoreBar } from "./LoadMoreBar";
 export { Toast } from "./Toast";
 export type { ToastTone } from "./Toast";
 export { ConfirmDialog } from "./ConfirmDialog";

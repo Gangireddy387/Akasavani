@@ -11,6 +11,8 @@ import {
 } from "react";
 import { Button } from "./Button";
 import { SafeImage } from "./SafeImage";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t, tf } from "@/shared/i18n/translations";
 
 type MediaFit = "cover" | "contain";
 
@@ -31,6 +33,7 @@ export function MediaGallery({
   urls?: string[] | null;
   className?: string;
 }) {
+  const { locale } = useAuth();
   const list = (urls || []).filter(Boolean);
   if (!list.length) return null;
 
@@ -42,7 +45,9 @@ export function MediaGallery({
   return (
     <div
       className={`w2-media w2-media--${layout}${extra ? " has-more" : ""} ${className}`}
-      aria-label={`${total} photo${total === 1 ? "" : "s"}`}
+      aria-label={
+        total === 1 ? `1 ${t(locale, "photo")}` : `${total} ${t(locale, "photos")}`
+      }
     >
       {shown.map((url, i) => (
         <div key={`${url}-${i}`} className={`w2-media-cell w2-media-cell--${i}`}>
@@ -75,7 +80,7 @@ export async function frameAvatarToDataUrl(
   canvas.width = outSize;
   canvas.height = outSize;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
+  if (!ctx) throw new Error(t(uiLocale(), "canvasUnavailable"));
 
   ctx.fillStyle = "#eef3f5";
   ctx.fillRect(0, 0, outSize, outSize);
@@ -107,7 +112,7 @@ async function frameImageToDataUrl(
   canvas.width = outW;
   canvas.height = outH;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas unavailable");
+  if (!ctx) throw new Error(t(uiLocale(), "canvasUnavailable"));
 
   const surfaceVariant =
     typeof getComputedStyle !== "undefined"
@@ -138,7 +143,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Could not load image"));
+    img.onerror = () => reject(new Error(t(uiLocale(), "couldNotLoadImage")));
     img.src = url;
   });
 }
@@ -152,6 +157,12 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
+function uiLocale() {
+  if (typeof window === "undefined") return "en" as const;
+  const stored = localStorage.getItem("akasavani_locale");
+  return stored === "te" || stored === "hi" ? stored : ("en" as const);
+}
+
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
 }
@@ -161,11 +172,11 @@ function newId() {
 }
 
 export function ImageUploadField({
-  label = "Images (optional)",
+  label,
   maxImages = 6,
   onFramedUrlsChange,
   cardPreview,
-  removeLabel = "Remove",
+  removeLabel,
   resetKey = 0,
 }: {
   label?: string;
@@ -176,6 +187,9 @@ export function ImageUploadField({
   /** Bump after successful publish to clear drafts */
   resetKey?: number;
 }) {
+  const { locale } = useAuth();
+  const fieldLabel = label ?? t(locale, "imagesOptional");
+  const removeText = removeLabel ?? t(locale, "removeMember");
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -308,7 +322,7 @@ export function ImageUploadField({
   return (
     <div className="mt-3">
       <span className="field-label">
-        {label}
+        {fieldLabel}
         <span className="ml-1 font-normal text-[var(--text-soft)]">
           {items.length}/{maxImages}
         </span>
@@ -316,8 +330,8 @@ export function ImageUploadField({
 
       {!items.length ? (
         <label htmlFor={inputId} className="media-upload-drop mt-1.5">
-          <strong>Add photos</strong>
-          <span>Up to {maxImages} images · PNG, JPEG, WebP</span>
+          <strong>{t(locale, "addPhotos")}</strong>
+          <span>{tf(locale, "upToImages", { n: maxImages })}</span>
         </label>
       ) : (
         <div className="media-composer mt-1.5">
@@ -331,22 +345,22 @@ export function ImageUploadField({
                   onClick={() => setActiveId(it.id)}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={it.framedUrl || it.sourceUrl} alt={`Photo ${idx + 1}`} />
+                  <img src={it.framedUrl || it.sourceUrl} alt={tf(locale, "photoN", { n: idx + 1 })} />
                 </button>
               ))}
               {canAdd && (
-                <label htmlFor={inputId} className="media-thumb media-thumb-add" title="Add photo">
+                <label htmlFor={inputId} className="media-thumb media-thumb-add" title={t(locale, "addPhoto")}>
                   +
                 </label>
               )}
             </div>
             <div className="media-composer-actions">
               <Button type="button" size="sm" variant="ghost" onClick={removeActive}>
-                {removeLabel}
+                {removeText}
               </Button>
               {items.length > 1 && (
                 <Button type="button" size="sm" variant="ghost" onClick={clearAll}>
-                  Clear
+                  {t(locale, "clear")}
                 </Button>
               )}
             </div>
@@ -355,7 +369,7 @@ export function ImageUploadField({
           {cardPreview && framedUrls.length > 0 && (
             <div className="media-post-pane">
               <div className="media-pane-head">
-                <span>Post preview</span>
+                <span>{t(locale, "postPreview")}</span>
               </div>
               <div className="media-card-preview">{cardPreview(framedUrls)}</div>
             </div>
@@ -364,21 +378,21 @@ export function ImageUploadField({
           {active && (
             <div className="media-adjust-pane media-adjust-pane--bar">
               <div className="media-pane-head">
-                <span>Edit photo {activeIndex}</span>
-                <div className="media-fit-bar" role="group" aria-label="Fit mode">
+                <span>{tf(locale, "editPhotoN", { n: activeIndex })}</span>
+                <div className="media-fit-bar" role="group" aria-label={t(locale, "fitMode")}>
                   <button
                     type="button"
                     className={active.fit === "cover" ? "is-active" : ""}
                     onClick={() => updateItem(active.id, { fit: "cover" })}
                   >
-                    Fill
+                    {t(locale, "fill")}
                   </button>
                   <button
                     type="button"
                     className={active.fit === "contain" ? "is-active" : ""}
                     onClick={() => updateItem(active.id, { fit: "contain" })}
                   >
-                    Fit
+                    {t(locale, "fit")}
                   </button>
                 </div>
               </div>
@@ -393,7 +407,7 @@ export function ImageUploadField({
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={active.sourceUrl}
-                  alt="Adjust crop"
+                  alt={t(locale, "adjustCrop")}
                   draggable={false}
                   style={{
                     objectFit: active.fit,
@@ -401,22 +415,22 @@ export function ImageUploadField({
                   }}
                 />
                 {active.fit === "cover" && (
-                  <span className="media-drag-hint">Drag to reframe</span>
+                  <span className="media-drag-hint">{t(locale, "dragToReframe")}</span>
                 )}
               </div>
               {active.fit === "cover" && (
                 <div className="media-fit-bar media-fit-bar--pos">
                   <button type="button" onClick={() => updateItem(active.id, { posY: 0 })}>
-                    Top
+                    {t(locale, "top")}
                   </button>
                   <button
                     type="button"
                     onClick={() => updateItem(active.id, { posX: 50, posY: 50 })}
                   >
-                    Center
+                    {t(locale, "center")}
                   </button>
                   <button type="button" onClick={() => updateItem(active.id, { posY: 100 })}>
-                    Bottom
+                    {t(locale, "bottom")}
                   </button>
                 </div>
               )}

@@ -9,7 +9,8 @@ import {
 } from "@/shared/realtime/liveWebRtc";
 import { Button } from "@/shared/components/ui";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t } from "@/shared/i18n/translations";
+import { t, tf } from "@/shared/i18n/translations";
+import { ensureIceConfiguration, isTurnConfigured } from "@/shared/realtime/iceConfig";
 
 type Tile = {
   socketId: string;
@@ -23,7 +24,7 @@ export function LiveViewer({
   active,
   joinAsGuest = false,
   hostPreview = false,
-  localLabel = "You",
+  localLabel,
 }: {
   postId: string;
   active: boolean;
@@ -39,7 +40,16 @@ export function LiveViewer({
   const [guestError, setGuestError] = useState("");
   const [unmuted, setUnmuted] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
-  const { locale } = useAuth();
+  const { locale, token } = useAuth();
+  const resolvedLocalLabel = localLabel ?? t(locale, "you");
+  const [turnMissing, setTurnMissing] = useState(false);
+
+  useEffect(() => {
+    if (!active || !token) return;
+    void ensureIceConfiguration(token).then(() => {
+      setTurnMissing(!isTurnConfigured());
+    });
+  }, [active, token]);
 
   useEffect(() => {
     if (!active) return;
@@ -76,14 +86,14 @@ export function LiveViewer({
         }
         upsertTile({
           socketId: "local",
-          name: localLabel,
+          name: resolvedLocalLabel,
           role: "local",
           stream: localStream,
         });
         stopPub = startLivePublisher(socket, postId, localStream, "guest");
         socket.emit("live:watch", { postId });
       } catch {
-        setGuestError("Allow camera & mic to appear on the live with the host.");
+        setGuestError(t(locale, "allowCameraMicLive"));
       }
     }
 
@@ -107,7 +117,7 @@ export function LiveViewer({
         onStream: (publisher: LivePublisherInfo, stream: MediaStream) => {
           upsertTile({
             socketId: publisher.socketId,
-            name: publisher.name || (publisher.role === "guest" ? "Guest" : "Host"),
+            name: publisher.name || (publisher.role === "guest" ? t(locale, "guest") : t(locale, "host")),
             role: publisher.role,
             stream,
           });
@@ -127,11 +137,11 @@ export function LiveViewer({
       stopPub?.();
       localStream?.getTracks().forEach((t) => t.stop());
     };
-  }, [active, postId, joinAsGuest, localLabel, retryKey]);
+  }, [active, postId, joinAsGuest, localLabel, resolvedLocalLabel, retryKey, locale]);
 
-  const hostTile = tiles.find((t) => t.role === "host");
-  const guestTiles = tiles.filter((t) => t.role === "guest" || t.role === "local");
-  const main = hostTile || tiles.find((t) => t.role !== "local") || null;
+  const hostTile = tiles.find((tile) => tile.role === "host");
+  const guestTiles = tiles.filter((tile) => tile.role === "guest" || tile.role === "local");
+  const main = hostTile || tiles.find((tile) => tile.role !== "local") || null;
   const showFallback = !hostPreview && !main;
 
   return (
@@ -139,11 +149,11 @@ export function LiveViewer({
       {hostPreview ? (
         <div className="w2-onair-stage">
           <span className="w2-onair-pulse" aria-hidden />
-          <p className="w2-onair-title">● YOU ARE LIVE</p>
+          <p className="w2-onair-title">{t(locale, "youAreLive")}</p>
           <p className="w2-onair-sub">
             {guestTiles.length
-              ? `${guestTiles.length} guest${guestTiles.length > 1 ? "s" : ""} on with you`
-              : "Citizens can watch — approve join to appear together"}
+              ? tf(locale, "guestsOnWithYou", { n: guestTiles.length })
+              : t(locale, "citizensCanWatch")}
           </p>
         </div>
       ) : main ? (
@@ -169,10 +179,10 @@ export function LiveViewer({
 
       {guestTiles.length > 0 && (
         <div className="w2-live-guests">
-          {guestTiles.map((t) => (
-            <div key={t.socketId} className="w2-live-guest-tile">
-              <RemoteVideo className="w2-live-guest-video" stream={t.stream} muted />
-              <span className="w2-live-guest-name">{t.name}</span>
+          {guestTiles.map((tile) => (
+            <div key={tile.socketId} className="w2-live-guest-tile">
+              <RemoteVideo className="w2-live-guest-video" stream={tile.stream} muted />
+              <span className="w2-live-guest-name">{tile.name}</span>
             </div>
           ))}
         </div>
@@ -185,18 +195,23 @@ export function LiveViewer({
       {showFallback && (
         <div className="w2-onair-stage w2-live-viewer-fallback">
           <span className="w2-onair-pulse" aria-hidden />
-          <p className="w2-onair-title">● ON AIR</p>
+          <p className="w2-onair-title">{t(locale, "onAir")}</p>
           <p className="w2-onair-sub">
             {guestError
               ? guestError
               : status === "ended"
-                ? "Live ended"
+                ? t(locale, "liveEnded")
                 : status === "failed"
-                  ? "Could not connect to live video."
+                  ? t(locale, "couldNotConnectLive")
                   : status === "waiting"
-                    ? "Waiting for reporter camera… Keep the host ● Live sheet open."
-                    : "Connecting to live video…"}
+                    ? t(locale, "waitingReporterCamera")
+                    : t(locale, "connectingLive")}
           </p>
+          {turnMissing && status !== "ended" && (
+            <p className="w2-onair-sub">
+              {t(locale, "turnMissingLive")}
+            </p>
+          )}
           {(status === "failed" || status === "waiting") && (
             <Button
               type="button"

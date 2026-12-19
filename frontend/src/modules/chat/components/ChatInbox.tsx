@@ -4,7 +4,9 @@ import type {
   ChatPerson,
   ChatRequest,
 } from "@/shared/services/api-client";
-import { Button, Spinner, TextField } from "@/shared/components/ui";
+import { Button, LoadMoreBar, Spinner, TextField } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import type { SideTab } from "../constants";
 import { chatPeer, peerRole, placeLine } from "../utils/chatDisplay";
 
@@ -25,14 +27,22 @@ type Props = {
   filteredPeople: ChatPerson[];
   filteredChats: ChatConversation[];
   conversations: ChatConversation[];
+  hasMoreInbox: boolean;
+  loadingMoreInbox: boolean;
+  hasMorePeople: boolean;
+  loadingMorePeople: boolean;
   incomingRequests: ChatRequest[];
   activeId: string | null;
   openingId: string | null;
   requestBusyId: string | null;
   directPeerIds: Set<string>;
   user: { id: string; chatPeopleScope?: string } | null | undefined;
+  locale: Locale;
   onSwitchSideTab: (next: SideTab) => void;
   onLoadPeople: (q: string) => void;
+  onLoadInbox: (q: string) => void;
+  onLoadMoreInbox: () => void;
+  onLoadMorePeople: () => void;
   onInboxTouchStart: (e: TouchEvent) => void;
   onInboxTouchEnd: (e: TouchEvent) => void;
   onCreateGroup: (e: FormEvent) => void;
@@ -59,14 +69,22 @@ export function ChatInbox({
   filteredPeople,
   filteredChats,
   conversations,
+  hasMoreInbox,
+  loadingMoreInbox,
+  hasMorePeople,
+  loadingMorePeople,
   incomingRequests,
   activeId,
   openingId,
   requestBusyId,
   directPeerIds,
   user,
+  locale,
   onSwitchSideTab,
   onLoadPeople,
+  onLoadInbox,
+  onLoadMoreInbox,
+  onLoadMorePeople,
   onInboxTouchStart,
   onInboxTouchEnd,
   onCreateGroup,
@@ -76,10 +94,10 @@ export function ChatInbox({
   onSelectConversation,
 }: Props) {
   return (
-    <aside className="chat-inbox" aria-label="Contacts and chats">
+    <aside className="chat-inbox" aria-label={t(locale, "contactsAndChats")}>
       <div className="chat-inbox-head">
         <div className="chat-inbox-title-row">
-          <h1>Messages</h1>
+          <h1>{t(locale, "messages")}</h1>
           <Button
             type="button"
             size="sm"
@@ -90,19 +108,20 @@ export function ChatInbox({
               if (!people.length) onLoadPeople("");
             }}
           >
-            {groupOpen ? "Cancel" : "New group"}
+            {groupOpen ? t(locale, "cancel") : t(locale, "newGroup")}
           </Button>
         </div>
         <label className="chat-search">
-          <span className="chat-visually-hidden">Search</span>
+          <span className="chat-visually-hidden">{t(locale, "search")}</span>
           <input
             value={peopleQ}
             onChange={(e) => {
               const v = e.target.value;
               setPeopleQ(v);
               if (sideTab === "people" || groupOpen) onLoadPeople(v);
+              if (sideTab === "chats" && !groupOpen) onLoadInbox(v);
             }}
-            placeholder="Search name or chat"
+            placeholder={t(locale, "searchPeople")}
           />
         </label>
         {!groupOpen && (
@@ -114,7 +133,7 @@ export function ChatInbox({
               className={sideTab === "people" ? "is-active" : ""}
               onClick={() => onSwitchSideTab("people")}
             >
-              People
+              {t(locale, "people")}
             </button>
             <button
               type="button"
@@ -123,7 +142,7 @@ export function ChatInbox({
               className={sideTab === "requests" ? "is-active" : ""}
               onClick={() => onSwitchSideTab("requests")}
             >
-              Requests
+              {t(locale, "requests")}
               {incomingRequests.length > 0 && (
                 <span className="chat-unread chat-tab-count">{incomingRequests.length}</span>
               )}
@@ -135,7 +154,7 @@ export function ChatInbox({
               className={sideTab === "chats" ? "is-active" : ""}
               onClick={() => onSwitchSideTab("chats")}
             >
-              Chats
+              {t(locale, "chats")}
               {conversations.some((c) => c.unreadCount > 0) && (
                 <span className="chat-tab-dot" aria-hidden />
               )}
@@ -147,20 +166,20 @@ export function ChatInbox({
       {groupOpen && (
         <form className="chat-group-form" onSubmit={(e) => void onCreateGroup(e)}>
           <TextField
-            label="Group name"
+            label={t(locale, "groupName")}
             value={groupTitle}
             onChange={(e) => setGroupTitle(e.target.value)}
-            placeholder="Family, Market friends…"
+            placeholder={t(locale, "groupNameHint")}
             maxLength={60}
           />
-          <p className="chat-side-hint">Tap people below to add them, then create.</p>
+          <p className="chat-side-hint">{t(locale, "groupCreateHint")}</p>
           <Button
             type="submit"
             size="sm"
             variant="primary"
             disabled={picked.length < 1 || !groupTitle.trim()}
           >
-            Create group ({picked.length})
+            {t(locale, "createGroup")} ({picked.length})
           </Button>
         </form>
       )}
@@ -176,17 +195,17 @@ export function ChatInbox({
         >
           {loading && sideTab === "chats" ? (
             <div className="chat-loading">
-              <Spinner label="Loading chats" />
+              <Spinner label={t(locale, "loading")} />
             </div>
           ) : sideTab === "requests" && !groupOpen ? (
             incomingRequests.length === 0 ? (
               <p className="chat-side-empty">
-                No chat requests. When someone wants to message you, Accept or Reject here.
+                {t(locale, "noChatRequests")}
               </p>
             ) : (
               incomingRequests.map((req) => {
                 const from = req.fromUser;
-                const name = from?.name || "Someone";
+                const name = from?.name || t(locale, "someone");
                 return (
                   <div key={req.id} className="chat-request-item">
                     <span className="chat-avatar" aria-hidden>
@@ -197,14 +216,14 @@ export function ChatInbox({
                         <span className="chat-name">{name}</span>
                         {from && (
                           <span className={`chat-role-tag role-${from.role || "citizen"}`}>
-                            {peerRole(from)}
+                            {peerRole(from, locale)}
                           </span>
                         )}
                       </strong>
                       <em>
                         {req.note?.trim() ||
                           (from ? placeLine(from) : null) ||
-                          "Wants to chat with you"}
+                          t(locale, "wantsToChat")}
                       </em>
                     </span>
                     <div className="chat-request-actions">
@@ -215,7 +234,7 @@ export function ChatInbox({
                         disabled={requestBusyId === req.id}
                         onClick={() => void onAcceptRequest(req.id)}
                       >
-                        Accept
+                        {t(locale, "accept")}
                       </Button>
                       <Button
                         type="button"
@@ -224,7 +243,7 @@ export function ChatInbox({
                         disabled={requestBusyId === req.id}
                         onClick={() => void onRejectRequest(req.id)}
                       >
-                        Reject
+                        {t(locale, "reject")}
                       </Button>
                     </div>
                   </div>
@@ -234,18 +253,10 @@ export function ChatInbox({
           ) : groupOpen || sideTab === "people" ? (
             busyPeople && !people.length ? (
               <div className="chat-loading">
-                <Spinner label="Loading people" />
+                <Spinner label={t(locale, "loadingPeople")} />
               </div>
             ) : filteredPeople.length === 0 ? (
-              <p className="chat-side-empty">
-                No people in your{" "}
-                {user?.chatPeopleScope === "district"
-                  ? "district"
-                  : user?.chatPeopleScope === "mandal"
-                    ? "mandal"
-                    : "village"}
-                . Change area under My profile → Chat privacy.
-              </p>
+              <p className="chat-side-empty">{t(locale, "noPeopleInArea")}</p>
             ) : (
               filteredPeople.map((p) => {
                 const selected = picked.includes(p.id);
@@ -275,15 +286,15 @@ export function ChatInbox({
                       <strong>
                         <span className="chat-name">{p.name}</span>
                         <span className={`chat-role-tag role-${p.role || "citizen"}`}>
-                          {peerRole(p)}
+                          {peerRole(p, locale)}
                         </span>
                       </strong>
                       <em>
                         {groupOpen
                           ? selected
-                            ? "Selected for group"
-                            : placeLine(p) || "Tap to add"
-                          : [placeLine(p), hasChat ? "Open chat" : "Send request"]
+                            ? t(locale, "selectedForGroup")
+                            : placeLine(p) || t(locale, "tapToAdd")
+                          : [placeLine(p), hasChat ? t(locale, "openChat") : t(locale, "sendRequest")]
                               .filter(Boolean)
                               .join(" · ")}
                       </em>
@@ -297,20 +308,20 @@ export function ChatInbox({
             )
           ) : filteredChats.length === 0 ? (
             <div className="chat-side-empty">
-              <p>No chats yet.</p>
+              <p>{t(locale, "noChatsYet")}</p>
               <Button
                 type="button"
                 size="sm"
                 variant="primary"
                 onClick={() => onSwitchSideTab("people")}
               >
-                Find people
+                {t(locale, "findPeople")}
               </Button>
             </div>
           ) : (
             filteredChats.map((c) => {
               const peer = chatPeer(c, user?.id);
-              const roleText = c.type === "group" ? "Group" : peerRole(peer);
+              const roleText = c.type === "group" ? t(locale, "group") : peerRole(peer, locale);
               return (
                 <button
                   key={c.id}
@@ -332,13 +343,29 @@ export function ChatInbox({
                         {roleText}
                       </span>
                     </strong>
-                    <em>{c.lastMessage?.body || "No messages yet"}</em>
+                    <em>{c.lastMessage?.body || t(locale, "noMessagesYet")}</em>
                   </span>
                   {c.unreadCount > 0 && <span className="chat-unread">{c.unreadCount}</span>}
                 </button>
               );
             })
           )}
+          {(groupOpen || sideTab === "people") && filteredPeople.length > 0 ? (
+            <LoadMoreBar
+              hasMore={hasMorePeople}
+              loading={loadingMorePeople}
+              onLoadMore={onLoadMorePeople}
+              locale={locale}
+            />
+          ) : null}
+          {sideTab === "chats" && !groupOpen && filteredChats.length > 0 ? (
+            <LoadMoreBar
+              hasMore={hasMoreInbox}
+              loading={loadingMoreInbox}
+              onLoadMore={onLoadMoreInbox}
+              locale={locale}
+            />
+          ) : null}
         </div>
       </div>
     </aside>

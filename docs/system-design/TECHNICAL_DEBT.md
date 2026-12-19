@@ -51,7 +51,7 @@
 |----|------|----------|----------|------------|
 | TD-19 | Custom i18n partial coverage | `translations.ts` | Low | Expand keys gradually |
 | TD-20 | No compression middleware | Express | Low | `compression` |
-| TD-21 | Studio route stub | `/app/studio` | Low | Remove or implement |
+| TD-21 | Studio route stub | `/app/studio` | Low | Removed; admin members nav uses a people icon |
 | TD-22 | Legacy `data/db.json` remnant | backend data | Low | Archive/delete when safe |
 
 ---

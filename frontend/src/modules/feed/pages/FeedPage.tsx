@@ -3,6 +3,7 @@
 import "@/styles/05-feed.css";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { PostCard } from "../components/PostCard";
 import { FeedComposeSheet } from "../components/FeedComposeSheet";
 import { FeedLiveSheet, type LivePhase } from "../components/FeedLiveSheet";
@@ -10,14 +11,18 @@ import { useFeedRealtimeEvents } from "../hooks/useFeedRealtimeEvents";
 import { useFeedSwipe } from "../hooks/useFeedSwipe";
 import {
   type ComposeMode,
+  type FeedMode,
   type FeedScope,
+  FEED_MODE_KEY,
   FEED_PREFETCH_REMAINING,
   FEED_SCOPE_KEY,
   LIVE_MAX_MS,
   dedupePostsById,
   defaultScheduleLocal,
   filterFeedPosts,
-  isHorizontalFeed,
+  isGridFeed,
+  isMobileFeed,
+  readFeedMode,
   readFeedScope,
 } from "../utils/feedHelpers";
 import { api, type LiveJoinRequest, type LiveSession, type Post } from "@/shared/services/api-client";
@@ -29,7 +34,9 @@ import {
   canScheduleBroadcast,
   isPolitician,
 } from "@/shared/utils/roles";
-import { Banner, Button, EmptyState, Skeleton } from "@/shared/components/ui";
+import { Banner, Button, EmptyState, SearchField, Skeleton } from "@/shared/components/ui";
+import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { t, tf } from "@/shared/i18n/translations";
 import {
   readFeedContentPrefs,
   type FeedContentPrefs,
@@ -51,8 +58,15 @@ export default function FeedPage() {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [photoUploadReset, setPhotoUploadReset] = useState(0);
   const [scope, setScope] = useState<FeedScope>("district");
+  const [feedMode, setFeedMode] = useState<FeedMode>("forYou");
+  const [searchDraft, setSearchDraft] = useState("");
+  const [searchQ, setSearchQ] = useState("");
+  const searchDraftRef = useRef("");
   const [composeOpen, setComposeOpen] = useState(false);
   const [liveSheetOpen, setLiveSheetOpen] = useState(false);
+  const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null);
+  const [mobileFeed, setMobileFeed] = useState(false);
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -109,23 +123,30 @@ export default function FeedPage() {
 
   useEffect(() => {
     setScope(readFeedScope());
+    setFeedMode(readFeedMode());
     setContentPrefs(readFeedContentPrefs());
     function onStorage(e: StorageEvent) {
       if (e.key === FEED_SCOPE_KEY) setScope(readFeedScope());
+      if (e.key === FEED_MODE_KEY) setFeedMode(readFeedMode());
       if (e.key === "akasavani_feed_content") setContentPrefs(readFeedContentPrefs());
     }
     function onCustom() {
       setScope(readFeedScope());
+    }
+    function onMode() {
+      setFeedMode(readFeedMode());
     }
     function onContent() {
       setContentPrefs(readFeedContentPrefs());
     }
     window.addEventListener("storage", onStorage);
     window.addEventListener("akasavani-feed-scope", onCustom);
+    window.addEventListener("akasavani-feed-mode", onMode);
     window.addEventListener("akasavani-feed-content", onContent);
     return () => {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("akasavani-feed-scope", onCustom);
+      window.removeEventListener("akasavani-feed-mode", onMode);
       window.removeEventListener("akasavani-feed-content", onContent);
     };
   }, []);
@@ -138,9 +159,53 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function buildFeedQuery(nextScope: FeedScope, cursor?: string | null) {
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    function syncMobile() {
+      setMobileFeed(mq.matches);
+      if (!mq.matches) {
+        setFilterSheetOpen(false);
+      }
+    }
+    syncMobile();
+    mq.addEventListener("change", syncMobile);
+    return () => mq.removeEventListener("change", syncMobile);
+  }, []);
+
+  useEffect(() => {
+    function resolveHost() {
+      const host = document.querySelector<HTMLElement>(
+        mobileFeed ? ".mobile-topbar .feed-toolbar-slot" : ".app-header .feed-toolbar-slot",
+      );
+      setToolbarHost(host);
+    }
+    resolveHost();
+    window.addEventListener("resize", resolveHost);
+    return () => window.removeEventListener("resize", resolveHost);
+  }, [composeOpen, liveSheetOpen, mobileFeed]);
+
+  useEffect(() => {
+    if (composeOpen || liveSheetOpen) {
+      setFilterSheetOpen(false);
+    }
+  }, [composeOpen, liveSheetOpen]);
+
+  useEffect(() => {
+    if (!filterSheetOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setFilterSheetOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filterSheetOpen]);
+
+  function buildFeedQuery(nextScope: FeedScope, cursor?: string | null, nextMode = feedMode) {
     const query = new URLSearchParams();
     query.set("limit", "20");
+    query.set("mode", nextMode);
+    if (nextScope === "all") {
+      query.set("scope", "all");
+    }
     if (nextScope === "district" && user?.location.district) {
       query.set("district", user.location.district);
     }
@@ -149,6 +214,7 @@ export default function FeedPage() {
       if (user.location.district) query.set("district", user.location.district);
     }
     if (cursor) query.set("cursor", cursor);
+    if (searchQ.trim()) query.set("q", searchQ.trim());
     return `?${query}`;
   }
 
@@ -159,7 +225,7 @@ export default function FeedPage() {
     setHasMore(more);
   }
 
-  async function load(nextScope = scope) {
+  async function load(nextScope = scope, nextMode = feedMode) {
     if (!token) {
       setLoading(false);
       return;
@@ -171,7 +237,7 @@ export default function FeedPage() {
     setLoading(true);
     setCursorState(null, false);
     try {
-      const data = await api.posts(token, buildFeedQuery(nextScope));
+      const data = await api.posts(token, buildFeedQuery(nextScope, null, nextMode));
       if (gen !== feedGenRef.current) return;
       setPosts(dedupePostsById(data.posts));
       setCursorState(
@@ -197,7 +263,7 @@ export default function FeedPage() {
     loadingMoreRef.current = true;
     if (!silent) setLoadingMore(true);
     try {
-      const data = await api.posts(token, buildFeedQuery(scope, cursor));
+      const data = await api.posts(token, buildFeedQuery(scope, cursor, feedMode));
       if (gen !== feedGenRef.current) return;
       setPosts((prev) => dedupePostsById([...prev, ...data.posts]));
       setCursorState(
@@ -207,7 +273,7 @@ export default function FeedPage() {
     } catch (err) {
       if (gen !== feedGenRef.current) return;
       if (!silent) {
-        setError(err instanceof Error ? err.message : "Could not load more posts");
+        setError(err instanceof Error ? err.message : t(locale, "couldNotLoadMorePosts"));
       }
     } finally {
       if (gen === feedGenRef.current) {
@@ -223,7 +289,7 @@ export default function FeedPage() {
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.location.district, user?.location.mandal, scope]);
+  }, [token, user?.location.district, user?.location.mandal, scope, searchQ, feedMode]);
 
   // Deep link from WhatsApp /share → /app?post=ID
   useEffect(() => {
@@ -253,11 +319,14 @@ export default function FeedPage() {
       requestAnimationFrame(() => {
         const el = feedRef.current;
         if (!el) return;
-        const horizontal = isHorizontalFeed();
-        const size = horizontal ? el.clientWidth : el.clientHeight;
+        if (isGridFeed()) {
+          const slide = el.querySelectorAll<HTMLElement>(".swipe-slide")[visibleIdx];
+          slide?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          return;
+        }
         el.scrollTo({
-          left: horizontal ? visibleIdx * size : 0,
-          top: horizontal ? 0 : visibleIdx * size,
+          left: 0,
+          top: visibleIdx * el.clientHeight,
           behavior: "smooth",
         });
       });
@@ -277,6 +346,7 @@ export default function FeedPage() {
 
   // Prefetch next feed page in the background while the user is still swiping
   useEffect(() => {
+    if (isGridFeed()) return;
     if (loading || !hasMoreRef.current || !nextCursorRef.current) return;
     if (visiblePosts.length === 0) return;
     const remaining = visiblePosts.length - 1 - feedIndex;
@@ -290,6 +360,27 @@ export default function FeedPage() {
     void loadMore({ silent: remaining > 1 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [feedIndex, visiblePosts.length, hasMore, loading]);
+
+  useEffect(() => {
+    const el = feedRef.current;
+    if (!el) return;
+    function onGridScroll() {
+      const feed = feedRef.current;
+      if (!feed || !isGridFeed()) return;
+      if (loading || !hasMoreRef.current || !nextCursorRef.current) return;
+      if (feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 520) {
+        void loadMore({ silent: true });
+      }
+    }
+    onGridScroll();
+    el.addEventListener("scroll", onGridScroll, { passive: true });
+    window.addEventListener("resize", onGridScroll);
+    return () => {
+      el.removeEventListener("scroll", onGridScroll);
+      window.removeEventListener("resize", onGridScroll);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, visiblePosts.length, hasMore]);
 
   // Warm the next card's media so the swipe feels instant
   useEffect(() => {
@@ -314,6 +405,7 @@ export default function FeedPage() {
   // Separate view write path — does not re-fetch the post or bust feed cache
   const activePostId = visiblePosts[feedIndex]?.id;
   useEffect(() => {
+    if (!isMobileFeed()) return;
     if (!token || !activePostId || activePostId.includes(":")) return;
     let cancelled = false;
     const t = window.setTimeout(() => {
@@ -334,6 +426,35 @@ export default function FeedPage() {
       window.clearTimeout(t);
     };
   }, [token, activePostId]);
+
+  useEffect(() => {
+    if (!token || !isGridFeed()) return;
+    const root = feedRef.current;
+    if (!root) return;
+    const seen = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const postId = (entry.target as HTMLElement).dataset.postId;
+          if (!postId || postId.includes(":") || seen.has(postId)) continue;
+          seen.add(postId);
+          void api
+            .viewPost(token, postId)
+            .then((res) => {
+              if (res.viewCount == null) return;
+              setPosts((prev) =>
+                prev.map((p) => (p.id === postId ? { ...p, viewCount: res.viewCount } : p)),
+              );
+            })
+            .catch(() => undefined);
+        }
+      },
+      { root, threshold: 0.45 },
+    );
+    root.querySelectorAll<HTMLElement>("[data-post-id]").forEach((slide) => observer.observe(slide));
+    return () => observer.disconnect();
+  }, [token, visiblePosts, loading]);
 
   useEffect(() => {
     function onComposePost() {
@@ -363,15 +484,15 @@ export default function FeedPage() {
   /** Reporters use the red ● Live button — not this sheet. Politicians schedule here. */
   const composeModes = useMemo(() => {
     const modes: [ComposeMode, string][] = [
-      ["update", "Update"],
-      ["photo", "Photo"],
-      ["video", "Video"],
+      ["update", t(locale, "modeUpdate")],
+      ["photo", t(locale, "modePhoto")],
+      ["video", t(locale, "modeVideo")],
     ];
     if (politician) {
-      modes.push(["live", "Live"], ["press_meet", "Press meet"]);
+      modes.push(["live", t(locale, "modeLive")], ["press_meet", t(locale, "modePressMeet")]);
     }
     return modes;
-  }, [politician]);
+  }, [politician, locale]);
 
   async function loadMySessions() {
     if (!token || !canScheduleBroadcast(user)) return;
@@ -420,7 +541,7 @@ export default function FeedPage() {
               ...p,
               approvedJoiners: [
                 ...joiners,
-                { id: request.requesterId, name: request.requesterName || "Guest" },
+                { id: request.requesterId, name: request.requesterName || t(locale, "guest") },
               ],
               joinPendingCount: Math.max(0, (p.joinPendingCount || 1) - 1),
             };
@@ -428,7 +549,7 @@ export default function FeedPage() {
         );
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update join request");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotUpdateJoin"));
     }
   }
 
@@ -559,15 +680,15 @@ export default function FeedPage() {
     const kind = mode === "press_meet" ? "press_meet" : "live";
     const when = new Date(scheduledAt);
     if (Number.isNaN(+when)) {
-      setError("Pick a valid date and time.");
+      setError(t(locale, "pickValidDate"));
       return;
     }
     if (+when - Date.now() < 5 * 60 * 1000) {
-      setError("Schedule at least 5 minutes ahead for admin approval.");
+      setError(t(locale, "scheduleFiveMin"));
       return;
     }
     if (title.trim().length < 3) {
-      setError("Add a headline for the request.");
+      setError(t(locale, "addHeadlineRequest"));
       return;
     }
     setBusy(true);
@@ -580,13 +701,13 @@ export default function FeedPage() {
         scheduledAt: when.toISOString(),
       });
       setMySessions((prev) => [session, ...prev.filter((s) => s.id !== session.id)]);
-      setScheduleStatus(message || "Request sent to admin.");
+      setScheduleStatus(message || t(locale, "requestSentAdmin"));
       setTitle("");
       setBody("");
       setScheduledAt(defaultScheduleLocal());
       setMode("update");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send request");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotSendRequest"));
     } finally {
       setBusy(false);
     }
@@ -595,15 +716,15 @@ export default function FeedPage() {
   function onPickFile(file: File | null, kind: "photo" | "video") {
     if (!file) return;
     if (kind === "photo" && !file.type.startsWith("image/")) {
-      setError("Choose a photo (PNG, JPEG, or WebP).");
+      setError(t(locale, "choosePhotoType"));
       return;
     }
     if (kind === "video" && !file.type.startsWith("video/")) {
-      setError("Choose a video (MP4 or WebM).");
+      setError(t(locale, "chooseVideoType"));
       return;
     }
     if (file.size > 48 * 1024 * 1024) {
-      setError("File too large (max 48MB).");
+      setError(t(locale, "fileTooLarge48"));
       return;
     }
     clearMediaPreview();
@@ -628,7 +749,7 @@ export default function FeedPage() {
   async function startLivePreview() {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("This browser cannot open the camera. Try Chrome or Edge on HTTPS/localhost.");
+      setError(t(locale, "cameraUnavailable"));
       setLivePhase("idle");
       return;
     }
@@ -645,7 +766,7 @@ export default function FeedPage() {
       await attachLiveStream(stream);
       setLivePhase("preview");
     } catch {
-      setError("Allow camera & mic for this site, then tap Open camera again.");
+      setError(t(locale, "allowCameraMicSite"));
       setLivePhase("idle");
     }
   }
@@ -666,15 +787,18 @@ export default function FeedPage() {
     if (!token || !user) return;
     const stream = mediaStreamRef.current;
     if (!stream) {
-      setError("Open the camera first.");
+      setError(t(locale, "openCameraFirst"));
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const headline = title.trim() || `● Live · ${user.name}`;
+      const headline = title.trim() || `${t(locale, "liveOnAir")} · ${user.name}`;
       const details =
-        body.trim() || `Live now from ${placeLine || user.location.district || "the locality"}.`;
+        body.trim() ||
+        tf(locale, "liveNowFrom", {
+          place: placeLine || user.location.district || t(locale, "theLocality"),
+        });
 
       const { post } = await api.createPost(token, {
         title: headline,
@@ -728,7 +852,7 @@ export default function FeedPage() {
                 ...rest,
                 {
                   socketId: publisher.socketId,
-                  name: publisher.name || "Guest",
+                  name: publisher.name || t(locale, "guest"),
                   stream: remote,
                 },
               ];
@@ -739,7 +863,7 @@ export default function FeedPage() {
           },
         });
       } else {
-        setError("Live is on the feed, but camera share needs a refresh — stay on this ● Live sheet.");
+        setError(t(locale, "liveNeedsRefresh"));
       }
 
       setLivePhase("onair");
@@ -754,7 +878,7 @@ export default function FeedPage() {
         });
       }, 1000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not go live on the feed");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotGoLive"));
     } finally {
       setBusy(false);
     }
@@ -779,7 +903,7 @@ export default function FeedPage() {
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not end live for viewers");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotEndLive"));
     }
   }
 
@@ -821,7 +945,7 @@ export default function FeedPage() {
       return;
     }
     if (!clipFile) {
-      setError("No clip to share. Discard or try going live again.");
+      setError(t(locale, "noClipToShare"));
       return;
     }
     setBusy(true);
@@ -844,7 +968,7 @@ export default function FeedPage() {
       setPosts((prev) => dedupePostsById([post, ...prev.filter((p) => p.id !== post.id)]));
       closeLiveSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not share clip to the feed");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotShareClip"));
     } finally {
       setBusy(false);
     }
@@ -865,7 +989,7 @@ export default function FeedPage() {
       }
       closeLiveSheet();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not remove the live post");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotRemoveLive"));
     } finally {
       setBusy(false);
     }
@@ -888,11 +1012,11 @@ export default function FeedPage() {
   async function createPost(e: FormEvent) {
     e.preventDefault();
     if (!token || !user) {
-      setError("Sign in to post in your locality.");
+      setError(t(locale, "signInToPost"));
       return;
     }
     if (!canPost) {
-      setError("Only reporters and admins can publish. Ask a super admin.");
+      setError(t(locale, "signInToPost"));
       return;
     }
 
@@ -903,11 +1027,11 @@ export default function FeedPage() {
     }
 
     if (mode === "photo" && !photoUrls.length) {
-      setError("Add at least one photo.");
+      setError(t(locale, "addAtLeastOnePhoto"));
       return;
     }
     if (mode === "video" && !mediaFile) {
-      setError("Add a video first.");
+      setError(t(locale, "addVideoFirst"));
       return;
     }
     setBusy(true);
@@ -943,27 +1067,27 @@ export default function FeedPage() {
       const headline =
         title.trim() ||
         (mode === "live"
-          ? "Live from the ground"
+          ? t(locale, "liveFromGround")
           : mode === "press_meet"
-            ? "Press meet"
+            ? t(locale, "pressMeet")
             : mode === "video"
-              ? "Video report"
+              ? t(locale, "videoReport")
               : mode === "photo"
-                ? "Photo update"
+                ? t(locale, "photoUpdate")
                 : "");
       const details =
         body.trim() ||
         (mode === "live"
-          ? "Live update from a local reporter."
+          ? t(locale, "liveReporterBody")
           : mode === "press_meet"
-            ? "Press meet update."
+            ? t(locale, "pressMeetBody")
             : mode === "video"
-              ? "Video report from the locality."
+              ? t(locale, "videoReportBody")
               : mode === "photo"
-                ? "Photo update from the locality."
+                ? t(locale, "photoUpdateBody")
                 : "");
       if (headline.length < 3 || details.length < 3) {
-        setError("Add a headline and a short detail.");
+        setError(t(locale, "addHeadlineDetail"));
         setBusy(false);
         return;
       }
@@ -979,7 +1103,7 @@ export default function FeedPage() {
       setPosts((prev) => dedupePostsById([post, ...prev.filter((p) => p.id !== post.id)]));
       closeCompose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not publish");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotPublish"));
     } finally {
       setBusy(false);
     }
@@ -988,15 +1112,140 @@ export default function FeedPage() {
   const feedTotal = visiblePosts.length;
   const feedPosition = feedTotal > 0 ? feedIndex + 1 : 0;
 
+  const feedModeOptions = (
+    [
+      ["forYou", "feedForYou"],
+      ["latest", "feedLatest"],
+      ["following", "feedFollowing"],
+    ] as [FeedMode, "feedForYou" | "feedLatest" | "feedFollowing"][]
+  );
+
+  function chooseFeedMode(key: FeedMode) {
+    setFeedMode(key);
+    localStorage.setItem(FEED_MODE_KEY, key);
+    window.dispatchEvent(new Event("akasavani-feed-mode"));
+    setFilterSheetOpen(false);
+  }
+
+  const feedSearchField = (
+    <SearchField
+      value={searchDraft}
+      onChange={(value) => {
+        searchDraftRef.current = value;
+        setSearchDraft(value);
+        if (!value.trim()) setSearchQ("");
+      }}
+      onSearch={() => {
+        setSearchQ(searchDraftRef.current.trim());
+        setFilterSheetOpen(false);
+      }}
+      placeholder={t(locale, "searchFeed")}
+      aria-label={t(locale, "searchFeed")}
+    />
+  );
+
+  const feedToolbar =
+    !composeOpen && !liveSheetOpen ? (
+      mobileFeed ? (
+        <div className="feed-mobile-tools">
+          <button
+            type="button"
+            className={`feed-tool-btn ${feedMode !== "forYou" || searchQ ? "is-active" : ""}`}
+            aria-label={t(locale, "feedModeAria")}
+            aria-expanded={filterSheetOpen}
+            onClick={() => setFilterSheetOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>
+              <path
+                d="M4 7h16M7 12h10M10 17h4"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      ) : (
+        <div className="feed-search-bar">
+          {feedSearchField}
+          <div className="feed-mode-row" role="tablist" aria-label={t(locale, "feedModeAria")}>
+            {feedModeOptions.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={feedMode === key}
+                className={`scope-btn ${feedMode === key ? "is-active" : ""}`}
+                onClick={() => chooseFeedMode(key)}
+              >
+                {t(locale, label)}
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    ) : null;
+
   return (
     <div className="feed-shell">
+      {feedToolbar && toolbarHost ? createPortal(feedToolbar, toolbarHost) : null}
+      {mobileFeed && filterSheetOpen && !composeOpen && !liveSheetOpen
+        ? createPortal(
+            <div
+              className="feed-side-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-label={t(locale, "feedModeAria")}
+            >
+              <button
+                type="button"
+                className="feed-side-sheet-backdrop"
+                aria-label={t(locale, "close")}
+                onClick={() => setFilterSheetOpen(false)}
+              />
+              <div className="feed-side-sheet-panel">
+                <div className="feed-side-sheet-head">
+                  <strong>{t(locale, "feedModeAria")}</strong>
+                  <button
+                    type="button"
+                    className="feed-tool-btn"
+                    aria-label={t(locale, "close")}
+                    onClick={() => setFilterSheetOpen(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+                {feedSearchField}
+                <div
+                  className="feed-side-mode-list"
+                  role="listbox"
+                  aria-label={t(locale, "feedModeAria")}
+                >
+                  {feedModeOptions.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="option"
+                      aria-selected={feedMode === key}
+                      className={`feed-side-mode ${feedMode === key ? "is-active" : ""}`}
+                      onClick={() => chooseFeedMode(key)}
+                    >
+                      {t(locale, label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
       {error && !composeOpen && !liveSheetOpen && (
         <div className="feed-shell-error">
-          <Banner tone="danger" size="sm" title="Feed">
+          <Banner tone="danger" size="sm" title={t(locale, "feed")}>
             <div className="flex flex-wrap items-center gap-2">
               <span>{error}</span>
               <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
-                Retry
+                {t(locale, "retry")}
               </Button>
             </div>
           </Banner>
@@ -1005,7 +1254,7 @@ export default function FeedPage() {
       <button
         type="button"
         className="feed-swipe-nav is-prev"
-        aria-label="Previous post"
+        aria-label={t(locale, "previousPost")}
         onClick={() => goSlide(-1)}
         disabled={feedTotal <= 1 || feedIndex <= 0}
       >
@@ -1015,10 +1264,10 @@ export default function FeedPage() {
         ref={feedRef}
         className="swipe-feed"
         tabIndex={0}
-        aria-label={`Local news feed — ${feedPosition} out of ${feedTotal || 0}`}
+        aria-label={tf(locale, "feedAria", { n: feedPosition, total: feedTotal || 0 })}
       >
         {visiblePosts.map((post, index) => (
-          <div key={post.id} className="swipe-slide">
+          <div key={post.id} className="swipe-slide" data-post-id={post.id}>
             <PostCard
               post={post}
               variant="story"
@@ -1029,6 +1278,13 @@ export default function FeedPage() {
               }
               onDelete={(postId) =>
                 setPosts((prev) => prev.filter((p) => p.id !== postId))
+              }
+              onFollowChange={(authorId, following) =>
+                setPosts((prev) =>
+                  prev.map((p) =>
+                    p.authorId === authorId ? { ...p, followedByMe: following } : p,
+                  ),
+                )
               }
             />
           </div>
@@ -1042,19 +1298,30 @@ export default function FeedPage() {
             </div>
           </div>
         )}
-        {!loading && !visiblePosts.length && (
+        {!loading && !visiblePosts.length && user && !user.location.district && scope !== "all" && (
+          <div className="swipe-slide">
+            <MissingDistrictPrompt locale={locale} />
+          </div>
+        )}
+        {!loading && !visiblePosts.length && !(user && !user.location.district && scope !== "all") && (
           <div className="swipe-slide">
             <EmptyState
               className="w2-empty glass"
-              title="Nothing in your feed"
-              description="No items match your area and feed preferences. Change what you see under Profile → Feed settings."
+              title={t(locale, "nothingInFeed")}
+              description={
+                searchQ
+                  ? t(locale, "noFeedSearchResults")
+                  : feedMode === "following"
+                    ? t(locale, "followingEmpty")
+                    : t(locale, "feedEmptyHint")
+              }
               action={
                 canPost ? (
                   <Button size="sm" variant="primary" onClick={() => setComposeOpen(true)}>
-                    Write a post
+                    {t(locale, "writeAPost")}
                   </Button>
                 ) : (
-                  <p className="meta !mt-0">Reporters publish here — ask super admin for access.</p>
+                  <p className="meta !mt-0">{t(locale, "signInToShare")}</p>
                 )
               }
             />
@@ -1072,7 +1339,7 @@ export default function FeedPage() {
       <button
         type="button"
         className="feed-swipe-nav is-next"
-        aria-label="Next post"
+        aria-label={t(locale, "nextPost")}
         onClick={() => {
           if (feedIndex >= feedTotal - 1 && hasMoreRef.current) {
             void loadMore({ silent: false });
@@ -1088,8 +1355,9 @@ export default function FeedPage() {
         ›
       </button>
 
-      {liveSheetOpen && canPost && (
+      {liveSheetOpen && canInstantLive(user) && (
         <FeedLiveSheet
+          locale={locale}
           placeLine={placeLine}
           livePhase={livePhase}
           liveSeconds={liveSeconds}

@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { nanoid } from "nanoid";
 import { env } from "../../config/env.js";
 import { isAccessJtiRevoked } from "../security/accessDenylist.js";
+import { isUserBanned } from "../auth/banned.js";
 import { parseExpiresInToSec } from "../security/tokenTtl.js";
 
 export interface AuthRequest extends Request {
@@ -91,6 +92,9 @@ export async function requireAuth(req: AuthRequest, res: Response, next: NextFun
     if (await isAccessJtiRevoked(claims.jti)) {
       return res.status(401).json({ error: "Token revoked" });
     }
+    if (await isUserBanned(claims.sub)) {
+      return res.status(403).json({ error: "This account is banned" });
+    }
     req.userId = claims.sub;
     req.accessJti = claims.jti;
     next();
@@ -103,7 +107,7 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
   const header = req.headers.authorization;
   if (header?.startsWith("Bearer ")) {
     const claims = verifyAccessToken(header.slice(7));
-    if (claims && !(await isAccessJtiRevoked(claims.jti))) {
+    if (claims && !(await isAccessJtiRevoked(claims.jti)) && !(await isUserBanned(claims.sub))) {
       req.userId = claims.sub;
       req.accessJti = claims.jti;
     }

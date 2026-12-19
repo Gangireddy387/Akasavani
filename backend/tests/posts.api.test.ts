@@ -57,26 +57,57 @@ describe.skipIf(!dbUp)("posts API — authenticated smoke", () => {
     const ids = (listRes.body.posts as { id?: string }[]).map((p) => String(p.id));
     expect(ids).toContain(postId);
 
-    const reportRes = await agent
-      .post(`/api/posts/${postId}/report`)
-      .set(bearer(token))
-      .send({
-        reason: "vitest smoke",
-        location: { label: "Kadapa test", lat: 14.47, lng: 78.82 },
-      });
-    expect(reportRes.status).toBe(200);
-    expect(reportRes.body.ok).toBe(true);
+    try {
+      const reportRes = await agent
+        .post(`/api/posts/${postId}/report`)
+        .set(bearer(token))
+        .send({
+          reason: "vitest smoke",
+          location: { label: "Kadapa test", lat: 14.47, lng: 78.82 },
+        });
+      expect(reportRes.status).toBe(200);
+      expect(reportRes.body.ok).toBe(true);
+    } finally {
+      const { query } = await import("../src/shared/database/postgres.js");
+      await query(`DELETE FROM posts WHERE id = $1`, [postId]);
+    }
   });
 
-  it("citizen cannot publish to the feed", async () => {
+  it("citizen can publish a local update", async () => {
+    const { token, user, agent } = await registerTestUser(app);
+    const title = `Citizen update ${Date.now()}`;
+    const res = await agent
+      .post("/api/posts")
+      .set(bearer(token))
+      .send({
+        title,
+        body: "A neighbour shared a local update.",
+        type: "general",
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.post?.title).toBe(title);
+
+    const district = String(user.district || "YSR Kadapa");
+    const listRes = await agent
+      .get("/api/posts")
+      .query({ district })
+      .set(bearer(token));
+    expect(listRes.status).toBe(200);
+    const ids = (listRes.body.posts as { id?: string }[]).map((p) => String(p.id));
+    expect(ids).toContain(String(res.body.post?.id));
+    const { query } = await import("../src/shared/database/postgres.js");
+    await query(`DELETE FROM posts WHERE id = $1`, [String(res.body.post?.id)]);
+  });
+
+  it("citizen cannot go live from the feed", async () => {
     const { token, agent } = await registerTestUser(app);
     const res = await agent
       .post("/api/posts")
       .set(bearer(token))
       .send({
-        title: "Blocked post",
-        body: "Should not publish",
-        type: "general",
+        title: "Citizen live",
+        body: "Should not go live",
+        type: "live",
       });
     expect(res.status).toBe(403);
   });

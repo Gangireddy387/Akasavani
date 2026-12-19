@@ -1,5 +1,6 @@
-import { pool, query } from "../../shared/database/postgres.js";
+import { query, withTransaction } from "../../shared/database/postgres.js";
 import { cacheSetNx } from "../../shared/cache/redis.js";
+import { recordPostViewed } from "../../shared/follows/follows.js";
 
 export type ActionLocation = {
   lat?: number | null;
@@ -45,17 +46,11 @@ export async function togglePostLike(
   userId: string,
   location?: ActionLocation | null,
 ): Promise<LikeResult | null> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
+  const toggled = await withTransaction(async (client) => {
     const exists = await client.query(`SELECT id FROM posts WHERE id = $1 FOR UPDATE`, [
       postId,
     ]);
-    if (!exists.rowCount) {
-      await client.query("ROLLBACK");
-      return null;
-    }
+    if (!exists.rowCount) return null;
 
     const liked = await client.query(
       `SELECT 1 FROM post_likes WHERE post_id = $1 AND user_id = $2`,
@@ -70,16 +65,13 @@ export async function togglePostLike(
         postId,
         userId,
       ]);
-      await client.query(
-        `UPDATE posts SET like_count = GREATEST(0, like_count - 1) WHERE id = $1`,
-        [postId],
-      );
       nowLiked = false;
     } else {
-      await client.query(
+      const inserted = await client.query(
         `INSERT INTO post_likes (post_id, user_id, lat, lng, location_label, created_at)
          VALUES ($1,$2,$3,$4,$5,NOW())
-         ON CONFLICT (post_id, user_id) DO NOTHING`,
+         ON CONFLICT (post_id, user_id) DO NOTHING
+         RETURNING post_id`,
         [
           postId,
           userId,
@@ -88,11 +80,8 @@ export async function togglePostLike(
           location?.label || null,
         ],
       );
-      await client.query(`UPDATE posts SET like_count = like_count + 1 WHERE id = $1`, [
-        postId,
-      ]);
-      nowLiked = true;
-      if (location?.label) {
+      nowLiked = Boolean(inserted.rowCount);
+      if (nowLiked && location?.label) {
         likedFrom = {
           label: String(location.label),
           lat: location.lat != null ? Number(location.lat) : null,
@@ -103,11 +92,22 @@ export async function togglePostLike(
     }
 
     const countRes = await client.query<{ like_count: number }>(
-      `SELECT like_count FROM posts WHERE id = $1`,
+      `UPDATE posts
+       SET like_count = (SELECT COUNT(*)::int FROM post_likes WHERE post_id = $1)
+       WHERE id = $1
+       RETURNING like_count`,
       [postId],
     );
-    await client.query("COMMIT");
+    return {
+      nowLiked,
+      likedFrom,
+      likeCount: Number(countRes.rows[0]?.like_count || 0),
+    };
+  });
 
+  if (!toggled) return null;
+
+  try {
     const recent = await query<{
       location_label: string;
       lat: number | null;
@@ -127,9 +127,9 @@ export async function togglePostLike(
     );
 
     return {
-      liked: nowLiked,
-      likeCount: Number(countRes.rows[0]?.like_count || 0),
-      likedFrom,
+      liked: toggled.nowLiked,
+      likeCount: toggled.likeCount,
+      likedFrom: toggled.likedFrom,
       recentAppreciations: recent.rows.map((l) => ({
         label: String(l.location_label),
         lat: l.lat != null ? Number(l.lat) : null,
@@ -140,15 +140,13 @@ export async function togglePostLike(
           : undefined,
       })),
     };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      /* ignore */
-    }
-    throw err;
-  } finally {
-    client.release();
+  } catch {
+    return {
+      liked: toggled.nowLiked,
+      likeCount: toggled.likeCount,
+      likedFrom: toggled.likedFrom,
+      recentAppreciations: [],
+    };
   }
 }
 
@@ -159,6 +157,7 @@ export async function recordPostView(
 ): Promise<{ counted: boolean; viewCount: number } | null> {
   const exists = await query(`SELECT view_count FROM posts WHERE id = $1`, [postId]);
   if (!exists.rowCount) return null;
+  await recordPostViewed(userId, postId);
 
   const dedupeKey = `view:${postId}:${userId}`;
   const now = Date.now();
@@ -195,7 +194,10 @@ export async function recordPostView(
 
 export async function bumpCommentCount(postId: string): Promise<number> {
   const res = await query<{ comment_count: number }>(
-    `UPDATE posts SET comment_count = comment_count + 1 WHERE id = $1 RETURNING comment_count`,
+    `UPDATE posts
+     SET comment_count = (SELECT COUNT(*)::int FROM post_comments WHERE post_id = $1)
+     WHERE id = $1
+     RETURNING comment_count`,
     [postId],
   );
   return Number(res.rows[0]?.comment_count || 0);

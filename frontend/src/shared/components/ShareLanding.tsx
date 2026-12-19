@@ -8,6 +8,8 @@ import {
   districtBrandLine,
   type ShareModule,
 } from "@/shared/utils/whatsappShare";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 
 const MODULES = new Set<ShareModule>([
   "post",
@@ -35,8 +37,9 @@ export function ShareLanding({
   mandal: string;
   title: string;
 }) {
+  const { locale } = useAuth();
   const shareModule = asModule(rawModule);
-  const brand = districtBrandLine(district || null, shareModule);
+  const brand = districtBrandLine(district || null, shareModule, locale);
   const href = id
     ? buildAppDeepPath({ module: shareModule, id, district: district || null })
     : "/app";
@@ -46,18 +49,20 @@ export function ShareLanding({
     <main className="share-landing">
       <div className="share-landing-card">
         <p className="share-landing-brand">{brand}</p>
-        <h1 className="share-landing-title">{title || "Open in Akasavani"}</h1>
+        <h1 className="share-landing-title">{title || t(locale, "openInAkasavani")}</h1>
         {place ? <p className="share-landing-place">📍 {place}</p> : null}
         <p className="share-landing-copy">
-          Shared from your district feed. Open Akasavani to read, like, and follow
-          local updates.
+          {t(locale, "shareLandingCopy")}
         </p>
         <div className="share-landing-actions">
           <Link href={href} className="share-landing-cta">
-            Open in app
+            {t(locale, "openInApp")}
           </Link>
-          <Link href="/login" className="share-landing-secondary">
-            Sign in
+          <Link
+            href={`/login?next=${encodeURIComponent(href)}`}
+            className="share-landing-secondary"
+          >
+            {t(locale, "login")}
           </Link>
         </div>
       </div>

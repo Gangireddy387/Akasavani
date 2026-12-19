@@ -3,17 +3,21 @@
 import { useMemo, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { roleLabel } from "@/shared/utils/roles";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import { Banner, Button } from "@/shared/components/ui";
 
 type Step = { title: string; body: string };
 
-function stepsForRole(role?: string, pendingRole?: string | null): Step[] {
+function stepsForRole(locale: Locale, role?: string, pendingRole?: string | null): Step[] {
   const pending =
     pendingRole === "reporter" || pendingRole === "politician"
       ? [
           {
-            title: "Role request pending",
-            body: `You asked to join as ${roleLabel(pendingRole)}. A super admin will approve it. Until then you explore as a citizen.`,
+            title: t(locale, "rolePendingTitle"),
+            body: tf(locale, "rolePendingBody", {
+              role: roleLabel(pendingRole, locale),
+            }),
           },
         ]
       : [];
@@ -21,93 +25,48 @@ function stepsForRole(role?: string, pendingRole?: string | null): Step[] {
   if (role === "reporter") {
     return [
       ...pending,
-      {
-        title: "Your local feed",
-        body: "Swipe news from your village → mandal → district. Post verified local updates from Compose.",
-      },
-      {
-        title: "Messages & circles",
-        body: "Chat with neighbours, join circles, and keep conversations local.",
-      },
-      {
-        title: "Jobs, events & civic",
-        body: "Share openings and gatherings, and help escalate civic issues in your area.",
-      },
-      {
-        title: "Radio & live",
-        body: "Listen to South India radio, and go live when something important is happening.",
-      },
-      {
-        title: "Try with sample data",
-        body: "Private sample posts help you explore first. Remove them from the banner or Profile when you want a clean feed.",
-      },
+      { title: t(locale, "onboardFeedTitle"), body: t(locale, "onboardFeedBody") },
+      { title: t(locale, "onboardChatTitle"), body: t(locale, "onboardChatBody") },
+      { title: t(locale, "onboardServicesTitle"), body: t(locale, "onboardServicesBody") },
+      { title: t(locale, "onboardRadioTitle"), body: t(locale, "onboardRadioBody") },
+      { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleBody") },
     ];
   }
 
   if (role === "politician") {
     return [
       ...pending,
-      {
-        title: "Your local desk",
-        body: "Follow district chatter, then speak to your ward through circles and scheduled broadcasts.",
-      },
-      {
-        title: "Schedule live / press meet",
-        body: "Book Live or Press meet (needs admin approval). Instant live is for reporters.",
-      },
-      {
-        title: "Circles & civic",
-        body: "Create party/community circles and watch civic reports from your locality.",
-      },
-      {
-        title: "Stay reachable",
-        body: "Messages and profile privacy keep you connected without leaving your district.",
-      },
-      {
-        title: "Try with sample data",
-        body: "Private sample posts help you explore first. Remove them from the banner or Profile when you want a clean feed.",
-      },
+      { title: t(locale, "onboardDeskTitle"), body: t(locale, "onboardDeskBody") },
+      { title: t(locale, "onboardScheduleTitle"), body: t(locale, "onboardScheduleBody") },
+      { title: t(locale, "onboardCirclesTitle"), body: t(locale, "onboardCirclesBody") },
+      { title: t(locale, "onboardReachTitle"), body: t(locale, "onboardReachBody") },
+      { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleBody") },
     ];
   }
 
-  // citizen + pending elevated roles
   return [
     ...pending,
-    {
-      title: "Welcome to Akasavani",
-      body: "This is your hyperlocal home — news, chat, jobs, events, civic voice, and radio for your place.",
-    },
-    {
-      title: "Local feed first",
-      body: "Open Local feed to swipe stories near you. Change location anytime from your profile.",
-    },
-    {
-      title: "Talk & discover",
-      body: "Messages for DMs, Circles for communities, Radio for live stations across South India.",
-    },
-    {
-      title: "Local services",
-      body: "Jobs, Events, Civic, Alerts, and Classifieds help your village get things done — share on WhatsApp anytime.",
-    },
-    {
-      title: "Try with sample data",
-      body: "We loaded private sample posts for you so every feature feels real. When you are ready, tap Remove sample data on the banner or in Profile.",
-    },
+    { title: t(locale, "onboardWelcomeTitle"), body: t(locale, "onboardWelcomeBody") },
+    { title: t(locale, "onboardFeedFirstTitle"), body: t(locale, "onboardFeedFirstBody") },
+    { title: t(locale, "onboardTalkTitle"), body: t(locale, "onboardTalkBody") },
+    { title: t(locale, "onboardLocalServicesTitle"), body: t(locale, "onboardLocalServicesBody") },
+    { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleCitizenBody") },
   ];
 }
 
 export function OnboardingGuide() {
-  const { user, completeOnboarding } = useAuth();
+  const { user, locale, completeOnboarding } = useAuth();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
 
   const steps = useMemo(
     () =>
       stepsForRole(
+        locale,
         user?.role,
         user?.roleStatus === "pending" ? user?.requestedRole : null,
       ),
-    [user?.role, user?.roleStatus, user?.requestedRole],
+    [locale, user?.role, user?.roleStatus, user?.requestedRole],
   );
 
   if (!user || user.onboardingDone || user.role === "super_admin" || user.role === "admin") {
@@ -127,20 +86,20 @@ export function OnboardingGuide() {
   }
 
   return (
-    <div className="onboard-overlay" role="dialog" aria-modal="true" aria-label="App guide">
+    <div className="onboard-overlay" role="dialog" aria-modal="true" aria-label={t(locale, "onboardGuide")}>
       <div className="onboard-card">
         <p className="onboard-kicker">
-          Quick guide · {roleLabel(user.role)}
+          {tf(locale, "onboardKicker", { role: roleLabel(user.role, locale) })}
           {user.roleStatus === "pending" && user.requestedRole
-            ? ` · requested ${roleLabel(user.requestedRole)}`
+            ? ` · ${tf(locale, "onboardRequested", { role: roleLabel(user.requestedRole, locale) })}`
             : ""}
         </p>
         <h2 className="onboard-title">{current.title}</h2>
         <p className="onboard-body">{current.body}</p>
 
         {user.roleStatus === "pending" && step === 0 && (
-          <Banner tone="info" size="sm" className="mt-3" title="Waiting for approval">
-            You can explore the app now. Posting powers unlock after a super admin approves your role.
+          <Banner tone="info" size="sm" className="mt-3" title={t(locale, "waitingApproval")}>
+            {t(locale, "waitingApprovalBody")}
           </Banner>
         )}
 
@@ -153,19 +112,19 @@ export function OnboardingGuide() {
         <div className="onboard-actions">
           {step > 0 && (
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setStep((s) => s - 1)}>
-              Back
+              {t(locale, "back")}
             </Button>
           )}
           <Button type="button" variant="ghost" disabled={busy} onClick={() => void finish()}>
-            Skip
+            {t(locale, "skip")}
           </Button>
           {!last ? (
             <Button type="button" disabled={busy} onClick={() => setStep((s) => s + 1)}>
-              Next
+              {t(locale, "next")}
             </Button>
           ) : (
             <Button type="button" disabled={busy} onClick={() => void finish()}>
-              {busy ? "Saving…" : "Start exploring"}
+              {busy ? t(locale, "saving") : t(locale, "startExploring")}
             </Button>
           )}
         </div>

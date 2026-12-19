@@ -14,13 +14,65 @@ function hostFromEnvUrl(raw: string | undefined): string | null {
   }
 }
 
+function originFromEnvUrl(raw: string | undefined): string | null {
+  if (!raw?.trim()) return null;
+  try {
+    const withProto = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+    return new URL(withProto.replace(/\/api\/?$/, "")).origin;
+  } catch {
+    return null;
+  }
+}
+
 const apiHost =
   hostFromEnvUrl(process.env.NEXT_PUBLIC_API_URL) || "localhost";
+const apiOrigin =
+  originFromEnvUrl(process.env.NEXT_PUBLIC_API_URL) || "http://localhost:5000";
+const apiWsOrigin = apiOrigin.replace(/^http/, "ws");
 const cdnHost = hostFromEnvUrl(process.env.NEXT_PUBLIC_CDN_URL);
+const cdnOrigin = originFromEnvUrl(process.env.NEXT_PUBLIC_CDN_URL);
+const isDev = process.env.NODE_ENV !== "production";
 const extraHosts = (process.env.NEXT_PUBLIC_MEDIA_HOSTS || "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
+const extraOrigins = extraHosts.flatMap((host) => [`https://${host}`, `http://${host}`]);
+
+const contentSecurityPolicy = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  [
+    "img-src 'self' data: blob:",
+    apiOrigin,
+    "https://images.unsplash.com",
+    "https://i.pravatar.cc",
+    cdnOrigin || "",
+    ...extraOrigins,
+  ]
+    .filter(Boolean)
+    .join(" "),
+  ["media-src 'self' blob:", apiOrigin, "https://radio.garden", cdnOrigin || "", ...extraOrigins]
+    .filter(Boolean)
+    .join(" "),
+  [
+    "connect-src 'self'",
+    apiOrigin,
+    apiWsOrigin,
+    cdnOrigin || "",
+    "https://*.ingest.sentry.io",
+    "https://*.ingest.de.sentry.io",
+    ...extraOrigins,
+  ]
+    .filter(Boolean)
+    .join(" "),
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+].join("; ");
 
 const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "http", hostname: "localhost", pathname: "/uploads/**" },
@@ -52,6 +104,19 @@ const nextConfig: NextConfig = {
   },
   images: {
     remotePatterns,
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+    ];
   },
 };
 

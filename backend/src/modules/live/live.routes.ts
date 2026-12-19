@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
-import { query } from "../../shared/database/postgres.js";
+import { query, withTransaction } from "../../shared/database/postgres.js";
 import { mapLiveSession } from "../../shared/database/mappers.js";
 import {
   optionalAuth,
@@ -10,6 +10,7 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
+import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
 import { emitLivePending, emitLiveReviewed } from "../../shared/realtime/socket.js";
 import type { LiveSession } from "../../shared/types/models.js";
 
@@ -34,14 +35,28 @@ const createSchema = z.object({
 });
 
 const startSchema = z.object({
-  mediaUrl: z
-    .string()
-    .url()
-    .or(z.string().regex(/^\/uploads\/[A-Za-z0-9._-]+$/)),
+  mediaUrl: z.preprocess(
+    (value) => (typeof value === "string" ? canonicalizeUploadRef(value) : value),
+    z.string().url().or(z.string().regex(/^\/uploads\/[A-Za-z0-9._-]+$/)),
+  ),
 });
 
 function withHost(row: Record<string, unknown>): LiveSession {
   return mapLiveSession(row);
+}
+
+function sessionForViewer(
+  row: Record<string, unknown>,
+  viewerId: string | undefined,
+  viewerRole: string,
+): LiveSession {
+  const session = withHost(row);
+  const isHost = Boolean(viewerId && session.hostId === viewerId);
+  const isAdmin = viewerRole === "admin" || viewerRole === "super_admin";
+  if (!isHost && !isAdmin) {
+    delete session.hostPhone;
+  }
+  return session;
 }
 
 function canStartNow(session: LiveSession, now = Date.now()) {
@@ -114,7 +129,16 @@ router.get("/:id", requireAuth, async (req: AuthRequest, res) => {
     [req.params.id],
   );
   if (!rows.rowCount) return res.status(404).json({ error: "Session not found" });
-  res.json({ session: withHost(rows.rows[0]) });
+  const viewer = await query<{ role: string }>(`SELECT role FROM users WHERE id = $1`, [
+    req.userId,
+  ]);
+  res.json({
+    session: sessionForViewer(
+      rows.rows[0],
+      req.userId,
+      String(viewer.rows[0]?.role || "citizen"),
+    ),
+  });
 });
 
 router.post("/", requireAuth, async (req: AuthRequest, res) => {
@@ -227,41 +251,43 @@ router.post("/:id/start", requireAuth, async (req: AuthRequest, res) => {
   const postType = session.kind === "press_meet" ? "press_meet" : "live";
   const language = String(row.host_language || "en");
 
-  if (!session.postId) {
-    await query(
-      `INSERT INTO posts
-        (id, author_id, circle_id, type, title, body, media_url, state, district, mandal, village, language, verified_local)
-       VALUES ($1,$2,NULL,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)`,
-      [
+  const updated = await withTransaction(async (client) => {
+    if (!session.postId) {
+      await client.query(
+        `INSERT INTO posts
+          (id, author_id, circle_id, type, title, body, media_url, state, district, mandal, village, language, verified_local)
+         VALUES ($1,$2,NULL,$3,$4,$5,$6,$7,$8,$9,$10,$11,TRUE)`,
+        [
+          postId,
+          session.hostId,
+          postType,
+          session.title,
+          session.description ||
+            (session.kind === "press_meet" ? "Press meet in progress." : "Live from the ground."),
+          parsed.data.mediaUrl,
+          session.location.state,
+          session.location.district,
+          session.location.mandal,
+          session.location.village,
+          language,
+        ],
+      );
+    } else {
+      await client.query(`UPDATE posts SET media_url = $2, type = $3 WHERE id = $1`, [
         postId,
-        session.hostId,
-        postType,
-        session.title,
-        session.description ||
-          (session.kind === "press_meet" ? "Press meet in progress." : "Live from the ground."),
         parsed.data.mediaUrl,
-        session.location.state,
-        session.location.district,
-        session.location.mandal,
-        session.location.village,
-        language,
-      ],
-    );
-  } else {
-    await query(`UPDATE posts SET media_url = $2, type = $3 WHERE id = $1`, [
-      postId,
-      parsed.data.mediaUrl,
-      postType,
-    ]);
-  }
+        postType,
+      ]);
+    }
 
-  const updated = await query(
-    `UPDATE live_sessions
-     SET status = 'live', media_url = $2, post_id = $3, started_at = COALESCE(started_at, NOW())
-     WHERE id = $1
-     RETURNING *`,
-    [session.id, parsed.data.mediaUrl, postId],
-  );
+    return client.query(
+      `UPDATE live_sessions
+       SET status = 'live', media_url = $2, post_id = $3, started_at = COALESCE(started_at, NOW())
+       WHERE id = $1
+       RETURNING *`,
+      [session.id, parsed.data.mediaUrl, postId],
+    );
+  });
 
   const liveRow = await query(
     `SELECT s.*, u.name AS host_name, u.phone AS host_phone

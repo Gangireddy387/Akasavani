@@ -12,8 +12,9 @@ Playwright starts the Next.js dev server using `playwright.config.ts` unless one
 
 ## What is covered
 
-- Public landing and login page smoke checks
+- Public landing and sign-in page smoke checks
 - Redirect when visiting `/app` while logged out
+- CI runs this suite in the Playwright GitHub Actions job
 
 ## Full login flow
 

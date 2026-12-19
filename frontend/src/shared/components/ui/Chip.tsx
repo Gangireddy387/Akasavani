@@ -16,13 +16,16 @@ export function Chip({
   children,
   tone = "primary",
   className = "",
+  title,
 }: {
   children: ReactNode;
   tone?: ChipTone;
   className?: string;
+  title?: string;
 }) {
   return (
     <span
+      title={title}
       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[length:var(--fs-xs)] font-bold leading-none sm:px-2.5 sm:py-1 ${tones[tone]} ${className}`}
     >
       {children}

@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { api } from "@/shared/services/api-client";
+import type { Locale } from "@/shared/types/models";
 import {
   Banner,
   EmptyState,
@@ -83,6 +84,7 @@ function StationCard({
   playing,
   onListen,
   gardenHref,
+  locale,
 }: {
   title: string;
   meta: string;
@@ -91,6 +93,7 @@ function StationCard({
   playing?: boolean;
   onListen: () => void;
   gardenHref: string;
+  locale: Locale;
 }) {
   return (
     <article className={`radio-station tone-${tone} ${active ? "is-live" : ""}`}>
@@ -113,7 +116,7 @@ function StationCard({
             <span className="radio-listen-icon" aria-hidden>
               {active && playing ? "❚❚" : "▶"}
             </span>
-            {active && playing ? "Playing" : "Listen"}
+            {active && playing ? t(locale, "radioPlaying") : t(locale, "radioListen")}
           </button>
           <a
             className="radio-garden-link"
@@ -121,7 +124,7 @@ function StationCard({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Garden
+            {t(locale, "radioGarden")}
           </a>
         </div>
       </div>
@@ -175,7 +178,7 @@ export default function RadioPage() {
     }
     if (!token) {
       setHits([]);
-      setSearchError("Sign in to search live radio");
+      setSearchError(t(locale, "signInRadioSearch"));
       setSearching(false);
       return;
     }
@@ -190,7 +193,7 @@ export default function RadioPage() {
       } catch (err) {
         if (cancelled) return;
         setHits([]);
-        setSearchError(err instanceof Error ? err.message : "Search failed");
+        setSearchError(err instanceof Error ? err.message : t(locale, "searchFailed"));
       } finally {
         if (!cancelled) setSearching(false);
       }
@@ -200,7 +203,7 @@ export default function RadioPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query, token]);
+  }, [query, token, locale]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -216,10 +219,10 @@ export default function RadioPage() {
         .then(() => setIsPlaying(true))
         .catch(() => {
           setIsPlaying(false);
-          setLoadError("Tap play to start audio (browser blocked autoplay).");
+          setLoadError(t(locale, "autoplayBlocked"));
         });
     }
-  }, [playing]);
+  }, [playing, locale]);
 
   function playStation(next: Playing) {
     setPlaying(next);
@@ -236,7 +239,7 @@ export default function RadioPage() {
           setLoadError("");
         })
         .catch(() => {
-          setLoadError("Could not start this stream. Try another station.");
+          setLoadError(t(locale, "couldNotStartStream"));
         });
     } else {
       audio.pause();
@@ -288,12 +291,13 @@ export default function RadioPage() {
           placeholder={t(locale, "radioSearchHint")}
           aria-label={t(locale, "search")}
         />
-        <div className="radio-city-row" role="list" aria-label="South India cities">
+        <div className="radio-city-row" role="list" aria-label={t(locale, "indianCities")}>
           {SOUTH_RADIO_CITIES.map((city) => (
             <button
               key={city.label}
               type="button"
               className={`radio-city-chip ${query === city.query ? "is-on" : ""}`}
+              aria-pressed={query === city.query}
               onClick={() => setQuery(city.query)}
             >
               {city.label}
@@ -307,11 +311,11 @@ export default function RadioPage() {
       )}
 
       {query.trim().length >= 2 && (
-        <section className="mt-4" aria-label="Search results">
+        <section className="mt-4" aria-label={t(locale, "searchResults")}>
           <div className="radio-section-head">
             <h2 className="radio-section-title">{t(locale, "search")}</h2>
             <p className="radio-section-count">
-              {searching ? "…" : `${channelHits.length} stations`}
+              {searching ? "…" : `${channelHits.length} ${t(locale, "stationsCount")}`}
             </p>
           </div>
           {searching ? (
@@ -323,8 +327,8 @@ export default function RadioPage() {
           ) : channelHits.length === 0 ? (
             <EmptyState
               className="mt-2"
-              title="No stations found"
-              description="Try Hyderabad, Chennai, Kochi, or a station name."
+              title={t(locale, "noStationsFound")}
+              description={t(locale, "radioSearchEmpty")}
             />
           ) : (
             <div className="radio-grid mt-2">
@@ -334,7 +338,7 @@ export default function RadioPage() {
                   <StationCard
                     key={`${hit.id}-${hit.url}`}
                     title={hit.title}
-                    meta={hit.subtitle || "Live radio"}
+                    meta={hit.subtitle || t(locale, "liveRadio")}
                     tone="teal"
                     active={active}
                     playing={isPlaying}
@@ -343,6 +347,7 @@ export default function RadioPage() {
                       if (next) playStation(next);
                     }}
                     gardenHref={gardenOpenUrl(hit.url)}
+                    locale={locale}
                   />
                 );
               })}
@@ -351,18 +356,18 @@ export default function RadioPage() {
         </section>
       )}
 
-      <section className="mt-4" aria-label="South India radio">
+      <section className="mt-4" aria-label={t(locale, "featuredStations")}>
         <div className="radio-section-head">
           <div>
             <h2 className="radio-section-title">{t(locale, "radioPicks")}</h2>
             <p className="radio-section-sub">
-              Telangana · Andhra · Karnataka · Tamil Nadu · Kerala
+              Search any Indian city. Featured picks start with South India stations.
             </p>
           </div>
-          <p className="radio-section-count">{SOUTH_RADIO_PICKS.length} stations</p>
+          <p className="radio-section-count">{SOUTH_RADIO_PICKS.length} {t(locale, "stationsCount")}</p>
         </div>
 
-        <div className="radio-state-row" role="tablist" aria-label="South states">
+        <div className="radio-state-row" role="tablist" aria-label={t(locale, "featuredStates")}>
           <button
             type="button"
             role="tab"
@@ -370,7 +375,7 @@ export default function RadioPage() {
             className={`radio-state-chip ${stateFilter === "All" ? "is-on" : ""}`}
             onClick={() => setStateFilter("All")}
           >
-            All South
+            {t(locale, "allFeatured")}
           </button>
           {grouped.map((g) => (
             <button
@@ -406,6 +411,7 @@ export default function RadioPage() {
                     playing={isPlaying}
                     onListen={() => playStation(stationToPlaying(station))}
                     gardenHref={gardenOpenUrl(station.gardenPath)}
+                    locale={locale}
                   />
                 );
               })}
@@ -421,7 +427,7 @@ export default function RadioPage() {
         onPause={() => setIsPlaying(false)}
         onError={() => {
           setIsPlaying(false);
-          setLoadError("This stream is unavailable right now. Try another station.");
+          setLoadError(t(locale, "streamUnavailable"));
         }}
       />
 
@@ -442,7 +448,7 @@ export default function RadioPage() {
                 <div className="radio-now-copy">
                   <p className="radio-now-label">
                     <span className="radio-now-live-dot" aria-hidden />
-                    {isPlaying ? "Live now" : t(locale, "radioNowPlaying")}
+                    {isPlaying ? t(locale, "liveNow") : t(locale, "radioNowPlaying")}
                   </p>
                   <strong className="radio-now-title">{playing.title}</strong>
                   <p className="radio-now-sub">{playing.subtitle}</p>
@@ -452,7 +458,7 @@ export default function RadioPage() {
                     type="button"
                     className="radio-now-play"
                     onClick={togglePlay}
-                    aria-label={isPlaying ? "Pause" : "Play"}
+                    aria-label={isPlaying ? t(locale, "pause") : t(locale, "play")}
                   >
                     {isPlaying ? "❚❚" : "▶"}
                   </button>
@@ -460,9 +466,9 @@ export default function RadioPage() {
                     type="button"
                     className="radio-now-stop"
                     onClick={stopPlay}
-                    aria-label="Stop"
+                    aria-label={t(locale, "radioStop")}
                   >
-                    Stop
+                    {t(locale, "radioStop")}
                   </button>
                   <a
                     className="radio-now-open"
@@ -470,7 +476,7 @@ export default function RadioPage() {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Open
+                    {t(locale, "open")}
                   </a>
                 </div>
               </div>

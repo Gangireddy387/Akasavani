@@ -2,13 +2,15 @@
 
 import type { ReactNode } from "react";
 import { Button } from "./Button";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 
 export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = "Delete",
-  cancelLabel = "Cancel",
+  confirmLabel,
+  cancelLabel,
   danger = true,
   busy = false,
   onConfirm,
@@ -24,11 +26,12 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { locale } = useAuth();
   if (!open) return null;
 
   return (
     <div className="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
-      <button type="button" className="confirm-backdrop" aria-label="Close" onClick={onCancel} />
+      <button type="button" className="confirm-backdrop" aria-label={t(locale, "close")} onClick={onCancel} />
       <div className="confirm-panel glass">
         <h2 id="confirm-title" className="confirm-title">
           {title}
@@ -36,7 +39,7 @@ export function ConfirmDialog({
         <p className="confirm-message">{message}</p>
         <div className="confirm-actions">
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-            {cancelLabel}
+            {cancelLabel ?? t(locale, "cancel")}
           </Button>
           <Button
             type="button"
@@ -45,7 +48,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
           >
-            {busy ? "Working…" : confirmLabel}
+            {busy ? t(locale, "working") : (confirmLabel ?? t(locale, "delete"))}
           </Button>
         </div>
       </div>

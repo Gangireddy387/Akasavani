@@ -347,6 +347,12 @@
   margin-bottom: 0.45rem;
 }
 
+.load-more-bar {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0 0.25rem;
+}
+
 .notify-list {
   list-style: none;
   margin: 0;
@@ -415,6 +421,10 @@
   background: color-mix(in srgb, #1b5e20 85%, #000);
   padding: 0.12rem 0.4rem;
   border-radius: 999px !important;
+}
+
+.w2-reporter-badge--trusted {
+  background: color-mix(in srgb, #1565c0 88%, #000);
 }
 
 .w2-reporter-badge--rising {
@@ -486,6 +496,17 @@
   background: #fff;
   color: #0b3d2e;
   cursor: pointer;
+}
+
+.tip-sheet {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.tip-amount-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
 
 .circles-bulletin {
@@ -667,5 +688,32 @@
   margin-top: 0.35rem !important;
   padding-top: 0.45rem;
   border-top: 1px solid var(--outline);
+}
+
+.place-search .action-row {
+  align-items: flex-end;
+}
+
+.place-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.place-search-hit {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 0.55rem 0.7rem;
+  cursor: pointer;
+}
+
+.place-search-hit:hover {
+  border-color: var(--primary);
 }
 

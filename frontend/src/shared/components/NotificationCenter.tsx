@@ -1,19 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type NotificationItem } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { Button } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
 
 export function NotificationCenter() {
-  const { token } = useAuth();
+  const { token, locale } = useAuth();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const nextCursorRef = useRef<string | null>(null);
+  const loadedExtraRef = useRef(false);
 
   const { data: notifyData, refetch: refetchNotifications } = useApiQuery(
     token ? `notifications:${token}` : null,
@@ -23,8 +28,20 @@ export function NotificationCenter() {
 
   useEffect(() => {
     if (!notifyData) return;
-    setItems(notifyData.notifications);
     setUnread(notifyData.unreadCount);
+    if (!loadedExtraRef.current) {
+      setItems(notifyData.notifications);
+      nextCursorRef.current = notifyData.nextCursor || null;
+      setHasMore(Boolean(notifyData.hasMore && notifyData.nextCursor));
+      return;
+    }
+    setItems((prev) => {
+      const firstIds = new Set(notifyData.notifications.map((n) => n.id));
+      return [
+        ...notifyData.notifications,
+        ...prev.filter((n) => !firstIds.has(n.id)),
+      ];
+    });
   }, [notifyData]);
 
   const load = useCallback(async () => {
@@ -41,7 +58,7 @@ export function NotificationCenter() {
     function onNew(e: Event) {
       const n = (e as CustomEvent<NotificationItem>).detail;
       if (!n?.id) return;
-      setItems((prev) => [n, ...prev.filter((x) => x.id !== n.id)].slice(0, 60));
+      setItems((prev) => [n, ...prev.filter((x) => x.id !== n.id)]);
       setUnread((c) => c + 1);
     }
     window.addEventListener("akasavani-notification", onNew);
@@ -54,6 +71,30 @@ export function NotificationCenter() {
   async function openPanel() {
     setOpen((v) => !v);
     if (!open) await load();
+  }
+
+  async function loadMore() {
+    const cursor = nextCursorRef.current;
+    if (!token || !cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const data = await api.notifications(
+        token,
+        `?cursor=${encodeURIComponent(cursor)}`,
+      );
+      loadedExtraRef.current = true;
+      setItems((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        return [...prev, ...data.notifications.filter((n) => !seen.has(n.id))];
+      });
+      nextCursorRef.current = data.nextCursor || null;
+      setHasMore(Boolean(data.hasMore && data.nextCursor));
+      setUnread(data.unreadCount);
+    } catch {
+      /* keep current list */
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
   async function markAll() {
@@ -89,7 +130,7 @@ export function NotificationCenter() {
       <button
         type="button"
         className="notify-bell"
-        aria-label="Notifications"
+        aria-label={t(locale, "notifications")}
         aria-expanded={open}
         onClick={() => void openPanel()}
       >
@@ -97,15 +138,15 @@ export function NotificationCenter() {
         {unread > 0 && <em>{unread > 9 ? "9+" : unread}</em>}
       </button>
       {open && (
-        <div className="notify-panel" role="dialog" aria-label="Notifications">
+        <div className="notify-panel" role="dialog" aria-label={t(locale, "notifications")}>
           <div className="notify-panel-head">
-            <strong>Notifications</strong>
+            <strong>{t(locale, "notifications")}</strong>
             <Button type="button" size="sm" variant="ghost" disabled={busy || unread === 0} onClick={() => void markAll()}>
-              Mark all read
+              {t(locale, "markAllRead")}
             </Button>
           </div>
           {items.length === 0 ? (
-            <p className="meta notify-empty">No notifications yet</p>
+            <p className="meta notify-empty">{t(locale, "noNotifications")}</p>
           ) : (
             <ul className="notify-list">
               {items.map((n) => (
@@ -118,9 +159,9 @@ export function NotificationCenter() {
                     onClick={() => void openItem(n)}
                   >
                     {n.kind === "digest" ? (
-                      <em className="notify-kind">District digest</em>
+                      <em className="notify-kind">{t(locale, "districtDigest")}</em>
                     ) : n.kind === "danger" ? (
-                      <em className="notify-kind notify-kind--urgent">Urgent</em>
+                      <em className="notify-kind notify-kind--urgent">{t(locale, "urgent")}</em>
                     ) : null}
                     <strong>{n.title}</strong>
                     {n.body ? <span>{n.body}</span> : null}
@@ -129,6 +170,19 @@ export function NotificationCenter() {
                 </li>
               ))}
             </ul>
+          )}
+          {hasMore && (
+            <div className="load-more-bar">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+              >
+                {loadingMore ? t(locale, "loading") : t(locale, "loadMore")}
+              </Button>
+            </div>
           )}
         </div>
       )}

@@ -65,17 +65,23 @@ NEXT_PUBLIC_API_URL=http://localhost:5000/api
 # NEXT_PUBLIC_CDN_URL=https://cdn.example.com
 ```
 
-Optional TURN (improves video calls / live behind strict NATs) — set matching values on backend and `NEXT_PUBLIC_TURN_*` on frontend.
+TURN is required for reliable live video and calls on many mobile networks. Set `TURN_URLS` plus either `TURN_SECRET` (coturn REST) or `TURN_USERNAME` / `TURN_CREDENTIAL` on the backend. The browser fetches ICE servers from the authenticated `/api/webrtc/ice` endpoint.
+
+Behind a reverse proxy, set `TRUST_PROXY` to the hop count (production defaults to `1`) so rate limits see the real client IP. Redis-backed rate limits fail closed if Redis errors.
+
+The frontend links `/manifest.json` and registers a service worker for install, offline shell, and Web Push. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the backend (`npx web-push generate-vapid-keys`) so closed-app notifications can be delivered.
 
 ## Features
 
-- **Feed** — local news swipe, photos/video, live & press meet, WhatsApp share, verified badges, UPI tips  
+- **Feed** — local news swipe, photos/video, live & press meet, WhatsApp share, trusted and verified badges, UPI tips  
 - **Chat** — DMs, groups, voice notes, attachments, view once, 1:1 video  
 - **Jobs / Events / Civic / Alerts / Classifieds** — local boards + urgent alerts + marketplace  
 - **Circles** — communities + ward/panchayat bulletins  
 - **Notifications** — in-app bell + district alert pushes  
-- **Admin** — approvals, people filters, role requests  
-- **Auth** — email + password / OTP via SendGrid; role requests at register  
+- **Admin** — desk for jobs, live, reports, members, civic, alerts, classifieds, circles, chat, bans, and audit; admin sign-in uses an email MFA code  
+- **Auth** — email + password (min 8), email OTP, phone OTP, forgot password; access token stays in memory with an HttpOnly refresh cookie  
+- **Location** — GPS plus place search for district, mandal, and village  
+- **Safety** — block, report reasons, appeals, community guidelines, and privacy pages  
 
 
 
@@ -90,7 +96,7 @@ docker compose up --build
 - API: http://localhost:5000 (`/api/health`)  
 - Postgres: `localhost:5432` · Redis: `localhost:6379`  
 
-Compose defaults: `PROTECT_UPLOADS=true`, `CORS_ALLOW_NO_ORIGIN=false`. Always override `JWT_SECRET` (and DB password) before any shared use. When `REDIS_URL` is set, Socket.IO uses the Redis adapter for multi-instance fan-out.
+Compose defaults: `PROTECT_UPLOADS=true`, `CORS_ALLOW_NO_ORIGIN=false`. Always override `JWT_SECRET` (and DB password) before any shared use. When `REDIS_URL` is set, Socket.IO uses the Redis adapter for multi-instance fan-out, revoked access tokens are stored in Redis, and live publisher maps are shared across instances. District digest flushes use a Postgres advisory lock so only one process sends each batch.
 
 ## Production checklist
 
@@ -112,6 +118,7 @@ Before going live:
 6. Use a managed Postgres and reverse proxy (HTTPS)  
 7. Public list APIs (jobs/events/civic/alerts/classifieds) are rate-limited (~60 GET/min/IP in production)  
 8. Point your LB at `/api/health` (ready) and `/api/health/live` (alive); health routes skip the global API rate limit  
+9. Schedule `pg_dump` backups (`docs/ops/BACKUP_RESTORE.md`) and set `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` for error tracking  
 
 ## Scripts
 
@@ -124,4 +131,6 @@ Before going live:
 | `npm run build` | frontend or backend | Production build |
 | `npm test` | backend | Vitest unit tests |
 | `npm run db:backup` | backend (Windows) | `pg_dump` via docs/ops scripts |
+| `bash ../docs/ops/scripts/backup-db.sh` | backend (Linux/macOS) | `pg_dump` via docs/ops scripts |
+| `npm run test:e2e` | frontend | Playwright smoke for landing, login, and logged-out `/app` |
 | `docker compose up --build` | repo root | Postgres + Redis + API + Web |

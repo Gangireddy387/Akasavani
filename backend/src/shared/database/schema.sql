@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS users (
   verified      BOOLEAN NOT NULL DEFAULT FALSE,
   trust_score   INTEGER NOT NULL DEFAULT 0,
   verified_locked BOOLEAN NOT NULL DEFAULT FALSE,
+  banned        BOOLEAN NOT NULL DEFAULT FALSE,
+  banned_reason TEXT,
+  banned_at     TIMESTAMPTZ,
   role          TEXT NOT NULL DEFAULT 'citizen',
   requested_role       TEXT,
   role_status          TEXT NOT NULL DEFAULT 'none',
@@ -44,6 +47,15 @@ CREATE TABLE IF NOT EXISTS email_otps (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS phone_otps (
+  phone       TEXT PRIMARY KEY,
+  code_hash   TEXT NOT NULL,
+  purpose     TEXT NOT NULL,
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_theme TEXT NOT NULL DEFAULT 'leaf';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_people_scope TEXT NOT NULL DEFAULT 'village';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_message_privacy TEXT NOT NULL DEFAULT 'everyone';
@@ -60,7 +72,9 @@ CREATE TABLE IF NOT EXISTS circles (
   cover_url     TEXT,
   member_count  INTEGER NOT NULL DEFAULT 0,
   verified      BOOLEAN NOT NULL DEFAULT FALSE,
-  region        TEXT NOT NULL DEFAULT ''
+  hidden        BOOLEAN NOT NULL DEFAULT FALSE,
+  region        TEXT NOT NULL DEFAULT '',
+  owner_id      TEXT REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS user_circles (
@@ -126,6 +140,15 @@ CREATE TABLE IF NOT EXISTS jobs (
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS job_applications (
+  id          TEXT PRIMARY KEY,
+  job_id      TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  note        TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (job_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id            TEXT PRIMARY KEY,
   title         TEXT NOT NULL,
@@ -158,6 +181,21 @@ CREATE TABLE IF NOT EXISTS civic_reports (
   status       TEXT NOT NULL DEFAULT 'open',
   created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS civic_report_updates (
+  id          TEXT PRIMARY KEY,
+  report_id   TEXT NOT NULL REFERENCES civic_reports(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL DEFAULT 'note',
+  body        TEXT NOT NULL DEFAULT '',
+  media_url   TEXT,
+  media_urls  JSONB NOT NULL DEFAULT '[]'::jsonb,
+  status      TEXT,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS civic_report_updates_report_idx
+  ON civic_report_updates (report_id, created_at ASC);
 
 CREATE TABLE IF NOT EXISTS live_sessions (
   id              TEXT PRIMARY KEY,
@@ -267,3 +305,115 @@ CREATE INDEX IF NOT EXISTS idx_live_sessions_host ON live_sessions(host_id);
 CREATE INDEX IF NOT EXISTS idx_live_sessions_scheduled ON live_sessions(scheduled_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversation_members_user ON conversation_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL DEFAULT '',
+  href        TEXT,
+  kind        TEXT NOT NULL DEFAULT 'info',
+  read_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint    TEXT NOT NULL UNIQUE,
+  p256dh      TEXT NOT NULL,
+  auth        TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
+
+ALTER TABLE local_alerts ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS message_reports (
+  id          TEXT PRIMARY KEY,
+  message_id  TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT NOT NULL DEFAULT 'spam',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (message_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS message_reports_created_idx
+  ON message_reports (created_at DESC);
+
+CREATE TABLE IF NOT EXISTS admin_mfa_challenges (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS admin_mfa_challenges_user_idx
+  ON admin_mfa_challenges (user_id);
+
+CREATE TABLE IF NOT EXISTS alert_reports (
+  id          TEXT PRIMARY KEY,
+  alert_id    TEXT NOT NULL REFERENCES local_alerts(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (alert_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS alert_reports_alert_idx
+  ON alert_reports (alert_id, created_at DESC);
+
+ALTER TABLE events ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS event_rsvps (
+  event_id    TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status      TEXT NOT NULL CHECK (status IN ('going', 'maybe')),
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (event_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_rsvps_event_idx ON event_rsvps (event_id, status);
+
+CREATE TABLE IF NOT EXISTS event_reports (
+  id          TEXT PRIMARY KEY,
+  event_id    TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason      TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (event_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_reports_event_idx
+  ON event_reports (event_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_follows (
+  follower_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  followee_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (follower_id, followee_id),
+  CHECK (follower_id <> followee_id)
+);
+
+CREATE INDEX IF NOT EXISTS user_follows_followee_idx
+  ON user_follows (followee_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS post_views (
+  post_id   TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id   TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  viewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS post_views_user_idx
+  ON post_views (user_id, viewed_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_posts_fts_simple
+  ON posts USING GIN (
+    to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(body, ''))
+  );

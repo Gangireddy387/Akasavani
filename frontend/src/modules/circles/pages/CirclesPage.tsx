@@ -2,17 +2,20 @@
 
 import "@/styles/06-circles.css";
 
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, type Circle, type Post } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t } from "@/shared/i18n/translations";
+import { t, tf } from "@/shared/i18n/translations";
 import { canCreateCircle } from "@/shared/utils/roles";
+import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import type { Locale } from "@/shared/types/models";
 import {
   Banner,
   Button,
   ConfirmDialog,
   EmptyState,
+  LoadMoreBar,
   PageHeader,
   Panel,
   SearchField,
@@ -22,20 +25,13 @@ import {
   TextField,
 } from "@/shared/components/ui";
 
-const CATEGORIES = [
-  { value: "", label: "All" },
-  { value: "community", label: "Community" },
-  { value: "party", label: "Party" },
-  { value: "civic", label: "Civic" },
-  { value: "ward", label: "Ward / Panchayat" },
-];
-
-const CREATE_CATEGORIES = [
-  { value: "community", label: "Community" },
-  { value: "party", label: "Party" },
-  { value: "civic", label: "Civic" },
-  { value: "ward", label: "Ward / Panchayat" },
-];
+function circleCategoryLabel(locale: Locale, category: string) {
+  if (category === "ward") return t(locale, "wardPanchayat");
+  if (category === "community" || category === "party" || category === "civic") {
+    return t(locale, category);
+  }
+  return category;
+}
 
 function categoryTone(category: string) {
   switch (category) {
@@ -53,6 +49,14 @@ function categoryTone(category: string) {
 export default function CirclesPage() {
   const { token, user, locale, refresh } = useAuth();
   const district = user?.location.district;
+  const categories = [
+    { value: "", label: t(locale, "all") },
+    { value: "community", label: t(locale, "community") },
+    { value: "party", label: t(locale, "party") },
+    { value: "civic", label: t(locale, "civic") },
+    { value: "ward", label: t(locale, "wardPanchayat") },
+  ];
+  const createCategories = categories.filter((c) => c.value);
   const [circles, setCircles] = useState<Circle[]>([]);
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("");
@@ -62,7 +66,15 @@ export default function CirclesPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [postsByCircle, setPostsByCircle] = useState<Record<string, Post[]>>({});
+  const [postsHasMore, setPostsHasMore] = useState<Record<string, boolean>>({});
+  const [postsCursorByCircle, setPostsCursorByCircle] = useState<Record<string, string | null>>(
+    {},
+  );
   const [postsLoadingId, setPostsLoadingId] = useState<string | null>(null);
+  const [postsLoadingMoreId, setPostsLoadingMoreId] = useState<string | null>(null);
+  const [hasMoreCircles, setHasMoreCircles] = useState(false);
+  const [loadingMoreCircles, setLoadingMoreCircles] = useState(false);
+  const nextCirclesCursorRef = useRef<string | null>(null);
   const [leaveTarget, setLeaveTarget] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -86,7 +98,7 @@ export default function CirclesPage() {
   const defaultRegion = place;
 
   const circlesQueryKey = district
-    ? `circles:${district}:${appliedQ}:${appliedCategory}`
+    ? `circles:${district}:${appliedQ}:${appliedCategory}:${scope}`
     : null;
   const {
     data: circlesData,
@@ -100,6 +112,7 @@ export default function CirclesPage() {
       params.set("district", district!);
       if (appliedQ.trim()) params.set("q", appliedQ.trim());
       if (appliedCategory) params.set("category", appliedCategory);
+      if (scope === "joined") params.set("joined", "1");
       return api.circles(token, `?${params}`);
     },
     { enabled: Boolean(district) },
@@ -109,6 +122,8 @@ export default function CirclesPage() {
 
   useEffect(() => {
     setCircles(district ? circlesData?.circles ?? [] : []);
+    nextCirclesCursorRef.current = circlesData?.nextCursor || null;
+    setHasMoreCircles(Boolean(circlesData?.hasMore && circlesData?.nextCursor));
   }, [district, circlesData]);
 
   useEffect(() => {
@@ -145,11 +160,33 @@ export default function CirclesPage() {
     if (!createRegion && defaultRegion) setCreateRegion(defaultRegion);
   }, [defaultRegion, createRegion]);
 
-  const visible = useMemo(() => {
-    if (scope !== "joined") return circles;
-    const ids = new Set(user?.joinedCircleIds || []);
-    return circles.filter((c) => ids.has(c.id));
-  }, [circles, scope, user?.joinedCircleIds]);
+  const visible = circles;
+
+  async function loadMoreCircles() {
+    const cursor = nextCirclesCursorRef.current;
+    if (!district || !cursor || loadingMoreCircles) return;
+    setLoadingMoreCircles(true);
+    setError("");
+    try {
+      const params = new URLSearchParams();
+      params.set("district", district);
+      if (appliedQ.trim()) params.set("q", appliedQ.trim());
+      if (appliedCategory) params.set("category", appliedCategory);
+      if (scope === "joined") params.set("joined", "1");
+      params.set("cursor", cursor);
+      const data = await api.circles(token, `?${params}`);
+      setCircles((prev) => {
+        const seen = new Set(prev.map((c) => c.id));
+        return [...prev, ...data.circles.filter((c) => !seen.has(c.id))];
+      });
+      nextCirclesCursorRef.current = data.nextCursor || null;
+      setHasMoreCircles(Boolean(data.hasMore && data.nextCursor));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadPosts"));
+    } finally {
+      setLoadingMoreCircles(false);
+    }
+  }
 
   const joinedCount = user?.joinedCircleIds.length || 0;
 
@@ -158,7 +195,7 @@ export default function CirclesPage() {
     const joined = user?.joinedCircleIds.includes(id);
     if (joined) {
       const circle = circles.find((c) => c.id === id);
-      setLeaveTarget({ id, name: circle?.name || "this circle" });
+      setLeaveTarget({ id, name: circle?.name || t(locale, "thisCircle") });
       return;
     }
     await confirmToggle(id);
@@ -174,9 +211,9 @@ export default function CirclesPage() {
       const res = await api.joinCircle(token, id);
       await refresh();
       await load();
-      setStatus(res.joined ? "Joined circle" : "Left circle");
+      setStatus(res.joined ? t(locale, "joinedCircle") : t(locale, "leftCircle"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update membership");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotUpdateMembership"));
     } finally {
       setBusyId(null);
     }
@@ -192,24 +229,64 @@ export default function CirclesPage() {
     setPostsLoadingId(id);
     try {
       if (!token) {
-        setError("Sign in to view circle posts");
+        setError(t(locale, "signInCirclePosts"));
+        setOpenId(null);
+        return;
+      }
+      if (!user?.joinedCircleIds.includes(id)) {
+        setError(t(locale, "joinCircleToSee"));
         setOpenId(null);
         return;
       }
       const data = await api.circlePosts(token, id);
       setPostsByCircle((prev) => ({ ...prev, [id]: data.posts }));
+      setPostsCursorByCircle((prev) => ({ ...prev, [id]: data.nextCursor || null }));
+      setPostsHasMore((prev) => ({
+        ...prev,
+        [id]: Boolean(data.hasMore && data.nextCursor),
+      }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load posts");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadPosts"));
       setOpenId(null);
     } finally {
       setPostsLoadingId(null);
     }
   }
 
+  async function loadMorePosts(circleId: string) {
+    const cursor = postsCursorByCircle[circleId];
+    if (!token || !cursor || postsLoadingMoreId) return;
+    setPostsLoadingMoreId(circleId);
+    try {
+      const data = await api.circlePosts(
+        token,
+        circleId,
+        `?cursor=${encodeURIComponent(cursor)}`,
+      );
+      setPostsByCircle((prev) => {
+        const existing = prev[circleId] || [];
+        const seen = new Set(existing.map((p) => p.id));
+        return {
+          ...prev,
+          [circleId]: [...existing, ...data.posts.filter((p) => !seen.has(p.id))],
+        };
+      });
+      setPostsCursorByCircle((prev) => ({ ...prev, [circleId]: data.nextCursor || null }));
+      setPostsHasMore((prev) => ({
+        ...prev,
+        [circleId]: Boolean(data.hasMore && data.nextCursor),
+      }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadPosts"));
+    } finally {
+      setPostsLoadingMoreId(null);
+    }
+  }
+
   async function submitBulletin(circleId: string) {
     if (!token || !canCreate || bulletinBusy) return;
     if (bulletinTitle.trim().length < 3 || bulletinBody.trim().length < 3) {
-      setError("Bulletin needs a title and short update");
+      setError(t(locale, "bulletinNeedTitle"));
       return;
     }
     setBulletinBusy(true);
@@ -227,9 +304,9 @@ export default function CirclesPage() {
       }));
       setBulletinTitle("");
       setBulletinBody("");
-      setStatus("Bulletin posted to this circle");
+      setStatus(t(locale, "bulletinPosted"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not post bulletin");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotPostBulletin"));
     } finally {
       setBulletinBusy(false);
     }
@@ -256,9 +333,9 @@ export default function CirclesPage() {
       setCreateRegion(defaultRegion);
       setCreateOpen(false);
       setScope("joined");
-      setStatus(`Created “${circle.name}” — you joined it automatically.`);
+      setStatus(tf(locale, "circleCreatedJoined", { name: circle.name }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create circle");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotCreateCircle"));
     } finally {
       setCreating(false);
     }
@@ -268,7 +345,7 @@ export default function CirclesPage() {
     <div className="page-stack circles-page service-board">
       <PageHeader
         title={t(locale, "circles")}
-        subtitle="Follow parties, civic groups, and local communities near you."
+        subtitle={t(locale, "circlesSubtitle")}
         actions={
           canCreate ? (
             <Button
@@ -277,13 +354,13 @@ export default function CirclesPage() {
               variant={createOpen ? "tonal" : "primary"}
               onClick={() => setCreateOpen((v) => !v)}
             >
-              {createOpen ? "Cancel" : "+ Create circle"}
+              {createOpen ? t(locale, "cancel") : t(locale, "createCircle")}
             </Button>
           ) : undefined
         }
         toolbar={
           <div className="circles-toolbar service-board-toolbar">
-            <div className="circles-scope" role="tablist" aria-label="Circle list">
+            <div className="circles-scope" role="tablist" aria-label={t(locale, "circleList")}>
               <button
                 type="button"
                 role="tab"
@@ -291,7 +368,7 @@ export default function CirclesPage() {
                 className={`circles-scope-btn ${scope === "all" ? "is-active" : ""}`}
                 onClick={() => setScope("all")}
               >
-                Discover
+                {t(locale, "discover")}
                 <em>{circles.length}</em>
               </button>
               <button
@@ -301,7 +378,7 @@ export default function CirclesPage() {
                 className={`circles-scope-btn ${scope === "joined" ? "is-active" : ""}`}
                 onClick={() => setScope("joined")}
               >
-                Joined
+                {t(locale, "joined")}
                 <em>{joinedCount}</em>
               </button>
             </div>
@@ -311,11 +388,11 @@ export default function CirclesPage() {
                 value={q}
                 onChange={setQ}
                 onSearch={() => void load(q, category)}
-                placeholder="Search by name or region"
+                placeholder={t(locale, "searchCircles")}
               />
             </div>
-            <div className="circles-chips" role="group" aria-label="Filter by type">
-              {CATEGORIES.map((c) => (
+            <div className="circles-chips" role="group" aria-label={t(locale, "filterByType")}>
+              {categories.map((c) => (
                 <button
                   key={c.value || "all"}
                   type="button"
@@ -331,9 +408,11 @@ export default function CirclesPage() {
             </div>
             <p className="meta service-board-count">
               {loading
-                ? "Loading…"
-                : `${visible.length} circle${visible.length === 1 ? "" : "s"}`}
-              {scope === "joined" ? " · joined by you" : place ? ` · ${place}` : ""}
+                ? t(locale, "loading")
+                : `${visible.length} ${
+                    visible.length === 1 ? t(locale, "circleOne") : t(locale, "circleMany")
+                  }`}
+              {scope === "joined" ? ` · ${t(locale, "joinedByYou")}` : place ? ` · ${place}` : ""}
             </p>
           </div>
         }
@@ -343,35 +422,35 @@ export default function CirclesPage() {
         <Panel className="circles-create">
           <div className="circles-create-head">
             <div>
-              <h2 className="section-label">New circle</h2>
+              <h2 className="section-label">{t(locale, "newCircle")}</h2>
               <p className="meta !mt-1">
-                Name it clearly so people near {place || "you"} can find and join it.
+                {tf(locale, "newCircleHint", { place: place || t(locale, "you") })}
               </p>
             </div>
           </div>
           <form className="circles-create-form" onSubmit={(e) => void submitCreate(e)}>
             <TextField
-              label="Circle name"
+              label={t(locale, "circleName")}
               value={createName}
               onChange={(e) => setCreateName(e.target.value)}
-              placeholder="e.g. Tenali Civic Watch"
+              placeholder={t(locale, "circleNamePlaceholder")}
               maxLength={80}
               required
             />
             <TextArea
-              label="About this circle"
+              label={t(locale, "aboutThisCircle")}
               value={createDescription}
               onChange={(e) => setCreateDescription(e.target.value)}
-              placeholder="Who it is for and what members will see…"
+              placeholder={t(locale, "aboutCirclePlaceholder")}
               rows={3}
               maxLength={400}
               required
             />
             <div className="circles-create-row">
               <div>
-                <p className="field-label">Type</p>
-                <div className="circles-chips" role="group" aria-label="Circle type">
-                  {CREATE_CATEGORIES.map((c) => (
+                <p className="field-label">{t(locale, "type")}</p>
+                <div className="circles-chips" role="group" aria-label={t(locale, "circleType")}>
+                  {createCategories.map((c) => (
                     <button
                       key={c.value}
                       type="button"
@@ -384,19 +463,19 @@ export default function CirclesPage() {
                 </div>
               </div>
               <TextField
-                label="Region"
+                label={t(locale, "region")}
                 value={createRegion}
                 onChange={(e) => setCreateRegion(e.target.value)}
-                placeholder={defaultRegion || "Village, district"}
+                placeholder={defaultRegion || t(locale, "villageDistrict")}
                 maxLength={120}
               />
             </div>
             <div className="circles-create-actions">
               <Button type="button" size="sm" variant="ghost" onClick={() => setCreateOpen(false)}>
-                Cancel
+                {t(locale, "cancel")}
               </Button>
               <Button type="submit" size="sm" variant="primary" disabled={creating}>
-                {creating ? "Creating…" : "Create & join"}
+                {creating ? t(locale, "creating") : t(locale, "createAndJoin")}
               </Button>
             </div>
           </form>
@@ -404,17 +483,19 @@ export default function CirclesPage() {
       )}
 
       {error && (
-        <Banner tone="danger" size="sm" title="Circles">
+        <Banner tone="danger" size="sm" title={t(locale, "circles")}>
           {error}
         </Banner>
       )}
       {status && (
-        <Banner tone="success" size="sm" title="Circles">
+        <Banner tone="success" size="sm" title={t(locale, "circles")}>
           {status}
         </Banner>
       )}
 
-      {loading ? (
+      {user && !district ? (
+        <MissingDistrictPrompt locale={locale} />
+      ) : loading ? (
         <div className="circles-grid" aria-busy>
           {[0, 1, 2].map((i) => (
             <article key={i} className="circles-card glass">
@@ -435,15 +516,20 @@ export default function CirclesPage() {
               <article key={circle.id} className={`circles-card glass ${joined ? "is-joined" : ""}`}>
                 <div className="circles-card-top">
                   <span className={`circles-type ${categoryTone(circle.category)}`}>
-                    {circle.category}
+                    {circleCategoryLabel(locale, circle.category)}
                   </span>
-                  {circle.verified && <span className="circles-verified">Verified</span>}
+                  {circle.verified && (
+                    <span className="circles-verified">{t(locale, "officialCircle")}</span>
+                  )}
                   <span className="circles-members">
-                    {circle.memberCount.toLocaleString()} members
+                    {circle.memberCount.toLocaleString()} {t(locale, "membersCount")}
                   </span>
                 </div>
                 <h2 className="circles-card-title">{circle.name}</h2>
-                <p className="circles-card-region">{circle.region || "Local area"}</p>
+                <p className="circles-card-region">{circle.region || t(locale, "localArea")}</p>
+                {circle.ownerId && user?.id === circle.ownerId && (
+                  <p className="meta !mt-0">{t(locale, "youOwnCircle")}</p>
+                )}
                 <p className="circles-card-body">{circle.description}</p>
                 <div className="circles-card-actions">
                   <Button
@@ -453,40 +539,49 @@ export default function CirclesPage() {
                     onClick={() => void toggle(circle.id)}
                   >
                     {busyId === circle.id ? (
-                      <Spinner size="sm" label="Updating" />
+                      <Spinner size="sm" label={t(locale, "updating")} />
                     ) : joined ? (
                       t(locale, "joined")
                     ) : (
                       t(locale, "join")
                     )}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => void togglePosts(circle.id)}>
-                    {isOpen ? "Hide updates" : "Recent updates"}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!joined}
+                    onClick={() => void togglePosts(circle.id)}
+                  >
+                    {isOpen
+                      ? t(locale, "hideUpdates")
+                      : joined
+                        ? t(locale, "recentUpdates")
+                        : t(locale, "joinToSeeUpdates")}
                   </Button>
                 </div>
                 {isOpen && (
                   <div className="circles-posts">
-                    {canCreate && (
+                    {canCreate && joined && (
                       <div className="circles-bulletin">
                         <p className="meta !mt-0">
                           {circle.category === "ward"
-                            ? "Ward / panchayat bulletin"
-                            : "Post an update to this circle"}
+                            ? t(locale, "wardBulletin")
+                            : t(locale, "postCircleUpdate")}
                         </p>
                         <TextField
                           size="sm"
-                          label="Title"
+                          label={t(locale, "title")}
                           value={bulletinTitle}
                           onChange={(e) => setBulletinTitle(e.target.value)}
-                          placeholder="Today’s notice"
+                          placeholder={t(locale, "todaysNotice")}
                         />
                         <TextArea
                           size="sm"
-                          label="Update"
+                          label={t(locale, "update")}
                           value={bulletinBody}
                           onChange={(e) => setBulletinBody(e.target.value)}
                           rows={2}
-                          placeholder="Short update for members"
+                          placeholder={t(locale, "shortUpdateMembers")}
                         />
                         <Button
                           type="button"
@@ -495,42 +590,50 @@ export default function CirclesPage() {
                           disabled={bulletinBusy}
                           onClick={() => void submitBulletin(circle.id)}
                         >
-                          {bulletinBusy ? "Posting…" : "Post bulletin"}
+                          {bulletinBusy ? t(locale, "posting") : t(locale, "postBulletin")}
                         </Button>
                       </div>
                     )}
                     {postsLoadingId === circle.id ? (
                       <div className="circles-posts-loading">
-                        <Spinner size="sm" label="Loading updates" />
+                        <Spinner size="sm" label={t(locale, "loadingUpdates")} />
                       </div>
                     ) : posts.length === 0 ? (
-                      <p className="meta">No updates in this circle yet.</p>
+                      <p className="meta">{t(locale, "noCircleUpdates")}</p>
                     ) : (
-                      posts.map((p) => (
-                        <div key={p.id} className="circles-post-row">
-                          {p.mediaUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={p.mediaUrl}
-                              alt=""
-                              className="circles-post-thumb"
-                            />
-                          ) : null}
-                          <div className="min-w-0 flex-1">
-                            <p className="circles-post-title">{p.title}</p>
-                            {p.body ? (
-                              <p className="meta !mt-0 line-clamp-2">{p.body}</p>
+                      <>
+                        {posts.map((p) => (
+                          <div key={p.id} className="circles-post-row">
+                            {p.mediaUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={p.mediaUrl}
+                                alt=""
+                                className="circles-post-thumb"
+                              />
                             ) : null}
-                            <p className="meta !mt-0">
-                              {p.author?.name || "Member"} ·{" "}
-                              {new Date(p.createdAt).toLocaleString(undefined, {
-                                day: "2-digit",
-                                month: "short",
-                              })}
-                            </p>
+                            <div className="min-w-0 flex-1">
+                              <p className="circles-post-title">{p.title}</p>
+                              {p.body ? (
+                                <p className="meta !mt-0 line-clamp-2">{p.body}</p>
+                              ) : null}
+                              <p className="meta !mt-0">
+                                {p.author?.name || t(locale, "member")} ·{" "}
+                                {new Date(p.createdAt).toLocaleString(undefined, {
+                                  day: "2-digit",
+                                  month: "short",
+                                })}
+                              </p>
+                            </div>
                           </div>
-                        </div>
-                      ))
+                        ))}
+                        <LoadMoreBar
+                          hasMore={Boolean(postsHasMore[circle.id])}
+                          loading={postsLoadingMoreId === circle.id}
+                          onLoadMore={() => void loadMorePosts(circle.id)}
+                          locale={locale}
+                        />
+                      </>
                     )}
                   </div>
                 )}
@@ -538,31 +641,40 @@ export default function CirclesPage() {
             );
           })}
         </div>
-      ) : (
+      ) : null}
+      {!loading && visible.length > 0 ? (
+        <LoadMoreBar
+          hasMore={hasMoreCircles}
+          loading={loadingMoreCircles}
+          onLoadMore={() => void loadMoreCircles()}
+          locale={locale}
+        />
+      ) : null}
+      {!loading && visible.length === 0 ? (
         <EmptyState
           className="circles-empty glass"
           title={
             scope === "joined"
-              ? "You haven’t joined a circle yet"
+              ? t(locale, "noJoinedCircles")
               : q || category
-                ? "No circles match your filters"
-                : "No circles here yet"
+                ? t(locale, "noCirclesMatch")
+                : t(locale, "noCirclesYet")
           }
           description={
             scope === "joined"
-              ? "Browse Discover and join a party, community, or civic circle near you."
+              ? t(locale, "noJoinedCirclesHint")
               : canCreate
-                ? "Create the first circle for your party, community, or civic group."
-                : "When a politician or reporter creates a circle in your area, it will show up here for you to join."
+                ? t(locale, "createFirstCircle")
+                : t(locale, "circlesAppearHint")
           }
           action={
             scope === "joined" ? (
               <Button type="button" size="sm" variant="primary" onClick={() => setScope("all")}>
-                Browse Discover
+                {t(locale, "browseDiscover")}
               </Button>
             ) : canCreate ? (
               <Button type="button" size="sm" variant="primary" onClick={() => setCreateOpen(true)}>
-                + Create circle
+                {t(locale, "createCircle")}
               </Button>
             ) : (
               <Button
@@ -575,12 +687,12 @@ export default function CirclesPage() {
                   void load("", "");
                 }}
               >
-                Clear filters
+                {t(locale, "clearFilters")}
               </Button>
             )
           }
         />
-      )}
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(leaveTarget)}

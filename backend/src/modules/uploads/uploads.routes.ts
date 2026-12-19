@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -6,6 +6,13 @@ import multer from "multer";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  chatSniffAllowed,
+  claimedMimeMatches,
+  mediaSniffAllowed,
+  readUploadHead,
+  sniffUpload,
+} from "../../shared/security/fileMagic.js";
 import { publicMediaUrl } from "../../shared/security/mediaSign.js";
 
 const router = Router();
@@ -54,30 +61,49 @@ const disk = multer.diskStorage({
   destination: (_req, _file, cb) => cb(null, uploadsDir),
   filename: (_req, file, cb) => {
     const id = nanoid(12);
-    const rawExt = path.extname(file.originalname || "").toLowerCase().replace(/[^.a-z0-9]/g, "");
-    const fromMime =
-      file.mimetype === "video/webm"
-        ? ".webm"
-        : file.mimetype === "video/mp4"
-          ? ".mp4"
-          : file.mimetype === "video/quicktime"
-            ? ".mov"
-            : file.mimetype === "image/png"
-              ? ".png"
-              : file.mimetype === "image/webp"
-                ? ".webp"
-                : file.mimetype.startsWith("image/")
-                  ? ".jpg"
-                  : ".bin";
-    const ext = rawExt || fromMime;
     const kind = file.mimetype.startsWith("video/")
       ? "video"
       : file.mimetype.startsWith("image/")
         ? "media"
         : "file";
-    cb(null, `${kind}-${id}${ext}`);
+    cb(null, `${kind}-${id}.bin`);
   },
 });
+
+function rejectUpload(filePath: string | undefined, res: Response, message: string) {
+  if (filePath) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      /* already gone */
+    }
+  }
+  return res!.status(400).json({ error: message });
+}
+
+function verifySavedUpload(
+  file: Express.Multer.File,
+  mode: "media" | "chat",
+): { ok: true; mime: string; kind: "image" | "video" | "file"; filename: string } | { ok: false } {
+  const sniffed = sniffUpload(readUploadHead(file.path, 8192));
+  const allowed = mode === "media" ? mediaSniffAllowed(sniffed) : chatSniffAllowed(sniffed);
+  if (!sniffed || !allowed || !claimedMimeMatches(file.mimetype, sniffed)) {
+    return { ok: false };
+  }
+  const prefix =
+    sniffed.kind === "video" ? "video" : sniffed.kind === "image" ? "media" : "file";
+  const filename = `${prefix}-${nanoid(12)}${sniffed.ext}`;
+  const dest = path.join(uploadsDir, filename);
+  fs.renameSync(file.path, dest);
+  return {
+    ok: true,
+    mime: sniffed.mime === "application/zip" && file.mimetype !== "application/zip"
+      ? file.mimetype
+      : sniffed.mime,
+    kind: sniffed.kind === "video" ? "video" : sniffed.kind === "image" ? "image" : "file",
+    filename,
+  };
+}
 
 const upload = multer({
   storage: disk,
@@ -126,18 +152,22 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   }
 
   const mime = match[1];
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
   const buffer = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
 
   if (buffer.length > 4.5 * 1024 * 1024) {
     return res.status(413).json({ error: "Image too large (max ~4.5MB)" });
   }
 
+  const sniffed = sniffUpload(buffer);
+  if (!sniffed || sniffed.kind !== "image" || !claimedMimeMatches(mime, sniffed)) {
+    return res.status(400).json({ error: "File content does not match an allowed image type" });
+  }
+
   const id = nanoid(12);
   const safeName = (parsed.data.filename || `poster-${id}`)
     .replace(/[^a-zA-Z0-9-_]/g, "")
     .slice(0, 40);
-  const file = `${safeName || "poster"}-${id}.${ext}`;
+  const file = `${safeName || "poster"}-${id}${sniffed.ext}`;
   const full = path.join(uploadsDir, file);
   fs.writeFileSync(full, buffer);
 
@@ -162,12 +192,16 @@ router.post("/media", requireAuth, (req: AuthRequest, res) => {
       return res.status(400).json({ error: "No file uploaded" });
     }
 
-    const kind = file.mimetype.startsWith("video/") ? "video" : "image";
+    const checked = verifySavedUpload(file, "media");
+    if (!checked.ok) {
+      return rejectUpload(file.path, res, "File content does not match an allowed image or video");
+    }
+
     return res.status(201).json({
-      url: publicUrl(req, file.filename),
-      file: file.filename,
-      kind,
-      mime: file.mimetype,
+      url: publicUrl(req, checked.filename),
+      file: checked.filename,
+      kind: checked.kind,
+      mime: checked.mime,
       size: file.size,
     });
   });
@@ -191,19 +225,18 @@ router.post("/chat", requireAuth, (req: AuthRequest, res) => {
       return res.status(400).json({ error: "No file uploaded" });
     }
 
-    const kind = file.mimetype.startsWith("video/")
-      ? "video"
-      : file.mimetype.startsWith("image/")
-        ? "image"
-        : "file";
+    const checked = verifySavedUpload(file, "chat");
+    if (!checked.ok) {
+      return rejectUpload(file.path, res, "File content does not match an allowed attachment type");
+    }
 
     return res.status(201).json({
-      url: `/uploads/${file.filename}`,
-      absoluteUrl: publicUrl(req, file.filename),
-      file: file.filename,
-      name: file.originalname || file.filename,
-      kind,
-      mime: file.mimetype,
+      url: `/uploads/${checked.filename}`,
+      absoluteUrl: publicUrl(req, checked.filename),
+      file: checked.filename,
+      name: file.originalname || checked.filename,
+      kind: checked.kind,
+      mime: checked.mime,
       size: file.size,
     });
   });

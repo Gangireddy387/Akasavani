@@ -74,10 +74,11 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M9.2 12.1 11 13.9l3.8-3.8" />
     </svg>
   ),
-  studio: (
+  members: (
     <svg viewBox="0 0 24 24" aria-hidden {...STROKE}>
-      <rect x="3" y="6" width="12" height="12" rx="2" />
-      <path d="M15 10l5-2.5v9L15 14" />
+      <circle cx="9" cy="9" r="3" />
+      <path d="M3.8 19c.8-2.4 2.8-3.6 5.2-3.6s4.4 1.2 5.2 3.6" />
+      <path d="M16 8v6M13 11h6" />
     </svg>
   ),
   profile: (
@@ -99,7 +100,7 @@ const FALLBACK: Record<string, string> = {
   alerts: "!",
   classifieds: "▣",
   admin: "◈",
-  studio: "▶",
+  members: "+",
   profile: "☺",
 };
 

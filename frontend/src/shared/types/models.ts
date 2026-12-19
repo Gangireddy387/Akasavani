@@ -26,9 +26,10 @@ export interface User {
   location: Location;
   language: Locale;
   verified: boolean;
-  /** 0–100; ≥70 usually unlocks verified badge */
+  /** 0–100; ≥70 usually unlocks the Trusted badge */
   trustScore?: number;
   verifiedLocked?: boolean;
+  banned?: boolean;
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician" | string;
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
@@ -85,6 +86,7 @@ export interface Post {
   commentCount?: number;
   viewCount?: number;
   likedByMe?: boolean;
+  followedByMe?: boolean;
   likedFrom?: ActionLocation | null;
   recentAppreciations?: ActionLocation[];
   reportedByMe?: boolean;
@@ -99,6 +101,8 @@ export interface Post {
   category?: string;
   /** Live post is currently on air (no media yet) */
   isOnAir?: boolean;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
   myJoinStatus?: "pending" | "approved" | "rejected" | "cancelled" | null;
   joinPendingCount?: number;
   approvedJoiners?: { id: string; name: string }[];
@@ -146,6 +150,7 @@ export interface Circle {
   memberCount: number;
   verified: boolean;
   region: string;
+  ownerId?: string | null;
 }
 
 export interface Job {
@@ -159,8 +164,13 @@ export interface Job {
   mediaUrls?: string[];
   status?: "pending" | "approved" | "rejected";
   createdAt: string;
+  postedBy?: string;
   posterName?: string;
   posterPhone?: string;
+  appliedByMe?: boolean;
+  applicationCount?: number;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
 }
 
 export interface EventItem {
@@ -173,10 +183,17 @@ export interface EventItem {
   mediaUrl?: string;
   mediaUrls?: string[];
   createdAt: string;
+  organizerId?: string;
+  goingCount?: number;
+  maybeCount?: number;
+  myRsvp?: "going" | "maybe" | null;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
 }
 
 export interface CivicReport {
   id: string;
+  userId?: string;
   category: string;
   title: string;
   description: string;
@@ -184,6 +201,22 @@ export interface CivicReport {
   mediaUrls?: string[];
   location: Location;
   status: string;
+  createdAt: string;
+  reporterName?: string;
+  /** Private sample card visible only to this signed-in user */
+  isSample?: boolean;
+}
+
+export interface CivicReportUpdate {
+  id: string;
+  reportId: string;
+  userId: string;
+  authorName?: string;
+  kind: "note" | "status" | string;
+  body: string;
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  status?: string;
   createdAt: string;
 }
 

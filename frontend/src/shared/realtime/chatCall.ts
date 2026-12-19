@@ -1,5 +1,5 @@
 import type { Socket } from "socket.io-client";
-import { getIceConfiguration } from "./iceConfig";
+import { ensureIceConfiguration } from "./iceConfig";
 
 export type ChatCallHandlers = {
   onRemoteStream: (stream: MediaStream) => void;
@@ -34,8 +34,9 @@ export function startChatCall(opts: {
     bufferedSignals = [],
     handlers,
   } = opts;
-  let pc: RTCPeerConnection | null = new RTCPeerConnection(getIceConfiguration());
+  let pc: RTCPeerConnection | null = null;
   const pendingIce: RTCIceCandidateInit[] = [];
+  const pendingSignals: ChatCallSignal[] = [];
   let remoteReady = false;
   let closed = false;
   let makingOffer = false;
@@ -63,26 +64,32 @@ export function startChatCall(opts: {
     }
   }
 
-  for (const track of localStream.getTracks()) {
-    pc.addTrack(track, localStream);
-  }
-
-  pc.ontrack = (e) => {
-    const stream = e.streams[0] || new MediaStream([e.track]);
-    if (stream) handlers.onRemoteStream(stream);
-  };
-
-  pc.onicecandidate = (e) => {
-    if (!e.candidate) return;
-    emit("ice", { candidate: e.candidate.toJSON() });
-  };
-
-  pc.onconnectionstatechange = () => {
-    if (!pc) return;
-    if (pc.connectionState === "failed" || pc.connectionState === "closed") {
-      finish("Connection closed", true);
+  async function setupPeer() {
+    const ice = await ensureIceConfiguration();
+    if (closed) return;
+    pc = new RTCPeerConnection(ice);
+    for (const track of localStream.getTracks()) {
+      pc.addTrack(track, localStream);
     }
-  };
+    pc.ontrack = (e) => {
+      const stream = e.streams[0] || new MediaStream([e.track]);
+      if (stream) handlers.onRemoteStream(stream);
+    };
+    pc.onicecandidate = (e) => {
+      if (!e.candidate) return;
+      emit("ice", { candidate: e.candidate.toJSON() });
+    };
+    pc.onconnectionstatechange = () => {
+      if (!pc) return;
+      if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+        finish("Connection closed", true);
+      }
+    };
+    const queued = pendingSignals.splice(0);
+    for (const payload of queued) {
+      await onSignal(payload);
+    }
+  }
 
   async function createAndSendOffer() {
     if (!pc || makingOffer || closed) return;
@@ -100,7 +107,11 @@ export function startChatCall(opts: {
   }
 
   async function onSignal(payload: ChatCallSignal) {
-    if (closed || !pc) return;
+    if (closed) return;
+    if (!pc) {
+      pendingSignals.push(payload);
+      return;
+    }
     if (String(payload.fromUserId) !== peerUserId) return;
     const action = String(payload.action || "");
     const signal = payload.signal;
@@ -147,18 +158,20 @@ export function startChatCall(opts: {
 
   socket.on("chat:call", onSignal);
 
-  // Replay accept/ice/etc that arrived while getUserMedia was pending
-  for (const buffered of bufferedSignals) {
-    void onSignal(buffered);
-  }
-
-  // Caller already sent "invite"; callee answers with accept (+ retry once).
-  if (!isCaller) {
-    emit("accept");
-    window.setTimeout(() => {
-      if (!closed) emit("accept");
-    }, 700);
-  }
+  void setupPeer().then(() => {
+    if (closed) return;
+    // Replay accept/ice/etc that arrived while getUserMedia was pending
+    for (const buffered of bufferedSignals) {
+      void onSignal(buffered);
+    }
+    // Caller already sent "invite"; callee answers with accept (+ retry once).
+    if (!isCaller) {
+      emit("accept");
+      window.setTimeout(() => {
+        if (!closed) emit("accept");
+      }, 700);
+    }
+  });
 
   let ending = false;
   function finish(reason?: string, notifyPeer = true) {

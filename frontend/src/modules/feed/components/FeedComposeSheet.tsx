@@ -14,6 +14,23 @@ import {
 import type { ComposeMode } from "../utils/feedHelpers";
 import { postTypes } from "../utils/feedHelpers";
 
+const POST_TYPE_KEYS = {
+  news: "typeNews",
+  incident: "typeIncident",
+  general: "typeGeneral",
+  civic: "typeCivic",
+} as const;
+
+function sessionStatusLabel(locale: Locale, status: string) {
+  if (status === "pending") return t(locale, "pending");
+  if (status === "live") return t(locale, "live");
+  if (status === "approved") return t(locale, "sessionApproved");
+  if (status === "rejected") return t(locale, "sessionRejected");
+  if (status === "ended") return t(locale, "sessionEnded");
+  if (status === "cancelled") return t(locale, "sessionCancelled");
+  return status;
+}
+
 type Props = {
   locale: Locale;
   user: User | null;
@@ -84,7 +101,7 @@ export function FeedComposeSheet({
       <button
         type="button"
         className="compose-backdrop"
-        aria-label="Close"
+        aria-label={t(locale, "close")}
         onClick={onClose}
       />
       <form className="compose-panel glass" onSubmit={onSubmit}>
@@ -92,13 +109,13 @@ export function FeedComposeSheet({
           <div className="min-w-0">
             <h2 className="section-label">{t(locale, "compose")}</h2>
             <p className="meta !mt-1">
-              Posts as {user?.name} · tagged to {placeLine}
+              {t(locale, "postsAs")} {user?.name} · {placeLine}
             </p>
           </div>
           <button
             type="button"
             className="nav-back"
-            aria-label="Close"
+            aria-label={t(locale, "close")}
             onClick={onClose}
           >
             ✕
@@ -106,7 +123,7 @@ export function FeedComposeSheet({
         </div>
 
         <div className="compose-body">
-          <div className="compose-modes" role="tablist" aria-label="Post format">
+          <div className="compose-modes" role="tablist" aria-label={t(locale, "postFormat")}>
             {composeModes.map(([id, label]) => (
               <button
                 key={id}
@@ -123,7 +140,7 @@ export function FeedComposeSheet({
 
           {canScheduleBroadcast(user) && mySessions.length > 0 && (
             <div className="compose-sessions">
-              <p className="meta !mt-0 !mb-1">Your Live &amp; Press meet requests</p>
+              <p className="meta !mt-0 !mb-1">{t(locale, "yourLiveRequests")}</p>
               <div className="compose-session-list">
                 {mySessions.slice(0, 5).map((s) => {
                   const canGo =
@@ -134,10 +151,10 @@ export function FeedComposeSheet({
                     <div key={s.id} className="compose-session-row">
                       <div className="min-w-0">
                         <p className="compose-session-title">
-                          {s.kind === "press_meet" ? "Press meet" : "Live"} · {s.title}
+                          {s.kind === "press_meet" ? t(locale, "pressMeet") : t(locale, "live")} · {s.title}
                         </p>
                         <p className="meta !mt-0">
-                          {new Date(s.scheduledAt).toLocaleString()} · {s.status}
+                          {new Date(s.scheduledAt).toLocaleString()} · {sessionStatusLabel(locale, s.status)}
                         </p>
                       </div>
                       {canGo && (
@@ -147,7 +164,7 @@ export function FeedComposeSheet({
                           variant="primary"
                           onClick={() => onBeginApprovedSession(s)}
                         >
-                          Go live
+                          {t(locale, "goLive")}
                         </Button>
                       )}
                     </div>
@@ -159,29 +176,29 @@ export function FeedComposeSheet({
 
           <div className="ui-stack">
             <TextField
-              label="Headline"
+              label={t(locale, "headline")}
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
               placeholder={
                 mode === "live"
-                  ? "What’s happening live?"
+                  ? t(locale, "headlineLive")
                   : mode === "video"
-                    ? "Video headline"
-                    : "What is the update?"
+                    ? t(locale, "headlineVideo")
+                    : t(locale, "headlineUpdate")
               }
               required={mode === "update" || mode === "photo"}
             />
             <TextArea
-              label="Details"
+              label={t(locale, "details")}
               value={body}
               onChange={(e) => onBodyChange(e.target.value)}
               rows={4}
               placeholder={
                 mode === "live"
-                  ? "Short context for viewers"
+                  ? t(locale, "detailsLive")
                   : mode === "video"
-                    ? "What does this video show?"
-                    : "What happened nearby?"
+                    ? t(locale, "detailsVideo")
+                    : t(locale, "detailsUpdate")
               }
               required={mode === "update" || mode === "photo"}
             />
@@ -189,8 +206,11 @@ export function FeedComposeSheet({
             {mode === "update" && (
               <Select
                 className="min-w-[9rem]"
-                label="Type"
-                options={postTypes}
+                label={t(locale, "type")}
+                options={postTypes.map((opt) => ({
+                  value: opt.value,
+                  label: t(locale, POST_TYPE_KEYS[opt.value as keyof typeof POST_TYPE_KEYS]),
+                }))}
                 value={type}
                 onChange={(e) => onTypeChange(e.target.value)}
               />
@@ -198,11 +218,11 @@ export function FeedComposeSheet({
 
             {mode === "photo" && (
               <ImageUploadField
-                label="Photos (up to 6)"
+                label={t(locale, "photosUpTo6")}
                 maxImages={6}
                 resetKey={photoUploadReset}
                 onFramedUrlsChange={onPhotoUrlsChange}
-                removeLabel="Remove photo"
+                removeLabel={t(locale, "removePhoto")}
               />
             )}
 
@@ -222,7 +242,7 @@ export function FeedComposeSheet({
                   variant="tonal"
                   onClick={() => videoInputRef.current?.click()}
                 >
-                  {mediaFile ? "Change video" : "Add or record video"}
+                  {mediaFile ? t(locale, "changeVideo") : t(locale, "addOrRecordVideo")}
                 </Button>
                 {mediaPreview && (
                   <video
@@ -239,33 +259,27 @@ export function FeedComposeSheet({
               <div className="compose-live">
                 <TextField
                   type="datetime-local"
-                  label="Scheduled start (min. +5 minutes)"
+                  label={t(locale, "scheduledStart")}
                   value={scheduledAt}
                   onChange={(e) => onScheduledAtChange(e.target.value)}
                   required
                 />
-                <p className="meta !mt-0">
-                  Request goes to admin first. After approval, use <strong>Go live</strong> near
-                  the scheduled time.
-                </p>
+                <p className="meta !mt-0">{t(locale, "scheduleAdminHint")}</p>
               </div>
             )}
 
             {politician && activeSessionId && (
-              <p className="meta !mt-0">
-                Approved session ready — use <strong>● Live</strong> on the feed to record and
-                publish.
-              </p>
+              <p className="meta !mt-0">{t(locale, "approvedSessionReady")}</p>
             )}
           </div>
 
           {scheduleStatus && (
-            <Banner tone="success" size="sm" title="Broadcast">
+            <Banner tone="success" size="sm" title={t(locale, "broadcast")}>
               {scheduleStatus}
             </Banner>
           )}
           {error && (
-            <Banner tone="danger" size="sm" title="Could not publish">
+            <Banner tone="danger" size="sm" title={t(locale, "couldNotPublish")}>
               {error}
             </Banner>
           )}
@@ -273,16 +287,16 @@ export function FeedComposeSheet({
 
         <div className="compose-actions">
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-            Cancel
+            {t(locale, "cancel")}
           </Button>
           <Button type="submit" variant="primary" size="sm" disabled={busy}>
             {busy
-              ? "Working…"
+              ? t(locale, "working")
               : (mode === "live" || mode === "press_meet") && needsSchedule && !activeSessionId
-                ? "Send request to admin"
+                ? t(locale, "sendToAdmin")
                 : mode === "video"
-                  ? "Publish video"
-                  : "Publish"}
+                  ? t(locale, "publishVideo")
+                  : t(locale, "publish")}
           </Button>
         </div>
       </form>

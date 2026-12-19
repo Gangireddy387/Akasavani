@@ -1,13 +1,20 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
-import { query } from "../../shared/database/postgres.js";
+import { query, withTransaction } from "../../shared/database/postgres.js";
 import { publicUserFromRow } from "../../shared/database/mappers.js";
 import {
+  appendKeysetDesc,
   decodeKeysetCursor,
+  decodeOpaqueCursor,
   encodeKeysetCursor,
+  pageOpaqueResult,
+  pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
+import { isBlockedEitherWay } from "../../shared/safety/blocks.js";
+import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import {
   emitChatMessage,
   emitChatConversation,
@@ -22,6 +29,10 @@ const router = Router();
 
 const UPLOAD_PATH =
   /^\/uploads\/[A-Za-z0-9._-]+$|^https?:\/\/.+\/uploads\/[A-Za-z0-9._-]+$/i;
+
+function canonicalAttachmentUrl(raw: string) {
+  return canonicalizeUploadRef(raw);
+}
 
 function previewBody(row: Record<string, unknown>) {
   if (row.deleted_for_everyone) return "This message was deleted";
@@ -331,33 +342,78 @@ router.get("/people", requireAuth, async (req: AuthRequest, res) => {
     where += ` AND (name ILIKE $${params.length} OR phone ILIKE $${params.length})`;
   }
 
+  const limit = parseLimit(req.query.limit, 40, 80);
+  const cursor = decodeOpaqueCursor(req.query.cursor);
+  if (cursor && typeof cursor.n === "string" && typeof cursor.i === "string") {
+    params.push(cursor.n, cursor.i);
+    where += ` AND (name, id) > ($${params.length - 1}, $${params.length})`;
+  }
+
+  params.push(limit + 1);
   const rows = await query(
-    `SELECT * FROM users WHERE ${where} ORDER BY name ASC LIMIT 40`,
+    `SELECT * FROM users WHERE ${where} ORDER BY name ASC, id ASC LIMIT $${params.length}`,
     params,
   );
+  const people = rows.rows.map((r) => publicUserFromRow(r));
+  const page = pageOpaqueResult(people, limit, (person) => ({
+    n: person.name,
+    i: person.id,
+  }));
   res.json({
-    people: rows.rows.map((r) => publicUserFromRow(r)),
+    people: page.items,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
     scope: scope === "mandal" || scope === "district" ? scope : "village",
   });
 });
 
 /** Inbox */
 router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
+  const limit = parseLimit(req.query.limit, 40, 80);
+  const cursorKey = decodeKeysetCursor(req.query.cursor);
+  const q = String(req.query.q || "").trim();
+  const params: unknown[] = [req.userId];
+  let extra = "";
+  if (q) {
+    params.push(`%${q}%`);
+    extra += ` AND (
+      COALESCE(c.title, '') ILIKE $${params.length}
+      OR EXISTS (
+        SELECT 1 FROM conversation_members peer
+        JOIN users u ON u.id = peer.user_id
+        WHERE peer.conversation_id = c.id AND u.name ILIKE $${params.length}
+      )
+    )`;
+  }
+  extra += appendKeysetDesc("c.updated_at", "c.id", cursorKey, params);
+  params.push(limit + 1);
   const rows = await query(
-    `SELECT c.id
+    `SELECT c.id, c.updated_at
      FROM conversations c
      JOIN conversation_members m ON m.conversation_id = c.id
-     WHERE m.user_id = $1
-     ORDER BY c.updated_at DESC
-     LIMIT 80`,
-    [req.userId],
+     WHERE m.user_id = $1${extra}
+     ORDER BY c.updated_at DESC, c.id DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const page = pageResult(
+    rows.rows.map((row) => ({
+      id: String(row.id),
+      updatedAt: row.updated_at as string | Date,
+    })),
+    limit,
+    (row) => row.updatedAt,
   );
   const conversations = [];
-  for (const row of rows.rows) {
-    const item = await hydrateConversation(String(row.id), String(req.userId));
+  for (const row of page.items) {
+    const item = await hydrateConversation(row.id, String(req.userId));
     if (item) conversations.push(item);
   }
-  res.json({ conversations });
+  res.json({
+    conversations,
+    nextCursor: page.nextCursor,
+    hasMore: page.hasMore,
+  });
 });
 
 function mapChatRequest(
@@ -370,7 +426,7 @@ function mapChatRequest(
     toUserId: String(row.to_user_id),
     note: String(row.note || ""),
     status: String(row.status || "pending") as "pending" | "accepted" | "rejected",
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    createdAt: toIsoTimestamp(row.created_at),
     fromUser,
   };
 }
@@ -381,14 +437,16 @@ async function createDirectConversation(
   viewerId: string,
 ) {
   const id = nanoid();
-  await query(
-    `INSERT INTO conversations (id, type, title, created_by) VALUES ($1,'direct',NULL,$2)`,
-    [id, fromUserId],
-  );
-  await query(
-    `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1,$2), ($1,$3)`,
-    [id, fromUserId, toUserId],
-  );
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO conversations (id, type, title, created_by) VALUES ($1,'direct',NULL,$2)`,
+      [id, fromUserId],
+    );
+    await client.query(
+      `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1,$2), ($1,$3)`,
+      [id, fromUserId, toUserId],
+    );
+  });
   return hydrateConversation(id, viewerId);
 }
 
@@ -401,6 +459,9 @@ router.post("/conversations/direct", requireAuth, async (req: AuthRequest, res) 
   }
   const other = await query(`SELECT * FROM users WHERE id = $1`, [otherId]);
   if (!other.rowCount) return res.status(404).json({ error: "User not found" });
+  if (await isBlockedEitherWay(String(req.userId), otherId)) {
+    return res.status(403).json({ error: "You cannot message this person" });
+  }
 
   const existing = await query(
     `SELECT c.id
@@ -602,6 +663,36 @@ router.post("/requests/:id/reject", requireAuth, async (req: AuthRequest, res) =
   res.json({ status: "rejected" as const });
 });
 
+const GROUP_MEMBER_CAP = 41;
+
+async function loadConversationRow(conversationId: string) {
+  const row = await query<{
+    id: string;
+    type: string;
+    title: string | null;
+    created_by: string | null;
+  }>(`SELECT id, type, title, created_by FROM conversations WHERE id = $1`, [
+    conversationId,
+  ]);
+  return row.rowCount ? row.rows[0] : null;
+}
+
+async function emitHydratedToMembers(conversationId: string, memberIdsToNotify: string[]) {
+  for (const uid of memberIdsToNotify) {
+    const conversation = await hydrateConversation(conversationId, uid);
+    if (conversation) {
+      emitChatConversation({ conversation, memberIds: [uid] });
+    }
+  }
+}
+
+async function assertCanAddGroupMember(adminId: string, memberId: string) {
+  if (await isBlockedEitherWay(adminId, memberId)) {
+    return { ok: false as const, error: "You cannot add this person" };
+  }
+  return canStartDirect(adminId, memberId);
+}
+
 /** Create group chat */
 router.post("/conversations/group", requireAuth, async (req: AuthRequest, res) => {
   const title = String(req.body.title || "").trim();
@@ -619,11 +710,11 @@ router.post("/conversations/group", requireAuth, async (req: AuthRequest, res) =
     return res.status(400).json({ error: "Add at least one member" });
   }
 
-  const ids = memberIdsIn.filter((id) => id !== req.userId).slice(0, 40);
+  const ids = memberIdsIn.filter((id) => id !== req.userId).slice(0, GROUP_MEMBER_CAP - 1);
   if (!ids.length) return res.status(400).json({ error: "Add at least one member" });
 
   for (const memberId of ids) {
-    const allowed = await canStartDirect(String(req.userId), memberId);
+    const allowed = await assertCanAddGroupMember(String(req.userId), memberId);
     if (!allowed.ok) {
       return res.status(403).json({
         error: `Cannot add member — ${allowed.error.toLowerCase()}`,
@@ -640,17 +731,19 @@ router.post("/conversations/group", requireAuth, async (req: AuthRequest, res) =
   }
 
   const id = nanoid();
-  await query(
-    `INSERT INTO conversations (id, type, title, created_by) VALUES ($1,'group',$2,$3)`,
-    [id, title, req.userId],
-  );
   const allMembers = [String(req.userId), ...ids];
-  for (const uid of allMembers) {
-    await query(`INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1,$2)`, [
-      id,
-      uid,
-    ]);
-  }
+  await withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO conversations (id, type, title, created_by) VALUES ($1,'group',$2,$3)`,
+      [id, title, req.userId],
+    );
+    for (const uid of allMembers) {
+      await client.query(
+        `INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1,$2)`,
+        [id, uid],
+      );
+    }
+  });
 
   const conversation = await hydrateConversation(id, String(req.userId));
   emitChatConversation({ conversation, memberIds: allMembers });
@@ -666,6 +759,168 @@ router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
   if (!conversation) return res.status(404).json({ error: "Chat not found" });
   res.json({ conversation });
 });
+
+/** Rename a group. Only the creator (admin) can change the title. */
+router.patch("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id);
+  const viewerId = String(req.userId);
+  const title = String(req.body.title || "").trim();
+  if (!(await assertMember(id, viewerId))) {
+    return res.status(403).json({ error: "Not a member of this chat" });
+  }
+  const conv = await loadConversationRow(id);
+  if (!conv) return res.status(404).json({ error: "Chat not found" });
+  if (String(conv.type) !== "group") {
+    return res.status(400).json({ error: "Only group chats can be renamed" });
+  }
+  if (String(conv.created_by || "") !== viewerId) {
+    return res.status(403).json({ error: "Only the group admin can rename this chat" });
+  }
+  if (title.length < 2) return res.status(400).json({ error: "Group name required" });
+
+  await query(`UPDATE conversations SET title = $2, updated_at = NOW() WHERE id = $1`, [
+    id,
+    title.slice(0, 80),
+  ]);
+  const members = await memberIds(id);
+  await emitHydratedToMembers(id, members);
+  const conversation = await hydrateConversation(id, viewerId);
+  res.json({ conversation });
+});
+
+/** Add members to a group. Only the creator (admin) can add people. */
+router.post("/conversations/:id/members", requireAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id);
+  const viewerId = String(req.userId);
+  if (!(await assertMember(id, viewerId))) {
+    return res.status(403).json({ error: "Not a member of this chat" });
+  }
+  const conv = await loadConversationRow(id);
+  if (!conv) return res.status(404).json({ error: "Chat not found" });
+  if (String(conv.type) !== "group") {
+    return res.status(400).json({ error: "Only group chats can add members" });
+  }
+  if (String(conv.created_by || "") !== viewerId) {
+    return res.status(403).json({ error: "Only the group admin can add members" });
+  }
+
+  const incoming: string[] = Array.isArray(req.body.memberIds)
+    ? Array.from(
+        new Set(
+          (req.body.memberIds as unknown[])
+            .map((x) => String(x).trim())
+            .filter((memberId) => memberId.length > 0 && memberId !== viewerId),
+        ),
+      )
+    : [];
+  if (!incoming.length) {
+    return res.status(400).json({ error: "Add at least one member" });
+  }
+
+  const existing = await memberIds(id);
+  const existingSet = new Set(existing);
+  const toAdd = incoming.filter((memberId) => !existingSet.has(memberId));
+  if (!toAdd.length) {
+    return res.status(400).json({ error: "Those people are already in this group" });
+  }
+  if (existing.length + toAdd.length > GROUP_MEMBER_CAP) {
+    return res.status(400).json({ error: "This group is full" });
+  }
+
+  for (const memberId of toAdd) {
+    const allowed = await assertCanAddGroupMember(viewerId, memberId);
+    if (!allowed.ok) {
+      return res.status(403).json({
+        error: `Cannot add member — ${allowed.error.toLowerCase()}`,
+      });
+    }
+  }
+
+  const found = await query(`SELECT id FROM users WHERE id = ANY($1::text[])`, [toAdd]);
+  if (found.rowCount !== toAdd.length) {
+    return res.status(400).json({ error: "Some members were not found" });
+  }
+
+  await withTransaction(async (client) => {
+    for (const uid of toAdd) {
+      await client.query(
+        `INSERT INTO conversation_members (conversation_id, user_id)
+         VALUES ($1,$2)
+         ON CONFLICT (conversation_id, user_id) DO NOTHING`,
+        [id, uid],
+      );
+    }
+    await client.query(`UPDATE conversations SET updated_at = NOW() WHERE id = $1`, [id]);
+  });
+  const members = await memberIds(id);
+  await emitHydratedToMembers(id, members);
+  const conversation = await hydrateConversation(id, viewerId);
+  res.json({ conversation });
+});
+
+/**
+ * Remove a group member, or leave the group.
+ * Admin can remove anyone else. Any member can remove themselves.
+ */
+router.delete(
+  "/conversations/:id/members/:userId",
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    const id = String(req.params.id);
+    const targetId = String(req.params.userId);
+    const viewerId = String(req.userId);
+    if (!(await assertMember(id, viewerId))) {
+      return res.status(403).json({ error: "Not a member of this chat" });
+    }
+    const conv = await loadConversationRow(id);
+    if (!conv) return res.status(404).json({ error: "Chat not found" });
+    if (String(conv.type) !== "group") {
+      return res.status(400).json({ error: "Only group chats can change members" });
+    }
+    if (!(await assertMember(id, targetId))) {
+      return res.status(404).json({ error: "That person is not in this group" });
+    }
+
+    const leaving = targetId === viewerId;
+    const isAdmin = String(conv.created_by || "") === viewerId;
+    if (!leaving && !isAdmin) {
+      return res.status(403).json({ error: "Only the group admin can remove members" });
+    }
+
+    await query(
+      `DELETE FROM conversation_members WHERE conversation_id = $1 AND user_id = $2`,
+      [id, targetId],
+    );
+
+    const remaining = await query<{ user_id: string }>(
+      `SELECT user_id FROM conversation_members
+       WHERE conversation_id = $1
+       ORDER BY joined_at ASC, user_id ASC`,
+      [id],
+    );
+    if (!remaining.rowCount) {
+      await query(`DELETE FROM conversations WHERE id = $1`, [id]);
+      return res.json({ ok: true, left: true, conversation: null });
+    }
+
+    if (String(conv.created_by || "") === targetId) {
+      await query(`UPDATE conversations SET created_by = $2, updated_at = NOW() WHERE id = $1`, [
+        id,
+        String(remaining.rows[0].user_id),
+      ]);
+    } else {
+      await query(`UPDATE conversations SET updated_at = NOW() WHERE id = $1`, [id]);
+    }
+
+    const remainingIds = remaining.rows.map((r) => String(r.user_id));
+    await emitHydratedToMembers(id, remainingIds);
+    if (leaving) {
+      return res.json({ ok: true, left: true, conversation: null });
+    }
+    const conversation = await hydrateConversation(id, viewerId);
+    res.json({ ok: true, left: false, conversation });
+  },
+);
 
 router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
@@ -738,7 +993,7 @@ router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, 
   const oldest = pageRows[0];
   const nextCursor =
     hasMore && oldest
-      ? encodeKeysetCursor(String(oldest.created_at), String(oldest.id))
+      ? encodeKeysetCursor(oldest.created_at as string | Date, String(oldest.id))
       : null;
 
   res.json({
@@ -889,11 +1144,47 @@ router.delete(
   },
 );
 
+router.post(
+  "/conversations/:id/messages/:messageId/report",
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    const conversationId = String(req.params.id);
+    const messageId = String(req.params.messageId);
+    const viewerId = String(req.userId);
+    if (!(await assertMember(conversationId, viewerId))) {
+      return res.status(403).json({ error: "Not a member of this chat" });
+    }
+    const msg = await query<{ id: string; sender_id: string }>(
+      `SELECT id, sender_id FROM messages WHERE id = $1 AND conversation_id = $2`,
+      [messageId, conversationId],
+    );
+    if (!msg.rowCount) return res.status(404).json({ error: "Message not found" });
+    if (String(msg.rows[0].sender_id) === viewerId) {
+      return res.status(400).json({ error: "You cannot report your own message" });
+    }
+    const reason = String(req.body?.reason || "spam").trim().slice(0, 240) || "spam";
+    try {
+      await query(
+        `INSERT INTO message_reports (id, message_id, user_id, reason)
+         VALUES ($1,$2,$3,$4)`,
+        [nanoid(), messageId, viewerId, reason],
+      );
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code === "23505") {
+        return res.status(409).json({ error: "You already reported this message" });
+      }
+      throw err;
+    }
+    return res.status(201).json({ ok: true, messageId });
+  },
+);
+
 router.post("/conversations/:id/messages", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const viewerId = String(req.userId);
   const body = String(req.body.body || "").trim();
-  const attachmentUrl = String(req.body.attachmentUrl || "").trim();
+  const attachmentUrl = canonicalAttachmentUrl(String(req.body.attachmentUrl || "").trim());
   const attachmentName = String(req.body.attachmentName || "").trim().slice(0, 180);
   const attachmentKind = String(req.body.attachmentKind || "").trim();
   const attachmentMime = String(req.body.attachmentMime || "").trim().slice(0, 120);

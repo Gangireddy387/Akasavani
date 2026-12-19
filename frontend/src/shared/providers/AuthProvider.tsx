@@ -9,27 +9,32 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  api,
-  bindApiAuth,
-  REFRESH_TOKEN_STORAGE_KEY,
-} from "@/shared/services/api-client";
+import { api, bindApiAuth } from "@/shared/services/api-client";
 import type { Locale, User } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
 
 const TOKEN_KEY = "akasavani_token";
+const REFRESH_KEY = "akasavani_refresh";
 const LOCALE_KEY = "akasavani_locale";
-/** Readable cookie so Next middleware can gate `/app/*` before paint. */
-const TOKEN_COOKIE = "akasavani_token";
-const TOKEN_MAX_AGE_SEC = 60 * 60 * 24 * 30;
+/** Non-secret flag so Next middleware can gate `/app/*` before paint. */
+const SESSION_COOKIE = "akasavani_session";
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30;
 
-function writeAuthCookie(token: string) {
-  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${TOKEN_MAX_AGE_SEC}; SameSite=Lax`;
+function writeSessionCookie() {
+  document.cookie = `${SESSION_COOKIE}=1; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}; SameSite=Lax`;
 }
 
-function clearAuthCookie() {
-  document.cookie = `${TOKEN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+function clearSessionCookie() {
+  document.cookie = `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+  document.cookie = `akasavani_token=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+function clearLegacyTokenStorage() {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(REFRESH_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(REFRESH_KEY);
 }
 
 export type ProfileUpdatePayload = {
@@ -61,9 +66,17 @@ interface AuthState {
   token: string | null;
   locale: Locale;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (
+    email: string,
+    password: string,
+  ) => Promise<{ mfaRequired: true; challengeId: string; message?: string } | void>;
+  completeAdminMfa: (challengeId: string, code: string) => Promise<void>;
   loginWithOtp: (email: string, code: string) => Promise<void>;
   requestLoginOtp: (email: string) => Promise<{ message?: string; delivered: boolean }>;
+  loginWithPhoneOtp: (phone: string, code: string) => Promise<void>;
+  requestPhoneOtp: (phone: string) => Promise<{ message?: string; delivered: boolean }>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  requestRegisterOtp: (email: string) => Promise<{ message?: string; delivered: boolean }>;
   register: (payload: Record<string, string>) => Promise<void>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
   completeOnboarding: () => Promise<void>;
@@ -76,47 +89,9 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null);
 
-/**
- * Per-tab session (sessionStorage) so Tab A can stay Reporter while Tab B logs in as Citizen.
- * New tabs inherit the latest login from localStorage so opening another tab stays signed in.
- */
-function readTabToken(): string | null {
-  if (typeof window === "undefined") return null;
-  const tabToken = sessionStorage.getItem(TOKEN_KEY);
-  if (tabToken) return tabToken;
-  const shared = localStorage.getItem(TOKEN_KEY);
-  if (shared) {
-    sessionStorage.setItem(TOKEN_KEY, shared);
-    return shared;
-  }
-  return null;
-}
-
-function readTabRefresh(): string | null {
-  if (typeof window === "undefined") return null;
-  return (
-    sessionStorage.getItem(REFRESH_TOKEN_STORAGE_KEY) ||
-    localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY)
-  );
-}
-
-function writeTabTokens(access: string, refresh: string) {
-  sessionStorage.setItem(TOKEN_KEY, access);
-  localStorage.setItem(TOKEN_KEY, access);
-  sessionStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refresh);
-  localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, refresh);
-  writeAuthCookie(access);
-}
-
-function clearTabToken() {
-  const tabToken = sessionStorage.getItem(TOKEN_KEY);
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-  if (localStorage.getItem(TOKEN_KEY) === tabToken) {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-  }
-  clearAuthCookie();
+function hasSessionFlag() {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((part) => part.trim().startsWith(`${SESSION_COOKIE}=`));
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -145,16 +120,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [locale]);
 
   useEffect(() => {
+    void import("@/shared/realtime/iceConfig").then((m) => {
+      m.bindIceAuth(token);
+      if (token) void m.ensureIceConfiguration(token);
+    });
+  }, [token]);
+
+  useEffect(() => {
     bindApiAuth({
-      getAccessToken: () => token ?? readTabToken(),
-      getRefreshToken: () => refreshToken ?? readTabRefresh(),
+      getAccessToken: () => token,
+      getRefreshToken: () => refreshToken,
       onTokensRefreshed: (access, refresh) => {
-        writeTabTokens(access, refresh);
+        writeSessionCookie();
         setToken(access);
-        setRefreshToken(refresh);
+        setRefreshToken(refresh || null);
       },
       onSessionExpired: () => {
-        clearTabToken();
+        clearLegacyTokenStorage();
+        clearSessionCookie();
         setToken(null);
         setRefreshToken(null);
         setUser(null);
@@ -168,51 +151,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const savedLocale = localStorage.getItem(LOCALE_KEY) as Locale | null;
     if (savedLocale) setLocaleState(savedLocale);
 
-    const savedToken = readTabToken();
-    const savedRefresh = readTabRefresh();
-    if (!savedToken) {
-      clearAuthCookie();
+    clearLegacyTokenStorage();
+    if (!hasSessionFlag()) {
+      clearSessionCookie();
       setLoading(false);
       return;
     }
-    writeAuthCookie(savedToken);
-    if (savedRefresh) setRefreshToken(savedRefresh);
+
     api
-      .me(savedToken)
-      .then(({ user }) => {
-        setToken(savedToken);
+      .refresh()
+      .then(async ({ token: nextToken, refreshToken: nextRefresh }) => {
+        writeSessionCookie();
+        setToken(nextToken);
+        setRefreshToken(nextRefresh || null);
+        const { user } = await api.me(nextToken);
         applyUserSession(user);
-        // Profile language is source of truth; fall back to last local choice
         const next = (user.language as Locale) || savedLocale || "en";
         setLocaleState(next);
         localStorage.setItem(LOCALE_KEY, next);
       })
       .catch(() => {
-        sessionStorage.removeItem(TOKEN_KEY);
-        if (localStorage.getItem(TOKEN_KEY) === savedToken) {
-          localStorage.removeItem(TOKEN_KEY);
-        }
-        clearAuthCookie();
+        clearSessionCookie();
         syncAccount(null);
       })
       .finally(() => setLoading(false));
   }, [applyUserSession, syncAccount]);
 
+  const applyAuthPayload = useCallback(
+    (token: string, nextRefresh: string, user: User) => {
+      writeSessionCookie();
+      setToken(token);
+      setRefreshToken(nextRefresh);
+      applyUserSession(user);
+      const next = (user.language as Locale) || "en";
+      setLocaleState(next);
+      localStorage.setItem(LOCALE_KEY, next);
+    },
+    [applyUserSession],
+  );
+
   const login = useCallback(async (email: string, password: string) => {
     const location = await getDeviceLocation();
-    const { token, refreshToken: nextRefresh, user } = await api.login(
-      email,
-      password,
-      location,
-    );
-    writeTabTokens(token, nextRefresh);
-    setToken(token);
-    setRefreshToken(nextRefresh);
-    applyUserSession(user);
-    const next = (user.language as Locale) || "en";
-    setLocaleState(next);
-    localStorage.setItem(LOCALE_KEY, next);
-  }, [applyUserSession]);
+    const result = await api.login(email, password, location);
+    if (result.mfaRequired && result.challengeId) {
+      return {
+        mfaRequired: true as const,
+        challengeId: result.challengeId,
+        message: result.message,
+      };
+    }
+    if (!result.token || !result.refreshToken || !result.user) {
+      throw new Error("Login failed");
+    }
+    applyAuthPayload(result.token, result.refreshToken, result.user);
+  }, [applyAuthPayload]);
+
+  const completeAdminMfa = useCallback(
+    async (challengeId: string, code: string) => {
+      const location = await getDeviceLocation();
+      const { token, refreshToken: nextRefresh, user } = await api.verifyAdminMfa(
+        challengeId,
+        code,
+        location,
+      );
+      applyAuthPayload(token, nextRefresh, user);
+    },
+    [applyAuthPayload],
+  );
 
   const requestLoginOtp = useCallback(async (email: string) => {
     const result = await api.requestLoginOtp(email);
@@ -226,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       code,
       location,
     );
-    writeTabTokens(token, nextRefresh);
+    writeSessionCookie();
     setToken(token);
     setRefreshToken(nextRefresh);
     applyUserSession(user);
@@ -235,13 +240,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(LOCALE_KEY, next);
   }, [applyUserSession]);
 
+  const requestPhoneOtp = useCallback(async (phone: string) => {
+    const result = await api.requestPhoneOtp(phone);
+    return { message: result.message, delivered: result.delivered };
+  }, []);
+
+  const loginWithPhoneOtp = useCallback(async (phone: string, code: string) => {
+    const location = await getDeviceLocation();
+    const { token, refreshToken: nextRefresh, user } = await api.verifyPhoneOtp(
+      phone,
+      code,
+      location,
+    );
+    writeSessionCookie();
+    setToken(token);
+    setRefreshToken(nextRefresh);
+    applyUserSession(user);
+    const next = (user.language as Locale) || "en";
+    setLocaleState(next);
+    localStorage.setItem(LOCALE_KEY, next);
+  }, [applyUserSession]);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      if (!token) throw new Error("Not signed in");
+      const result = await api.changePassword(token, currentPassword, newPassword);
+      writeSessionCookie();
+      setToken(result.token);
+      setRefreshToken(result.refreshToken);
+    },
+    [token],
+  );
+
+  const requestRegisterOtp = useCallback(async (email: string) => {
+    const result = await api.requestRegisterOtp(email);
+    return { message: result.message, delivered: result.delivered };
+  }, []);
+
   const register = useCallback(async (payload: Record<string, string>) => {
     const location = await getDeviceLocation();
     const { token, refreshToken: nextRefresh, user } = await api.register(
       payload,
       location,
     );
-    writeTabTokens(token, nextRefresh);
+    writeSessionCookie();
     setToken(token);
     setRefreshToken(nextRefresh);
     applyUserSession(user);
@@ -251,12 +293,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyUserSession]);
 
   const logout = useCallback(() => {
-    const access = token ?? readTabToken();
-    const refresh = refreshToken ?? readTabRefresh();
+    const access = token;
+    const refresh = refreshToken;
     if (access) {
       void api.logout(access, refresh).catch(() => undefined);
     }
-    clearTabToken();
+    clearLegacyTokenStorage();
+    clearSessionCookie();
     setToken(null);
     setRefreshToken(null);
     setUser(null);
@@ -314,8 +357,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
+      completeAdminMfa,
       loginWithOtp,
       requestLoginOtp,
+      loginWithPhoneOtp,
+      requestPhoneOtp,
+      changePassword,
+      requestRegisterOtp,
       register,
       updateProfile,
       completeOnboarding,
@@ -331,8 +379,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
+      completeAdminMfa,
       loginWithOtp,
       requestLoginOtp,
+      loginWithPhoneOtp,
+      requestPhoneOtp,
+      changePassword,
+      requestRegisterOtp,
       register,
       updateProfile,
       completeOnboarding,

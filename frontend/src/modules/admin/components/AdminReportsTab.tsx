@@ -1,29 +1,77 @@
 import { Badge, Button, Chip, EmptyState, MediaGallery, Panel } from "@/shared/components/ui";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import type { ReportedPost } from "../types";
 
+export type PendingAppeal = {
+  id: string;
+  postId: string;
+  title: string;
+  body: string;
+  authorName: string;
+};
+
 type Props = {
+  locale: Locale;
   reports: ReportedPost[];
+  appeals?: PendingAppeal[];
   onRefresh: () => void;
   onHide: (postId: string, hidden: boolean) => void;
   onAskDelete: (postId: string, title: string) => void;
+  onAppeal?: (id: string, action: "accept" | "reject") => void;
 };
 
-export function AdminReportsTab({ reports, onRefresh, onHide, onAskDelete }: Props) {
+export function AdminReportsTab({
+  locale,
+  reports,
+  appeals = [],
+  onRefresh,
+  onHide,
+  onAskDelete,
+  onAppeal,
+}: Props) {
   return (
     <Panel id="reports" className="admin-section">
       <div className="panel-head">
-        <h2 className="section-label">Reported posts</h2>
+        <h2 className="section-label">{t(locale, "adminReports")}</h2>
         <Button type="button" size="sm" variant="ghost" onClick={onRefresh}>
-          Refresh
+          {t(locale, "refresh")}
         </Button>
       </div>
-      <p className="meta !mt-0">Hide removes a post from the public feed. Delete removes it for good.</p>
+      <p className="meta !mt-0">{t(locale, "reportsDeskHint")}</p>
+      {appeals.length > 0 && (
+        <div className="mt-3">
+          <h3 className="section-label">{t(locale, "appeals")}</h3>
+          {appeals.map((appeal) => (
+            <div key={appeal.id} className="admin-report-row">
+              <p className="admin-report-title">{appeal.title}</p>
+              <p className="meta !mt-0">{appeal.authorName}</p>
+              <p className="body-text">{appeal.body}</p>
+              {onAppeal && (
+                <div className="admin-report-actions">
+                  <Button type="button" size="sm" onClick={() => onAppeal(appeal.id, "accept")}>
+                    {t(locale, "restorePost")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onAppeal(appeal.id, "reject")}
+                  >
+                    {t(locale, "keepHidden")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {reports.length === 0 ? (
         <EmptyState
           className="mt-3"
-          title="No reports yet"
-          description="When citizens report a post, it will show up here for review."
+          title={t(locale, "noReportsYet")}
+          description={t(locale, "noReportsHint")}
         />
       ) : (
         <div className="admin-report-list mt-3">
@@ -34,8 +82,10 @@ export function AdminReportsTab({ reports, onRefresh, onHide, onAskDelete }: Pro
               ) : null}
               <div className="action-row min-w-0">
                 <p className="admin-report-title">{r.title}</p>
-                <Badge tone={r.hidden ? "neutral" : "tertiary"}>{r.reportCount} reports</Badge>
-                {r.hidden && <Chip tone="neutral">Hidden</Chip>}
+                <Badge tone={r.hidden ? "neutral" : "tertiary"}>
+                  {tf(locale, "reportsCount", { n: r.reportCount })}
+                </Badge>
+                {r.hidden && <Chip tone="neutral">{t(locale, "hidden")}</Chip>}
               </div>
               <p className="meta !mt-0">
                 {r.authorName} · {r.authorPhone} · {r.district} ·{" "}
@@ -47,7 +97,9 @@ export function AdminReportsTab({ reports, onRefresh, onHide, onAskDelete }: Pro
                 })}
               </p>
               <p className="body-text !mt-1 line-clamp-2">{r.body}</p>
-              {r.latestReason && <p className="meta !mt-1">Latest reason: {r.latestReason}</p>}
+              {r.latestReason && (
+                <p className="meta !mt-1">{tf(locale, "latestReason", { reason: r.latestReason })}</p>
+              )}
               <div className="admin-report-actions">
                 <Button
                   type="button"
@@ -55,7 +107,7 @@ export function AdminReportsTab({ reports, onRefresh, onHide, onAskDelete }: Pro
                   variant="ghost"
                   onClick={() => onHide(r.postId, !r.hidden)}
                 >
-                  {r.hidden ? "Unhide" : "Hide from feed"}
+                  {r.hidden ? t(locale, "unhide") : t(locale, "hideFromFeed")}
                 </Button>
                 <Button
                   type="button"
@@ -63,7 +115,7 @@ export function AdminReportsTab({ reports, onRefresh, onHide, onAskDelete }: Pro
                   variant="ghost"
                   onClick={() => onAskDelete(r.postId, r.title)}
                 >
-                  Delete
+                  {t(locale, "delete")}
                 </Button>
               </div>
             </div>

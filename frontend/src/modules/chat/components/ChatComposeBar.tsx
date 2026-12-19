@@ -1,5 +1,7 @@
 import { FormEvent, RefObject, type Dispatch, type SetStateAction } from "react";
 import { IconAttach, IconEmoji, IconSend } from "@/shared/components/NavIcons";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import { CHAT_EMOJIS } from "../constants";
 
 type Props = {
@@ -22,6 +24,7 @@ type Props = {
   onInsertEmoji: (emoji: string) => void;
   onToggleVoiceNote: () => void;
   onSendMessage: (e: FormEvent) => void;
+  locale: Locale;
 };
 
 export function ChatComposeBar({
@@ -44,6 +47,7 @@ export function ChatComposeBar({
   onInsertEmoji,
   onToggleVoiceNote,
   onSendMessage,
+  locale,
 }: Props) {
   return (
     <>
@@ -63,20 +67,20 @@ export function ChatComposeBar({
               type="button"
               className={`chat-view-once-toggle ${viewOnce ? "is-on" : ""}`}
               aria-pressed={viewOnce}
-              title="View once"
+              title={t(locale, "viewOnce")}
               onClick={() => setViewOnce((v) => !v)}
             >
-              ① View once
+              ① {t(locale, "viewOnce")}
             </button>
           )}
-          <button type="button" onClick={onClearPendingFile} aria-label="Remove file">
+          <button type="button" onClick={onClearPendingFile} aria-label={t(locale, "removeFile")}>
             ×
           </button>
         </div>
       )}
 
       {emojiOpen && (
-        <div className="chat-emoji-panel" role="listbox" aria-label="Emojis">
+        <div className="chat-emoji-panel" role="listbox" aria-label={t(locale, "emojis")}>
           {CHAT_EMOJIS.map((emoji, i) => (
             <button
               key={`${emoji}-${i}`}
@@ -102,7 +106,7 @@ export function ChatComposeBar({
           <button
             type="button"
             className={`chat-tool-btn ${emojiOpen ? "is-active" : ""}`}
-            aria-label="Emoji"
+            aria-label={t(locale, "emoji")}
             aria-pressed={emojiOpen}
             onClick={() => setEmojiOpen((v) => !v)}
           >
@@ -112,7 +116,7 @@ export function ChatComposeBar({
             ref={draftRef}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder={pendingFile ? "Add a caption…" : "Type a message"}
+            placeholder={pendingFile ? t(locale, "addCaption") : t(locale, "typeMessage")}
             maxLength={2000}
             disabled={!token}
             onFocus={() => setEmojiOpen(false)}
@@ -120,7 +124,7 @@ export function ChatComposeBar({
           <button
             type="button"
             className={`chat-tool-btn ${recording ? "is-recording" : ""}`}
-            aria-label={recording ? "Stop voice note" : "Record voice note"}
+            aria-label={recording ? t(locale, "stopVoice") : t(locale, "recordVoice")}
             aria-pressed={recording}
             disabled={uploading}
             onClick={() => void onToggleVoiceNote()}
@@ -130,7 +134,7 @@ export function ChatComposeBar({
           <button
             type="button"
             className="chat-tool-btn"
-            aria-label="Attach file"
+            aria-label={t(locale, "attachFile")}
             disabled={uploading}
             onClick={() => fileRef.current?.click()}
           >
@@ -141,8 +145,8 @@ export function ChatComposeBar({
           type="submit"
           className="chat-send-btn"
           disabled={sending || uploading || (!draft.trim() && !pendingFile)}
-          aria-label={uploading ? "Uploading" : "Send"}
-          title={uploading ? "Uploading…" : "Send"}
+          aria-label={uploading ? t(locale, "uploading") : t(locale, "send")}
+          title={uploading ? t(locale, "uploading") : t(locale, "send")}
         >
           <IconSend size={18} />
         </button>

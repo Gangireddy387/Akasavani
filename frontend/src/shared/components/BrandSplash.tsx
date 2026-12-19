@@ -1,6 +1,7 @@
 "use client";
 
 import type { Locale } from "@/shared/types/models";
+import { t } from "@/shared/i18n/translations";
 import { BrandWordmark } from "./BrandWordmark";
 
 export function BrandSplash({
@@ -15,7 +16,7 @@ export function BrandSplash({
       className="brand-splash"
       role="status"
       aria-live="polite"
-      aria-label={caption || "Akasavani"}
+      aria-label={caption || t(locale, "brand")}
     >
       <div className="brand-splash-atmosphere" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -45,7 +46,7 @@ export function BrandSplash({
         {caption && <p className="brand-splash-caption">{caption}</p>}
       </div>
 
-      <p className="brand-splash-credit">Developed by: Gangireddy Yerrmreddy</p>
+      <p className="brand-splash-credit">{t(locale, "developedByCredit")}</p>
     </div>
   );
 }

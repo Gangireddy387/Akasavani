@@ -5,6 +5,8 @@ import {
   takePendingCallAccept,
   type IncomingChatCall,
 } from "@/shared/providers/ChatCallProvider";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 
 type AuthUser = { id: string; name: string };
 
@@ -15,8 +17,9 @@ export function useChatVideoCall(params: {
   clearIncoming: () => void;
   setError: (msg: string) => void;
   setActiveId: (id: string) => void;
+  locale: Locale;
 }) {
-  const { user, token, activeId, clearIncoming, setError, setActiveId } = params;
+  const { user, token, activeId, clearIncoming, setError, setActiveId, locale } = params;
 
   const [callPeer, setCallPeer] = useState<{
     userId: string;
@@ -70,7 +73,7 @@ export function useChatVideoCall(params: {
     const socket = getRealtime();
     if (!socket || !user || callApiRef.current) return;
     if (!socket.connected) {
-      setError("You're offline — wait for ONLINE, then call again");
+      setError(t(locale, "youreOfflineCall"));
       return;
     }
     setError("");
@@ -93,7 +96,7 @@ export function useChatVideoCall(params: {
         conversationId,
       });
       setCallPeer({ userId: peer.userId, name: peer.name, isCaller });
-      setCallStatus("Calling…");
+      setCallStatus(t(locale, "calling"));
     }
 
     try {
@@ -105,7 +108,7 @@ export function useChatVideoCall(params: {
       setMediaTick((n) => n + 1);
       if (!isCaller) {
         setCallPeer({ userId: peer.userId, name: peer.name, isCaller });
-        setCallStatus("Connecting…");
+        setCallStatus(t(locale, "connecting"));
       }
       if (peer.conversationId) setActiveId(peer.conversationId);
       if (isCaller) socket.off("chat:call", bufferSignal);
@@ -121,7 +124,7 @@ export function useChatVideoCall(params: {
           onRemoteStream: (remote) => {
             remoteStreamRef.current = remote;
             setMediaTick((n) => n + 1);
-            setCallStatus("On call");
+            setCallStatus(t(locale, "onCall"));
           },
           onEnded: (reason) => {
             callApiRef.current = null;
@@ -139,7 +142,7 @@ export function useChatVideoCall(params: {
           conversationId,
         });
       }
-      setError("Allow camera & mic to start a video call");
+      setError(t(locale, "allowCameraMic"));
       endCallLocal();
     }
   }

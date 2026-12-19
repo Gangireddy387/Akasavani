@@ -1,6 +1,8 @@
 import { RefObject } from "react";
 import type { LiveJoinRequest } from "@/shared/services/api-client";
 import { Banner, Button, TextField } from "@/shared/components/ui";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import { HostGuestTile } from "./HostGuestTile";
 
 export type LivePhase = "idle" | "preview" | "onair" | "ending" | "review";
@@ -8,6 +10,7 @@ export type LivePhase = "idle" | "preview" | "onair" | "ending" | "review";
 type GuestTile = { socketId: string; name: string; stream: MediaStream };
 
 type Props = {
+  locale: Locale;
   placeLine: string;
   livePhase: LivePhase;
   liveSeconds: number;
@@ -30,6 +33,7 @@ type Props = {
 };
 
 export function FeedLiveSheet({
+  locale,
   placeLine,
   livePhase,
   liveSeconds,
@@ -52,13 +56,15 @@ export function FeedLiveSheet({
 }: Props) {
   const locked =
     livePhase === "onair" || livePhase === "ending" || livePhase === "review";
+  const pendingCount = joinRequests.filter((r) => r.status === "pending").length;
+  const place = placeLine || t(locale, "yourDistrict");
 
   return (
-    <div className="compose-sheet live-sheet" role="dialog" aria-modal="true" aria-label="Go live">
+    <div className="compose-sheet live-sheet" role="dialog" aria-modal="true" aria-label={t(locale, "goLive")}>
       <button
         type="button"
         className="compose-backdrop"
-        aria-label="Close"
+        aria-label={t(locale, "close")}
         onClick={() => {
           if (locked) return;
           onClose();
@@ -67,7 +73,7 @@ export function FeedLiveSheet({
       <div className="compose-panel glass live-sheet-panel">
         <div className="panel-head">
           <h2 className="section-label">
-            {livePhase === "review" ? "Share live clip?" : "● Go live"}
+            {livePhase === "review" ? t(locale, "shareLiveClip") : t(locale, "goLiveTitle")}
           </h2>
           <button
             type="button"
@@ -83,12 +89,12 @@ export function FeedLiveSheet({
         </div>
         <p className="meta !mt-0">
           {livePhase === "onair"
-            ? `On the feed now · ${placeLine || "your district"}`
+            ? tf(locale, "onFeedNow", { place })
             : livePhase === "ending"
-              ? "Ending live for viewers…"
+              ? t(locale, "endingLiveViewers")
               : livePhase === "review"
-                ? "Live has ended. Share the clip on Local feed, or discard it."
-                : `Goes to Local feed for ${placeLine || "your district"} as soon as you go live.`}
+                ? t(locale, "liveEndedShare")
+                : tf(locale, "goesToFeed", { place })}
         </p>
 
         <div className="compose-live mt-3">
@@ -106,12 +112,12 @@ export function FeedLiveSheet({
               />
               {livePhase === "idle" && (
                 <div className="live-sheet-idle-overlay">
-                  <p className="meta !text-white">Starting camera…</p>
+                  <p className="meta !text-white">{t(locale, "startingCamera")}</p>
                 </div>
               )}
               {(livePhase === "onair" || livePhase === "ending") && (
                 <span className="compose-live-badge">
-                  ● LIVE {String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:
+                  {t(locale, "liveOnAir")} {String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:
                   {String(liveSeconds % 60).padStart(2, "0")}
                 </span>
               )}
@@ -136,7 +142,7 @@ export function FeedLiveSheet({
                 />
               ) : (
                 <div className="live-sheet-idle-overlay">
-                  <p className="meta !text-white">No clip was recorded.</p>
+                  <p className="meta !text-white">{t(locale, "noClipRecorded")}</p>
                 </div>
               )}
             </div>
@@ -145,17 +151,17 @@ export function FeedLiveSheet({
           {(livePhase === "preview" || livePhase === "idle" || livePhase === "review") && (
             <TextField
               size="sm"
-              label="Headline (optional)"
+              label={t(locale, "headlineOptional")}
               value={title}
               onChange={(e) => onTitleChange(e.target.value)}
-              placeholder="What’s happening live?"
+              placeholder={t(locale, "headlineLive")}
             />
           )}
 
           <div className="action-row">
             {livePhase === "idle" && (
               <Button type="button" size="sm" variant="tonal" onClick={onStartPreview}>
-                Open camera
+                {t(locale, "openCamera")}
               </Button>
             )}
             {livePhase === "preview" && (
@@ -166,17 +172,17 @@ export function FeedLiveSheet({
                 disabled={busy}
                 onClick={onGoLive}
               >
-                {busy ? "Going live…" : "Go live on feed"}
+                {busy ? t(locale, "goingLive") : t(locale, "goLiveOnFeed")}
               </Button>
             )}
             {livePhase === "onair" && (
               <Button type="button" size="sm" variant="tonal" onClick={onEndLive}>
-                End live
+                {t(locale, "endLive")}
               </Button>
             )}
             {livePhase === "ending" && (
               <Button type="button" size="sm" variant="primary" disabled>
-                Ending…
+                {t(locale, "ending")}
               </Button>
             )}
             {livePhase === "review" && (
@@ -188,7 +194,7 @@ export function FeedLiveSheet({
                   disabled={busy || !clipFile}
                   onClick={onShareClip}
                 >
-                  {busy ? "Sharing…" : "Share on feed"}
+                  {busy ? t(locale, "sharing") : t(locale, "shareOnFeed")}
                 </Button>
                 <Button
                   type="button"
@@ -197,7 +203,7 @@ export function FeedLiveSheet({
                   disabled={busy}
                   onClick={onDiscardClip}
                 >
-                  Discard
+                  {t(locale, "discard")}
                 </Button>
               </>
             )}
@@ -206,20 +212,18 @@ export function FeedLiveSheet({
           {livePhase === "onair" && (
             <div className="live-join-panel">
               <p className="meta !mt-2 !mb-0">
-                Join requests
-                {joinRequests.filter((r) => r.status === "pending").length
-                  ? ` · ${joinRequests.filter((r) => r.status === "pending").length} pending`
-                  : ""}
+                {t(locale, "joinRequests")}
+                {pendingCount ? ` · ${tf(locale, "pendingCount", { n: pendingCount })}` : ""}
               </p>
-              {joinRequests.filter((r) => r.status === "pending").length === 0 ? (
-                <p className="meta !mt-1">No one has asked to join yet.</p>
+              {pendingCount === 0 ? (
+                <p className="meta !mt-1">{t(locale, "noJoinRequests")}</p>
               ) : (
                 <div className="live-join-list">
                   {joinRequests
                     .filter((r) => r.status === "pending")
                     .map((r) => (
                       <div key={r.id} className="live-join-row">
-                        <p className="live-join-name">{r.requesterName || "Viewer"}</p>
+                        <p className="live-join-name">{r.requesterName || t(locale, "viewer")}</p>
                         <div className="action-row">
                           <Button
                             type="button"
@@ -227,7 +231,7 @@ export function FeedLiveSheet({
                             variant="primary"
                             onClick={() => onReviewJoin(r.id, "approved")}
                           >
-                            Approve
+                            {t(locale, "approve")}
                           </Button>
                           <Button
                             type="button"
@@ -235,7 +239,7 @@ export function FeedLiveSheet({
                             variant="ghost"
                             onClick={() => onReviewJoin(r.id, "rejected")}
                           >
-                            Decline
+                            {t(locale, "decline")}
                           </Button>
                         </div>
                       </div>
@@ -244,11 +248,12 @@ export function FeedLiveSheet({
               )}
               {joinRequests.some((r) => r.status === "approved") && (
                 <p className="meta !mt-2">
-                  Joined ·{" "}
-                  {joinRequests
-                    .filter((r) => r.status === "approved")
-                    .map((r) => r.requesterName || "Guest")
-                    .join(", ")}
+                  {tf(locale, "joinedNames", {
+                    names: joinRequests
+                      .filter((r) => r.status === "approved")
+                      .map((r) => r.requesterName || t(locale, "guest"))
+                      .join(", "),
+                  })}
                 </p>
               )}
             </div>
@@ -256,7 +261,7 @@ export function FeedLiveSheet({
         </div>
 
         {error && (
-          <Banner tone="danger" size="sm" className="mt-3" title="Live">
+          <Banner tone="danger" size="sm" className="mt-3" title={t(locale, "live")}>
             {error}
           </Banner>
         )}

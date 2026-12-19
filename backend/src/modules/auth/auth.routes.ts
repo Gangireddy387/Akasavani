@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { z } from "zod";
@@ -19,10 +19,26 @@ import {
   revokeAllRefreshTokensForUser,
   revokeRefreshTokenJti,
 } from "../../shared/auth/refreshTokens.js";
+import {
+  clearRefreshCookie,
+  cookieRefreshAllowed,
+  readRefreshCookie,
+  setRefreshCookie,
+} from "../../shared/auth/authCookies.js";
 import { revokeAccessJti } from "../../shared/security/accessDenylist.js";
+import { isUserBanned } from "../../shared/auth/banned.js";
 import { authRateLimit } from "../../shared/middleware/rateLimit.js";
 import { issueEmailOtp, normalizeEmail, verifyEmailOtp } from "../../shared/mail/otp.js";
 import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
+import { PASSWORD_MAX, PASSWORD_MIN } from "../../shared/auth/password.js";
+import { normalizeIndianPhone } from "../../shared/auth/phone.js";
+import { issuePhoneOtp, verifyPhoneOtp } from "../../shared/sms/phoneOtp.js";
+import {
+  beginAdminMfa,
+  consumeAdminMfaChallenge,
+  isAdminRole,
+  peekAdminMfaChallenge,
+} from "../../shared/auth/adminMfa.js";
 import {
   clearSampleDataForUser,
   seedSampleDataForUser,
@@ -44,7 +60,7 @@ const emailSchema = z.string().trim().email().max(160);
 const registerSchema = z.object({
   name: z.string().min(2),
   email: emailSchema,
-  password: z.string().min(6),
+  password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
   phone: z.string().max(15).optional().default(""),
   /** Desired role — reporter/politician stay citizen until super admin approves */
   requestedRole: z.enum(["citizen", "reporter", "politician"]).optional().default("citizen"),
@@ -54,6 +70,7 @@ const registerSchema = z.object({
   village: z.string().optional().default(""),
   language: z.enum(["en", "te", "hi"]).optional().default("en"),
   location: locationSchema,
+  code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
 });
 
 async function loadUserWithCircles(id: string) {
@@ -93,7 +110,7 @@ function safeUser(user: NonNullable<Awaited<ReturnType<typeof loadUserWithCircle
   return safe;
 }
 
-async function issueAuthTokens(userId: string) {
+async function issueAuthTokens(userId: string, res: Response) {
   const access = signAccessToken(userId);
   const refresh = signRefreshToken(userId);
   await persistRefreshToken({
@@ -101,6 +118,7 @@ async function issueAuthTokens(userId: string) {
     userId,
     expiresAt: refresh.expiresAt,
   });
+  setRefreshCookie(res, refresh.token);
   return { token: access.token, refreshToken: refresh.token };
 }
 
@@ -110,7 +128,11 @@ router.post("/register", async (req, res) => {
 
   const data = parsed.data;
   const email = normalizeEmail(data.email);
-  const phone = (data.phone || "").trim();
+  const phoneRaw = (data.phone || "").trim();
+  const phone = phoneRaw ? normalizeIndianPhone(phoneRaw) : "";
+  if (phoneRaw && !phone) {
+    return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number" });
+  }
 
   const existing = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
   if (existing.rowCount) {
@@ -119,12 +141,22 @@ router.post("/register", async (req, res) => {
 
   if (phone) {
     const phoneTaken = await query(
-      `SELECT id FROM users WHERE phone = $1 AND btrim(phone) <> ''`,
+      `SELECT id FROM users
+       WHERE btrim(phone) <> ''
+         AND (
+           phone = $1
+           OR right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1
+         )`,
       [phone],
     );
     if (phoneTaken.rowCount) {
       return res.status(409).json({ error: "Phone already registered" });
     }
+  }
+
+  const checked = await verifyEmailOtp(email, data.code, "register");
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
   }
 
   const id = nanoid();
@@ -174,7 +206,7 @@ router.post("/register", async (req, res) => {
 
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
-  const tokens = await issueAuthTokens(id);
+  const tokens = await issueAuthTokens(id, res);
   return res.status(201).json({ ...tokens, user: safeUser(user) });
 });
 
@@ -195,6 +227,9 @@ router.post("/login", async (req, res) => {
   const row = found.rows[0];
   const ok = await bcrypt.compare(password, String(row.password_hash));
   if (!ok) return res.status(401).json({ error: "Invalid email or password" });
+  if (Boolean(row.banned)) {
+    return res.status(403).json({ error: "This account is banned" });
+  }
 
   await saveLoginLocation(String(row.id), location);
 
@@ -209,7 +244,55 @@ router.post("/login", async (req, res) => {
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Invalid email or password" });
-  const tokens = await issueAuthTokens(user.id);
+  if (isAdminRole(user.role)) {
+    try {
+      const mfa = await beginAdminMfa(user.id, String(row.email));
+      return res.json(mfa);
+    } catch (err) {
+      console.error("[mfa] admin challenge failed", err);
+      return res.status(502).json({ error: "Could not send admin sign-in code. Try again." });
+    }
+  }
+  const tokens = await issueAuthTokens(user.id, res);
+  return res.json({ ...tokens, user: safeUser(user) });
+});
+
+router.post("/mfa/verify", async (req, res) => {
+  const parsed = z
+    .object({
+      challengeId: z.string().min(8),
+      code: z.string().min(4).max(8),
+      location: locationSchema,
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Admin sign-in code is required" });
+  }
+
+  const userId = await peekAdminMfaChallenge(parsed.data.challengeId);
+  if (!userId) {
+    return res.status(401).json({ error: "Admin sign-in expired. Enter your password again." });
+  }
+
+  const found = await query(`SELECT * FROM users WHERE id = $1`, [userId]);
+  if (!found.rowCount) {
+    return res.status(401).json({ error: "Could not sign in" });
+  }
+  const row = found.rows[0];
+  if (!isAdminRole(row.role) || Boolean(row.banned)) {
+    return res.status(403).json({ error: "This account cannot complete admin sign-in" });
+  }
+
+  const checked = await verifyEmailOtp(String(row.email), parsed.data.code, "login");
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
+  }
+  await consumeAdminMfaChallenge(parsed.data.challengeId);
+
+  await saveLoginLocation(userId, parsed.data.location);
+  const user = await loadUserWithCircles(userId);
+  if (!user) return res.status(401).json({ error: "Could not sign in" });
+  const tokens = await issueAuthTokens(user.id, res);
   return res.json({ ...tokens, user: safeUser(user) });
 });
 
@@ -238,16 +321,27 @@ router.post("/otp/request", async (req, res) => {
     }
   }
 
+  if (purpose === "register") {
+    const found = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
+    if (found.rowCount) {
+      return res.status(409).json({ error: "Email already registered" });
+    }
+  }
+
   try {
     const result = await issueEmailOtp(email, purpose);
+    const sentCopy =
+      purpose === "register"
+        ? "Registration code sent to your email"
+        : "Login code sent to your email";
     return res.json({
       ok: true,
       email: result.email,
       delivered: result.delivered,
       expiresInSec: result.expiresInSec,
       message: result.delivered
-        ? "Login code sent to your email"
-        : "Mail provider unavailable — check server logs for the code (dev)",
+        ? sentCopy
+        : "Mail provider unavailable — check the local server console for the code",
     });
   } catch (err) {
     console.error("[otp] send failed", err);
@@ -283,7 +377,12 @@ router.post("/otp/verify", async (req, res) => {
   }
 
   const row = found.rows[0];
-  await query(`UPDATE users SET verified = true WHERE id = $1`, [row.id]);
+  if (isAdminRole(row.role)) {
+    return res.status(403).json({
+      error: "Admin accounts must sign in with password and an email code",
+    });
+  }
+  // OTP proves the mailbox. It does not grant the Verified local-voice badge.
   await saveLoginLocation(String(row.id), parsed.data.location);
 
   await seedSampleDataForUser(String(row.id), {
@@ -297,12 +396,200 @@ router.post("/otp/verify", async (req, res) => {
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Could not sign in" });
-  const tokens = await issueAuthTokens(user.id);
+  if (user.banned) return res.status(403).json({ error: "This account is banned" });
+  const tokens = await issueAuthTokens(user.id, res);
+  return res.json({ ...tokens, user: safeUser(user) });
+});
+
+router.post("/password/forgot", async (req, res) => {
+  const parsed = z.object({ email: emailSchema }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Valid email is required" });
+  }
+  const email = normalizeEmail(parsed.data.email);
+  const found = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
+  if (!found.rowCount) {
+    return res.json({
+      ok: true,
+      delivered: true,
+      message: "If that email is registered, a reset code was sent.",
+    });
+  }
+
+  try {
+    const result = await issueEmailOtp(email, "reset");
+    return res.json({
+      ok: true,
+      delivered: result.delivered,
+      expiresInSec: result.expiresInSec,
+      message: result.delivered
+        ? "Reset code sent to your email"
+        : "Mail provider unavailable — check the local server console for the code",
+    });
+  } catch (err) {
+    console.error("[otp] reset send failed", err);
+    return res.status(502).json({ error: "Could not send reset code. Try again." });
+  }
+});
+
+router.post("/password/reset", async (req, res) => {
+  const parsed = z
+    .object({
+      email: emailSchema,
+      code: z.string().min(4).max(8),
+      password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: `Email, 6-digit code, and a password of at least ${PASSWORD_MIN} characters are required`,
+    });
+  }
+
+  const checked = await verifyEmailOtp(parsed.data.email, parsed.data.code, "reset");
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
+  }
+
+  const found = await query(`SELECT id FROM users WHERE lower(email) = $1`, [checked.email]);
+  if (!found.rowCount) {
+    return res.status(404).json({ error: "No account for this email" });
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+  await query(`UPDATE users SET password_hash = $2 WHERE id = $1`, [
+    found.rows[0].id,
+    passwordHash,
+  ]);
+  await revokeAllRefreshTokensForUser(String(found.rows[0].id));
+  return res.json({ ok: true });
+});
+
+router.post("/password/change", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = z
+    .object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      error: `Current password and a new password of at least ${PASSWORD_MIN} characters are required`,
+    });
+  }
+
+  const found = await query(`SELECT password_hash FROM users WHERE id = $1`, [req.userId]);
+  if (!found.rowCount) return res.status(404).json({ error: "User not found" });
+  const ok = await bcrypt.compare(parsed.data.currentPassword, String(found.rows[0].password_hash));
+  if (!ok) return res.status(401).json({ error: "Current password is incorrect" });
+
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+  await query(`UPDATE users SET password_hash = $2 WHERE id = $1`, [req.userId, passwordHash]);
+  await revokeAllRefreshTokensForUser(String(req.userId));
+  const tokens = await issueAuthTokens(String(req.userId), res);
+  return res.json({ ok: true, ...tokens });
+});
+
+router.post("/phone-otp/request", async (req, res) => {
+  const phone = normalizeIndianPhone(String(req.body?.phone || ""));
+  if (!phone) {
+    return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number" });
+  }
+
+  const found = await query(
+    `SELECT id FROM users
+     WHERE btrim(phone) <> ''
+       AND (
+         phone = $1
+         OR right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1
+       )`,
+    [phone],
+  );
+  if (!found.rowCount) {
+    return res.json({
+      ok: true,
+      delivered: true,
+      message: "If that phone is registered, a login code was sent.",
+    });
+  }
+
+  try {
+    const result = await issuePhoneOtp(phone, "login");
+    return res.json({
+      ok: true,
+      delivered: result.delivered,
+      expiresInSec: result.expiresInSec,
+      message: result.delivered
+        ? "Login code sent to your phone"
+        : "SMS provider unavailable — check the local server console for the code",
+    });
+  } catch (err) {
+    console.error("[otp] phone send failed", err);
+    return res.status(502).json({ error: "Could not send phone code. Try again." });
+  }
+});
+
+router.post("/phone-otp/verify", async (req, res) => {
+  const parsed = z
+    .object({
+      phone: z.string().min(8).max(20),
+      code: z.string().min(4).max(8),
+      location: locationSchema,
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Phone and 6-digit code are required" });
+  }
+
+  const checked = await verifyPhoneOtp(parsed.data.phone, parsed.data.code, "login");
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
+  }
+
+  const found = await query(
+    `SELECT * FROM users
+     WHERE btrim(phone) <> ''
+       AND (
+         phone = $1
+         OR right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1
+       )
+     LIMIT 1`,
+    [checked.phone],
+  );
+  if (!found.rowCount) {
+    return res.status(404).json({ error: "No account for this phone. Please register first." });
+  }
+
+  const row = found.rows[0];
+  if (isAdminRole(row.role)) {
+    return res.status(403).json({
+      error: "Admin accounts must sign in with password and an email code",
+    });
+  }
+  await saveLoginLocation(String(row.id), parsed.data.location);
+  await seedSampleDataForUser(String(row.id), {
+    state: String(row.state || ""),
+    district: String(row.district || ""),
+    mandal: String(row.mandal || ""),
+    village: String(row.village || ""),
+  }).catch((err) => {
+    console.warn("[sample-data] seed on phone otp login failed", err);
+  });
+
+  const user = await loadUserWithCircles(String(row.id));
+  if (!user) return res.status(401).json({ error: "Could not sign in" });
+  if (user.banned) return res.status(403).json({ error: "This account is banned" });
+  const tokens = await issueAuthTokens(user.id, res);
   return res.json({ ...tokens, user: safeUser(user) });
 });
 
 router.post("/refresh", async (req, res) => {
-  const refreshToken = String(req.body?.refreshToken || "").trim();
+  const bodyToken = String(req.body?.refreshToken || "").trim();
+  const cookieToken = readRefreshCookie(req);
+  if (!bodyToken && cookieToken && !cookieRefreshAllowed(req)) {
+    return res.status(403).json({ error: "Refresh header required" });
+  }
+  const refreshToken = bodyToken || cookieToken;
   if (!refreshToken) {
     return res.status(400).json({ error: "refreshToken is required" });
   }
@@ -316,13 +603,18 @@ router.post("/refresh", async (req, res) => {
   }
 
   await revokeRefreshTokenJti(claims.jti);
-  const tokens = await issueAuthTokens(claims.sub);
+  if (await isUserBanned(claims.sub)) {
+    await revokeAllRefreshTokensForUser(claims.sub);
+    return res.status(403).json({ error: "This account is banned" });
+  }
+  const tokens = await issueAuthTokens(claims.sub, res);
   return res.json(tokens);
 });
 
 router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
   const userId = String(req.userId);
-  const optionalRefresh = String(req.body?.refreshToken || "").trim();
+  const optionalRefresh =
+    String(req.body?.refreshToken || "").trim() || readRefreshCookie(req);
 
   if (optionalRefresh) {
     const claims = verifyRefreshToken(optionalRefresh);
@@ -340,6 +632,7 @@ router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
     await revokeAccessJti(req.accessJti, ttl);
   }
 
+  clearRefreshCookie(res);
   return res.json({ ok: true });
 });
 
@@ -470,11 +763,22 @@ router.patch("/me", requireAuth, async (req: AuthRequest, res) => {
   const data = parsed.data;
   const avatar = data.avatar?.trim() || null;
   const bio = data.bio?.trim() || null;
-  const phone = data.phone !== undefined ? data.phone.trim() : undefined;
+  const phoneRaw = data.phone !== undefined ? data.phone.trim() : undefined;
+  const phone =
+    phoneRaw === undefined ? undefined : phoneRaw ? normalizeIndianPhone(phoneRaw) : "";
+  if (phoneRaw && !phone) {
+    return res.status(400).json({ error: "Enter a valid 10-digit Indian mobile number" });
+  }
 
   if (phone) {
     const phoneTaken = await query(
-      `SELECT id FROM users WHERE phone = $1 AND id <> $2 AND btrim(phone) <> ''`,
+      `SELECT id FROM users
+       WHERE id <> $2
+         AND btrim(phone) <> ''
+         AND (
+           phone = $1
+           OR right(regexp_replace(phone, '\\D', '', 'g'), 10) = $1
+         )`,
       [phone, req.userId],
     );
     if (phoneTaken.rowCount) {

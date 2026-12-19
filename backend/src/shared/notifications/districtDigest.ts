@@ -1,7 +1,9 @@
 import { nanoid } from "nanoid";
 import { env } from "../../config/env.js";
-import { query } from "../database/postgres.js";
+import { query, withTransaction } from "../database/postgres.js";
 import { notifyDistrictUsers } from "../realtime/socket.js";
+
+const DIGEST_LOCK_KEY = 81433201;
 
 export type DigestKind = "job" | "alert";
 
@@ -91,20 +93,33 @@ export async function flushDistrictDigests(onlyDistrict?: string): Promise<numbe
   flushing = true;
   let notified = 0;
   try {
-    const params: unknown[] = [];
-    let sql = `SELECT id, district, kind, title, href, ref_id
-               FROM district_digest_events`;
-    if (onlyDistrict) {
-      params.push(onlyDistrict);
-      sql += ` WHERE LOWER(district) = LOWER($1)`;
-    }
-    sql += ` ORDER BY created_at ASC LIMIT 500`;
+    const claimed = await withTransaction(async (client) => {
+      const lock = await client.query<{ ok: boolean }>(
+        `SELECT pg_try_advisory_xact_lock($1) AS ok`,
+        [DIGEST_LOCK_KEY],
+      );
+      if (!lock.rows[0]?.ok) return [] as DigestEvent[];
 
-    const rows = await query<DigestEvent>(sql, params);
-    if (!rows.rowCount) return 0;
+      const params: unknown[] = [];
+      let sql = `SELECT id, district, kind, title, href, ref_id
+                 FROM district_digest_events`;
+      if (onlyDistrict) {
+        params.push(onlyDistrict);
+        sql += ` WHERE LOWER(district) = LOWER($1)`;
+      }
+      sql += ` ORDER BY created_at ASC LIMIT 500 FOR UPDATE SKIP LOCKED`;
+
+      const rows = await client.query<DigestEvent>(sql, params);
+      if (!rows.rowCount) return [] as DigestEvent[];
+      const ids = rows.rows.map((row) => row.id);
+      await client.query(`DELETE FROM district_digest_events WHERE id = ANY($1::text[])`, [ids]);
+      return rows.rows;
+    });
+
+    if (!claimed.length) return 0;
 
     const byDistrict = new Map<string, DigestEvent[]>();
-    for (const row of rows.rows) {
+    for (const row of claimed) {
       const key = row.district.trim().toLowerCase();
       const list = byDistrict.get(key) || [];
       list.push(row);
@@ -112,7 +127,6 @@ export async function flushDistrictDigests(onlyDistrict?: string): Promise<numbe
     }
 
     for (const [, events] of byDistrict) {
-      const ids = events.map((e) => e.id);
       const { title, body, href } = buildDigestCopy(events);
       await notifyDistrictUsers({
         district: events[0].district,
@@ -121,7 +135,6 @@ export async function flushDistrictDigests(onlyDistrict?: string): Promise<numbe
         href,
         kind: "digest",
       });
-      await query(`DELETE FROM district_digest_events WHERE id = ANY($1::text[])`, [ids]);
       notified += 1;
     }
     return notified;

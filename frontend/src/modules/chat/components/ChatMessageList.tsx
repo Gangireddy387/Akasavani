@@ -2,9 +2,12 @@ import type { Dispatch, SetStateAction } from "react";
 import type { ChatConversation, ChatMessage } from "@/shared/services/api-client";
 import { IconMoreVert } from "@/shared/components/NavIcons";
 import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
+import { t } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
 
 type Props = {
+  locale: Locale;
   messages: ChatMessage[];
   active: ChatConversation;
   userId?: string | null;
@@ -13,11 +16,13 @@ type Props = {
   deletingMsgId: string | null;
   openingViewOnceId: string | null;
   onDeleteMessage: (messageId: string, scope: "me" | "everyone") => void;
+  onReportMessage: (messageId: string) => void;
   onOpenViewOnce: (m: ChatMessage) => void;
   onAttachPreview: (preview: AttachPreviewState) => void;
 };
 
 export function ChatMessageList({
+  locale,
   messages,
   active,
   userId,
@@ -26,6 +31,7 @@ export function ChatMessageList({
   deletingMsgId,
   openingViewOnceId,
   onDeleteMessage,
+  onReportMessage,
   onOpenViewOnce,
   onAttachPreview,
 }: Props) {
@@ -45,7 +51,7 @@ export function ChatMessageList({
                 {missed ? "📞" : "📹"}
               </span>
               <span className="chat-call-history-text">
-                {missed ? "Missed video call" : "Video call"}
+                {missed ? t(locale, "missedVideoCall") : t(locale, "videoCall")}
               </span>
               <time>
                 {new Date(m.createdAt).toLocaleTimeString(undefined, {
@@ -68,7 +74,7 @@ export function ChatMessageList({
                 <button
                   type="button"
                   className="chat-msg-menu-btn"
-                  aria-label="Message options"
+                  aria-label={t(locale, "messageOptions")}
                   aria-expanded={msgMenuId === m.id}
                   onClick={() => setMsgMenuId((id) => (id === m.id ? null : m.id))}
                 >
@@ -79,7 +85,7 @@ export function ChatMessageList({
                     <button
                       type="button"
                       className="chat-menu-backdrop"
-                      aria-label="Close menu"
+                      aria-label={t(locale, "closeMenu")}
                       onClick={() => setMsgMenuId(null)}
                     />
                     <div className={`chat-msg-menu ${mine ? "is-mine" : ""}`} role="menu">
@@ -89,7 +95,7 @@ export function ChatMessageList({
                         disabled={deletingMsgId === m.id}
                         onClick={() => void onDeleteMessage(m.id, "me")}
                       >
-                        Delete for me
+                        {t(locale, "deleteForMe")}
                       </button>
                       {mine && (
                         <button
@@ -99,7 +105,16 @@ export function ChatMessageList({
                           disabled={deletingMsgId === m.id}
                           onClick={() => void onDeleteMessage(m.id, "everyone")}
                         >
-                          Delete for everyone
+                          {t(locale, "deleteForEveryone")}
+                        </button>
+                      )}
+                      {!mine && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => onReportMessage(m.id)}
+                        >
+                          {t(locale, "reportMessage")}
                         </button>
                       )}
                     </div>
@@ -111,7 +126,7 @@ export function ChatMessageList({
               <span className="chat-bubble-name">{m.senderName}</span>
             )}
             {m.deletedForEveryone ? (
-              <p className="chat-deleted-text">This message was deleted</p>
+              <p className="chat-deleted-text">{t(locale, "messageDeleted")}</p>
             ) : m.viewOnce ? (
               <>
                 <button
@@ -130,19 +145,19 @@ export function ChatMessageList({
                   </span>
                   <strong>
                     {m.viewOnceOpened
-                      ? "Opened"
+                      ? t(locale, "opened")
                       : m.attachmentKind === "video"
-                        ? "View once video"
-                        : "View once photo"}
+                        ? t(locale, "viewOnceVideo")
+                        : t(locale, "viewOncePhoto")}
                   </strong>
                   <em>
                     {m.viewOnceOpened
                       ? mine
-                        ? "They opened it"
-                        : "Already viewed"
+                        ? t(locale, "theyOpenedIt")
+                        : t(locale, "alreadyViewed")
                       : openingViewOnceId === m.id
-                        ? "Opening…"
-                        : "Tap to open"}
+                        ? t(locale, "opening")
+                        : t(locale, "tapToOpen")}
                   </em>
                 </button>
                 {m.body ? <p>{m.body}</p> : null}
@@ -156,14 +171,14 @@ export function ChatMessageList({
                     onClick={() =>
                       onAttachPreview({
                         url: href,
-                        name: m.attachmentName || "Photo",
+                        name: m.attachmentName || t(locale, "photo"),
                         kind: "image",
                         mime: m.attachmentMime,
                       })
                     }
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={href} alt={m.attachmentName || "Photo"} />
+                    <img src={href} alt={m.attachmentName || t(locale, "photo")} />
                   </button>
                 )}
                 {m.attachmentKind === "video" && href && (
@@ -173,7 +188,7 @@ export function ChatMessageList({
                     onClick={() =>
                       onAttachPreview({
                         url: href,
-                        name: m.attachmentName || "Video",
+                        name: m.attachmentName || t(locale, "video"),
                         kind: "video",
                         mime: m.attachmentMime,
                       })
@@ -189,7 +204,7 @@ export function ChatMessageList({
                   href &&
                   (m.attachmentMime || "").startsWith("audio/") && (
                     <audio className="chat-voice-player" controls preload="metadata" src={href}>
-                      Voice note
+                      {t(locale, "voiceNote")}
                     </audio>
                   )}
                 {m.attachmentKind === "file" &&
@@ -201,14 +216,14 @@ export function ChatMessageList({
                       onClick={() =>
                         onAttachPreview({
                           url: href,
-                          name: m.attachmentName || "File",
+                          name: m.attachmentName || t(locale, "file"),
                           kind: "file",
                           mime: m.attachmentMime,
                         })
                       }
                     >
                       <span aria-hidden>📎</span>
-                      <span>{m.attachmentName || "Open file"}</span>
+                      <span>{m.attachmentName || t(locale, "openFile")}</span>
                     </button>
                   )}
                 {m.body ? <p>{m.body}</p> : null}
@@ -232,17 +247,17 @@ export function ChatMessageList({
                   }`}
                   aria-label={
                     m.status === "read"
-                      ? "Read"
+                      ? t(locale, "read")
                       : m.status === "delivered"
-                        ? "Delivered"
-                        : "Sent"
+                        ? t(locale, "delivered")
+                        : t(locale, "sent")
                   }
                   title={
                     m.status === "read"
-                      ? "Read"
+                      ? t(locale, "read")
                       : m.status === "delivered"
-                        ? "Delivered"
-                        : "Sent"
+                        ? t(locale, "delivered")
+                        : t(locale, "sent")
                   }
                 >
                   {m.status === "sent" ? "✓" : "✓✓"}

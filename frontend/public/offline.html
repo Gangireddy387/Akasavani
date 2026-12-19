@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Akasavani</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        font-family: Manrope, system-ui, sans-serif;
+        background: #f7fafb;
+        color: #0a3540;
+      }
+      main { text-align: center; padding: 24px; max-width: 28rem; }
+      h1 { font-size: 1.4rem; margin: 0 0 8px; }
+      p { margin: 0; opacity: 0.8; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var l = localStorage.getItem("akasavani_locale");
+          var copy = {
+            en: {
+              title: "You're offline",
+              body: "Akasavani needs a connection for live local updates. Reconnect and try again.",
+            },
+            te: {
+              title: "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు",
+              body: "లైవ్ స్థానిక నవీకరణలకు ఆకాశవాణికి కనెక్షన్ కావాలి. మళ్లీ కనెక్ట్ అయి ప్రయత్నించండి.",
+            },
+            hi: {
+              title: "आप ऑफ़लाइन हैं",
+              body: "लाइव स्थानीय अपडेट के लिए आकाशवाणी को कनेक्शन चाहिए। फिर कनेक्ट करें और कोशिश करें।",
+            },
+          };
+          var pack = copy[l === "te" || l === "hi" ? l : "en"];
+          document.documentElement.lang = l === "te" || l === "hi" ? l : "en";
+          document.title = pack.title;
+          window.__offlineCopy = pack;
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1 id="offline-title">You're offline</h1>
+      <p id="offline-body">Akasavani needs a connection for live local updates. Reconnect and try again.</p>
+    </main>
+    <script>
+      (function () {
+        var pack = window.__offlineCopy;
+        if (!pack) return;
+        var title = document.getElementById("offline-title");
+        var body = document.getElementById("offline-body");
+        if (title) title.textContent = pack.title;
+        if (body) body.textContent = pack.body;
+      })();
+    </script>
+  </body>
+</html>

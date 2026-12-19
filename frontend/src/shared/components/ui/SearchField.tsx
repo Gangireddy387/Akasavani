@@ -1,12 +1,14 @@
 "use client";
 
 import type { FormEvent, InputHTMLAttributes } from "react";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t } from "@/shared/i18n/translations";
 
 export function SearchField({
   value,
   onChange,
   onSearch,
-  placeholder = "Search…",
+  placeholder,
   className = "",
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "onChange"> & {
@@ -14,6 +16,9 @@ export function SearchField({
   onChange: (value: string) => void;
   onSearch: () => void;
 }) {
+  const { locale } = useAuth();
+  const searchPlaceholder = placeholder ?? t(locale, "searchEllipsis");
+
   function submit(e: FormEvent) {
     e.preventDefault();
     onSearch();
@@ -27,7 +32,7 @@ export function SearchField({
       className={`ui-search ${hasValue ? "has-value" : ""} ${className}`}
       role="search"
     >
-      <button type="submit" className="ui-search-icon" aria-label="Search">
+      <button type="submit" className="ui-search-icon" aria-label={t(locale, "search")}>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>
           <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="2" />
           <path
@@ -42,17 +47,18 @@ export function SearchField({
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
+        placeholder={searchPlaceholder}
         className="ui-search-input"
         autoComplete="off"
         enterKeyHint="search"
+        aria-label={props["aria-label"] || searchPlaceholder}
         {...props}
       />
       {hasValue && (
         <button
           type="button"
           className="ui-search-clear"
-          aria-label="Clear search"
+          aria-label={t(locale, "clearSearch")}
           onClick={() => {
             onChange("");
             onSearch();

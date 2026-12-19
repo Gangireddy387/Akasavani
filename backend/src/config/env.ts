@@ -26,6 +26,20 @@ export const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv,
   isProd,
+  /**
+   * Number of reverse-proxy hops to trust for client IPs (rate limits, logs).
+   * Production defaults to 1. Set TRUST_PROXY=0 to disable, or a hop count.
+   */
+  trustProxy: (() => {
+    const raw = (process.env.TRUST_PROXY || "").trim().toLowerCase();
+    if (raw === "false" || raw === "0" || raw === "off") return 0;
+    if (raw === "true" || raw === "on") return 1;
+    if (raw) {
+      const hops = Number(raw);
+      if (Number.isFinite(hops) && hops >= 0) return Math.floor(hops);
+    }
+    return isProd ? 1 : 0;
+  })(),
   jwtSecret: jwtSecret || "akasavani-dev-secret-change-me",
   /** Short-lived access JWT (Authorization bearer) */
   jwtAccessExpiresIn:
@@ -57,11 +71,14 @@ export const env = {
     .trim()
     .replace(/\/$/, ""),
 
-  // WebRTC TURN (optional — improves call/live connectivity behind strict NATs)
+  // WebRTC TURN (needed for many mobile / CGNAT networks)
   turn: {
     urls: turnUrls,
     username: process.env.TURN_USERNAME || "",
     credential: process.env.TURN_CREDENTIAL || "",
+    /** coturn static-auth-secret; preferred over a shared username/password */
+    secret: (process.env.TURN_SECRET || "").trim(),
+    ttlSec: Math.max(300, Number(process.env.TURN_TTL_SEC) || 3600),
   },
 
   // Database — change DB_NAME later for prod (e.g. akasavani-prod)
@@ -88,7 +105,27 @@ export const env = {
    * Example: redis://127.0.0.1:6379
    * When unset or unreachable, feed works without cache.
    */
+  /**
+   * Optional SMS webhook for phone OTP. POST JSON { phone, code, text }.
+   * When unset, local servers print the code; production refuses to send.
+   */
+  sms: {
+    webhookUrl: (process.env.SMS_WEBHOOK_URL || "").trim(),
+    webhookAuth: (process.env.SMS_WEBHOOK_AUTH || "").trim(),
+  },
+
+  /** Web Push VAPID keys. Generate with: npx web-push generate-vapid-keys */
+  vapid: {
+    publicKey: (process.env.VAPID_PUBLIC_KEY || "").trim(),
+    privateKey: (process.env.VAPID_PRIVATE_KEY || "").trim(),
+    subject: (process.env.VAPID_SUBJECT || "mailto:noreply@akasavani.local").trim(),
+    get configured() {
+      return Boolean(this.publicKey && this.privateKey);
+    },
+  },
+
   redisUrl: (process.env.REDIS_URL || "").trim(),
+  sentryDsn: (process.env.SENTRY_DSN || "").trim(),
   /** Shared feed page TTL (seconds). Short = fresher likes; long = less DB. */
   feedCacheTtlSec: Math.max(5, Number(process.env.FEED_CACHE_TTL_SEC) || 30),
   /**

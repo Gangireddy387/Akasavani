@@ -1,8 +1,11 @@
 import { Button, EmptyState, Panel, SearchField, Select, TextField } from "@/shared/components/ui";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import { roleLabel } from "@/shared/utils/roles";
 import type { User } from "../types";
 
 type Props = {
+  locale: Locale;
   users: User[];
   currentUser: User | null;
   q: string;
@@ -26,10 +29,12 @@ type Props = {
   onReviewRoleRequest: (id: string, action: "approve" | "reject") => void;
   onRecomputeTrust: (id: string) => void;
   onToggleVerified: (target: User) => void;
+  onToggleBan: (target: User) => void;
   onChangeRole: (id: string, role: string) => void;
 };
 
 export function AdminTeamTab({
+  locale,
   users,
   currentUser,
   q,
@@ -53,16 +58,15 @@ export function AdminTeamTab({
   onReviewRoleRequest,
   onRecomputeTrust,
   onToggleVerified,
+  onToggleBan,
   onChangeRole,
 }: Props) {
   return (
     <Panel id="team" className="admin-section">
       <div className="panel-head">
         <div>
-          <h2 className="section-label">People</h2>
-          <p className="meta !mt-0">
-            Filter by place & role. Approve reporter/politician requests from registration.
-          </p>
+          <h2 className="section-label">{t(locale, "people")}</h2>
+          <p className="meta !mt-0">{t(locale, "teamFilterHint")}</p>
         </div>
         <Button
           type="button"
@@ -70,61 +74,61 @@ export function AdminTeamTab({
           variant={pendingOnly ? "primary" : "ghost"}
           onClick={onPendingToggle}
         >
-          {pendingOnly ? "Showing pending" : "Pending roles"}
+          {pendingOnly ? t(locale, "showingPending") : t(locale, "pendingRoles")}
         </Button>
       </div>
 
       <div className="form-section">
-        <p className="form-section-title">Find people</p>
+        <p className="form-section-title">{t(locale, "findPeople")}</p>
         <SearchField
           value={q}
           onChange={setQ}
           onSearch={() => onLoadUsers(q)}
-          placeholder="Search name, email, or phone"
+          placeholder={t(locale, "searchNameEmailPhone")}
         />
         <div className="field-grid cols-2 admin-people-filters">
           <Select
             size="sm"
-            label="Role"
+            label={t(locale, "role")}
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
             options={[
-              { value: "", label: "All roles" },
-              { value: "citizen", label: "Citizen" },
-              { value: "reporter", label: "Reporter" },
-              { value: "politician", label: "Politician" },
-              { value: "admin", label: "Admin" },
-              { value: "super_admin", label: "Super admin" },
+              { value: "", label: t(locale, "allRoles") },
+              { value: "citizen", label: t(locale, "roleCitizen") },
+              { value: "reporter", label: t(locale, "roleReporter") },
+              { value: "politician", label: t(locale, "rolePolitician") },
+              { value: "admin", label: t(locale, "roleAdmin") },
+              { value: "super_admin", label: t(locale, "roleSuperAdmin") },
             ]}
           />
           <TextField
             size="sm"
-            label="District"
+            label={t(locale, "district")}
             value={districtFilter}
             onChange={(e) => setDistrictFilter(e.target.value)}
-            placeholder="e.g. Guntur"
+            placeholder={t(locale, "placeExampleDistrict")}
           />
           <TextField
             size="sm"
-            label="Mandal"
+            label={t(locale, "mandal")}
             value={mandalFilter}
             onChange={(e) => setMandalFilter(e.target.value)}
-            placeholder="e.g. Tenali"
+            placeholder={t(locale, "placeExampleMandal")}
           />
           <TextField
             size="sm"
-            label="Village"
+            label={t(locale, "village")}
             value={villageFilter}
             onChange={(e) => setVillageFilter(e.target.value)}
-            placeholder="e.g. Angalakuduru"
+            placeholder={t(locale, "placeExampleVillage")}
           />
         </div>
         <div className="mt-2 flex flex-wrap gap-2">
           <Button type="button" size="sm" onClick={() => onLoadUsers(q)}>
-            Apply filters
+            {t(locale, "applyFilters")}
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={onClearFilters}>
-            Clear
+            {t(locale, "clear")}
           </Button>
         </div>
       </div>
@@ -132,8 +136,8 @@ export function AdminTeamTab({
       {users.length === 0 ? (
         <EmptyState
           className="mt-3"
-          title="No people found"
-          description="Try another place/role filter, or clear filters."
+          title={t(locale, "noPeopleFound")}
+          description={t(locale, "noPeopleFoundHint")}
         />
       ) : (
         <div className="admin-user-list mt-3">
@@ -149,7 +153,7 @@ export function AdminTeamTab({
                       checked={Boolean(checked)}
                       disabled={bulkBusy}
                       onChange={() => onToggleSelected(u.id)}
-                      aria-label={`Select role request for ${u.name}`}
+                      aria-label={tf(locale, "selectRoleRequest", { name: u.name })}
                     />
                   </label>
                 ) : null}
@@ -164,22 +168,27 @@ export function AdminTeamTab({
                   </p>
                   {pendingRole && u.requestedRole && (
                     <p className="admin-role-request">
-                      Requested <strong>{roleLabel(u.requestedRole)}</strong> — awaiting approval
+                      {tf(locale, "requestedAwaiting", {
+                        role: roleLabel(u.requestedRole, locale),
+                      })}
                     </p>
                   )}
                 </div>
                 <div className="admin-user-role">
-                  <span className={`role-pill role-${u.role}`}>{roleLabel(u.role)}</span>
+                  <span className={`role-pill role-${u.role}`}>{roleLabel(u.role, locale)}</span>
+                  {u.banned ? <span className="role-pill">{t(locale, "banned")}</span> : null}
                   <span
                     className={`admin-trust-pill${u.verified ? " is-verified" : ""}`}
                     title={
                       u.verifiedLocked
-                        ? "Verified locked by admin"
-                        : "Trust score (verified at 70)"
+                        ? t(locale, "verifiedLocked")
+                        : (u.trustScore ?? 0) >= 70
+                          ? t(locale, "trustedAt70")
+                          : t(locale, "trustScoreAt")
                     }
                   >
                     {u.verified ? "✓ " : ""}
-                    Trust {u.trustScore ?? 0}
+                    {tf(locale, "trustN", { n: u.trustScore ?? 0 })}
                   </span>
                   {pendingRole && (
                     <div className="admin-role-actions">
@@ -189,7 +198,7 @@ export function AdminTeamTab({
                         disabled={roleBusyId === u.id || bulkBusy}
                         onClick={() => onReviewRoleRequest(u.id, "approve")}
                       >
-                        Approve
+                        {t(locale, "approve")}
                       </Button>
                       <Button
                         type="button"
@@ -198,7 +207,7 @@ export function AdminTeamTab({
                         disabled={roleBusyId === u.id || bulkBusy}
                         onClick={() => onReviewRoleRequest(u.id, "reject")}
                       >
-                        Reject
+                        {t(locale, "reject")}
                       </Button>
                     </div>
                   )}
@@ -210,7 +219,7 @@ export function AdminTeamTab({
                       disabled={roleBusyId === u.id || bulkBusy}
                       onClick={() => onRecomputeTrust(u.id)}
                     >
-                      Recalc
+                      {t(locale, "recalc")}
                     </Button>
                     <Button
                       type="button"
@@ -219,8 +228,19 @@ export function AdminTeamTab({
                       disabled={roleBusyId === u.id || bulkBusy}
                       onClick={() => onToggleVerified(u)}
                     >
-                      {u.verified ? "Unverify" : "Verify"}
+                      {u.verified ? t(locale, "unverify") : t(locale, "verify")}
                     </Button>
+                    {u.role !== "super_admin" && u.id !== currentUser?.id && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={roleBusyId === u.id || bulkBusy}
+                        onClick={() => onToggleBan(u)}
+                      >
+                        {u.banned ? t(locale, "unban") : t(locale, "ban")}
+                      </Button>
+                    )}
                   </div>
                   {u.role !== "super_admin" && u.id !== currentUser?.id && (
                     <Select
@@ -236,11 +256,11 @@ export function AdminTeamTab({
                       }
                       onChange={(e) => onChangeRole(u.id, e.target.value)}
                       options={[
-                        { value: "citizen", label: "Citizen" },
-                        { value: "reporter", label: "Reporter" },
-                        { value: "politician", label: "Politician" },
+                        { value: "citizen", label: t(locale, "roleCitizen") },
+                        { value: "reporter", label: t(locale, "roleReporter") },
+                        { value: "politician", label: t(locale, "rolePolitician") },
                         ...(currentUser?.role === "super_admin"
-                          ? [{ value: "admin", label: "Admin" }]
+                          ? [{ value: "admin", label: t(locale, "roleAdmin") }]
                           : []),
                       ]}
                     />

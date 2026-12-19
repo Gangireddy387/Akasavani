@@ -1,31 +1,33 @@
 import { Button } from "@/shared/components/ui";
+import { t } from "@/shared/i18n/translations";
 import type { ChatConversation } from "@/shared/services/api-client";
+import type { Locale } from "@/shared/types/models";
 
 type Props = {
+  locale: Locale;
   active: ChatConversation;
   clearing: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 };
 
-export function ChatClearConfirm({ active, clearing, onCancel, onConfirm }: Props) {
+export function ChatClearConfirm({ locale, active, clearing, onCancel, onConfirm }: Props) {
   return (
     <div
       className="chat-preview-overlay"
       role="dialog"
       aria-modal="true"
-      aria-label="Clear chat"
+      aria-label={t(locale, "clearChat")}
       onClick={() => !clearing && onCancel()}
     >
       <div className="chat-clear-panel" onClick={(e) => e.stopPropagation()}>
-        <h3>Clear this chat?</h3>
+        <h3>{t(locale, "clearChatConfirm")}</h3>
         <p>
-          Messages will be removed from your view only. {active.title} will still see the chat
-          history.
+          {t(locale, "clearChatBody")} {active.title}
         </p>
         <div className="chat-clear-actions">
           <Button type="button" size="sm" variant="ghost" disabled={clearing} onClick={onCancel}>
-            Cancel
+            {t(locale, "cancel")}
           </Button>
           <Button
             type="button"
@@ -34,7 +36,7 @@ export function ChatClearConfirm({ active, clearing, onCancel, onConfirm }: Prop
             disabled={clearing}
             onClick={onConfirm}
           >
-            {clearing ? "Clearing…" : "Clear chat"}
+            {clearing ? t(locale, "clearing") : t(locale, "clearChat")}
           </Button>
         </div>
       </div>

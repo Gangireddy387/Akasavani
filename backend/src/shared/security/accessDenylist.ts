@@ -19,17 +19,15 @@ function ensureMemoryCleanup() {
 /** Revoke an access-token jti until its natural JWT expiry (ttlSec). */
 export async function revokeAccessJti(jti: string, ttlSec: number): Promise<void> {
   const ttl = Math.max(1, ttlSec);
-  const redis = getRedis();
-  if (redis) {
-    try {
-      await redis.set(`${DENY_PREFIX}${jti}`, "1", "EX", ttl);
-      return;
-    } catch {
-      /* fall through */
-    }
-  }
   ensureMemoryCleanup();
   memory.set(jti, Date.now() + ttl * 1000);
+  const redis = getRedis();
+  if (!redis) return;
+  try {
+    await redis.set(`${DENY_PREFIX}${jti}`, "1", "EX", ttl);
+  } catch {
+    /* local memory still covers this process */
+  }
 }
 
 export async function isAccessJtiRevoked(jti: string | undefined): Promise<boolean> {
@@ -40,7 +38,7 @@ export async function isAccessJtiRevoked(jti: string | undefined): Promise<boole
       const hit = await redis.get(`${DENY_PREFIX}${jti}`);
       if (hit) return true;
     } catch {
-      /* fall through */
+      /* fall through to process memory */
     }
   }
   const expMs = memory.get(jti);

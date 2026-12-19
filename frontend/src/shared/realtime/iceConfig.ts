@@ -1,44 +1,47 @@
-/** Shared WebRTC ICE config — STUN always; optional TURN via API or public env */
+/** Shared WebRTC ICE config — STUN always; TURN comes from the authenticated API. */
 
-let cached: RTCConfiguration | null = null;
-let fetchPromise: Promise<RTCConfiguration> | null = null;
+type IcePayload = RTCConfiguration & { turnConfigured?: boolean };
 
-function parseTurnUrls() {
-  const raw = process.env.NEXT_PUBLIC_TURN_URLS || "";
-  return raw
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+let iceAuthToken: string | null = null;
+let cached: IcePayload | null = null;
+let cachedAt = 0;
+let fetchPromise: Promise<IcePayload> | null = null;
+
+const CACHE_MS = 4 * 60 * 1000;
+
+function localIceConfiguration(): IcePayload {
+  return {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ],
+    iceCandidatePoolSize: 4,
+    turnConfigured: false,
+  };
 }
 
-function localIceConfiguration(): RTCConfiguration {
-  const iceServers: RTCIceServer[] = [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-  ];
-
-  const turnUrls = parseTurnUrls();
-  const username = process.env.NEXT_PUBLIC_TURN_USERNAME || "";
-  const credential = process.env.NEXT_PUBLIC_TURN_CREDENTIAL || "";
-  if (turnUrls.length && username && credential) {
-    iceServers.push({
-      urls: turnUrls,
-      username,
-      credential,
-    });
+export function bindIceAuth(token: string | null) {
+  if (iceAuthToken !== token) {
+    cached = null;
+    cachedAt = 0;
   }
-
-  return { iceServers, iceCandidatePoolSize: 4 };
+  iceAuthToken = token;
 }
 
-/** Sync fallback (used immediately; refreshIceConfiguration warms from API) */
+/** Sync fallback used only if a peer connection is created before the API returns. */
 export function getIceConfiguration(): RTCConfiguration {
   return cached || localIceConfiguration();
 }
 
-/** Prefetch ICE from backend (TURN from server env). Auth required for TURN. */
-export function refreshIceConfiguration(token?: string | null): Promise<RTCConfiguration> {
-  if (cached) return Promise.resolve(cached);
+export function isTurnConfigured() {
+  return Boolean(cached?.turnConfigured);
+}
+
+/** Fetch STUN+TURN from the backend. Live and calls should await this first. */
+export function ensureIceConfiguration(token?: string | null): Promise<RTCConfiguration> {
+  const auth = token ?? iceAuthToken;
+  if (token) bindIceAuth(token);
+  if (cached && Date.now() - cachedAt < CACHE_MS) return Promise.resolve(cached);
   if (fetchPromise) return fetchPromise;
 
   const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(
@@ -47,23 +50,26 @@ export function refreshIceConfiguration(token?: string | null): Promise<RTCConfi
   );
 
   const headers: HeadersInit = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (auth) headers.Authorization = `Bearer ${auth}`;
 
   fetchPromise = fetch(`${base}/webrtc/ice`, { headers })
     .then(async (res) => {
       if (!res.ok) throw new Error("ice fetch failed");
-      const data = (await res.json()) as RTCConfiguration;
+      const data = (await res.json()) as IcePayload;
       if (data?.iceServers?.length) {
         cached = {
           iceServers: data.iceServers,
           iceCandidatePoolSize: data.iceCandidatePoolSize ?? 4,
+          turnConfigured: Boolean(data.turnConfigured),
         };
+        cachedAt = Date.now();
         return cached;
       }
       throw new Error("empty ice");
     })
     .catch(() => {
       cached = localIceConfiguration();
+      cachedAt = Date.now();
       return cached;
     })
     .finally(() => {
@@ -71,4 +77,9 @@ export function refreshIceConfiguration(token?: string | null): Promise<RTCConfi
     });
 
   return fetchPromise;
+}
+
+/** @deprecated Use ensureIceConfiguration */
+export function refreshIceConfiguration(token?: string | null): Promise<RTCConfiguration> {
+  return ensureIceConfiguration(token);
 }

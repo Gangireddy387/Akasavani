@@ -8,6 +8,8 @@ import {
 } from "react";
 import { Button } from "./Button";
 import { frameAvatarToDataUrl } from "./ImageUploadField";
+import { useAuth } from "@/shared/providers/AuthProvider";
+import { t, tf } from "@/shared/i18n/translations";
 
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n));
@@ -35,6 +37,7 @@ export function ProfilePhotoEditor({
   onCancel: () => void;
   onApply: (framedDataUrl: string) => void | Promise<void>;
 }) {
+  const { locale } = useAuth();
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     startX: number;
@@ -73,7 +76,7 @@ export function ProfilePhotoEditor({
   useEffect(() => {
     if (!sourceUrl) return;
     let cancelled = false;
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setFraming(true);
       void frameAvatarToDataUrl(sourceUrl, posX, posY, zoom)
         .then((framed) => {
@@ -88,7 +91,7 @@ export function ProfilePhotoEditor({
     }, 60);
     return () => {
       cancelled = true;
-      window.clearTimeout(t);
+      window.clearTimeout(timer);
     };
   }, [sourceUrl, posX, posY, zoom]);
 
@@ -128,22 +131,22 @@ export function ProfilePhotoEditor({
         previewUrl || (await frameAvatarToDataUrl(sourceUrl, posX, posY, zoom));
       await onApply(framed);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not apply photo");
+      setError(err instanceof Error ? err.message : t(locale, "couldNotApplyPhoto"));
     }
   }
 
   const liveScale = Math.max(1, zoom) * 100;
 
   return (
-    <div className="photo-editor-overlay" role="dialog" aria-modal="true" aria-label="Adjust photo">
+    <div className="photo-editor-overlay" role="dialog" aria-modal="true" aria-label={t(locale, "adjustPhoto")}>
       <div className="photo-editor-card">
         <div className="photo-editor-head">
           <div>
-            <h2>Adjust photo</h2>
-            <p>Drag to reframe · use zoom to resize</p>
+            <h2>{t(locale, "adjustPhoto")}</h2>
+            <p>{t(locale, "dragReframeZoom")}</p>
           </div>
           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-            Cancel
+            {t(locale, "cancel")}
           </Button>
         </div>
 
@@ -160,7 +163,7 @@ export function ProfilePhotoEditor({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={sourceUrl}
-                alt="Adjust crop"
+                alt={t(locale, "adjustCrop")}
                 draggable={false}
                 style={{
                   objectFit: "cover",
@@ -170,21 +173,21 @@ export function ProfilePhotoEditor({
                 }}
               />
             ) : (
-              <span className="meta">Loading…</span>
+              <span className="meta">{t(locale, "loading")}</span>
             )}
-            <span className="photo-editor-hint">Drag to move</span>
+            <span className="photo-editor-hint">{t(locale, "dragToMove")}</span>
           </div>
 
           <div className="photo-editor-preview">
-            <p>Preview</p>
+            <p>{t(locale, "preview")}</p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={previewUrl || sourceUrl} alt="" />
-            {framing && <span className="meta">Updating…</span>}
+            {framing && <span className="meta">{t(locale, "updatingPhoto")}</span>}
           </div>
         </div>
 
         <label className="photo-editor-zoom">
-          <span>Zoom · {Math.round(liveScale)}%</span>
+          <span>{tf(locale, "zoomPct", { n: Math.round(liveScale) })}</span>
           <input
             type="range"
             min={1}
@@ -195,9 +198,9 @@ export function ProfilePhotoEditor({
           />
         </label>
 
-        <div className="photo-editor-presets" role="group" aria-label="Position presets">
+        <div className="photo-editor-presets" role="group" aria-label={t(locale, "positionPresets")}>
           <Button type="button" size="sm" variant="ghost" onClick={() => { setPosX(50); setPosY(0); }}>
-            Top
+            {t(locale, "top")}
           </Button>
           <Button
             type="button"
@@ -209,10 +212,10 @@ export function ProfilePhotoEditor({
               setZoom(1);
             }}
           >
-            Center
+            {t(locale, "center")}
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => { setPosX(50); setPosY(100); }}>
-            Bottom
+            {t(locale, "bottom")}
           </Button>
         </div>
 
@@ -220,10 +223,10 @@ export function ProfilePhotoEditor({
 
         <div className="photo-editor-actions">
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>
-            Cancel
+            {t(locale, "cancel")}
           </Button>
           <Button type="button" disabled={busy || !sourceUrl} onClick={() => void apply()}>
-            {busy ? "Uploading…" : "Use photo"}
+            {busy ? t(locale, "uploading") : t(locale, "usePhoto")}
           </Button>
         </div>
       </div>

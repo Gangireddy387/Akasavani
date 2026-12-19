@@ -5,10 +5,20 @@ import { env } from "./config/env.js";
 import { closePool } from "./shared/database/postgres.js";
 import { quitRedis } from "./shared/cache/redis.js";
 import { closeSocketServer, initSocket } from "./shared/realtime/socket.js";
+import { captureException, flushSentry, initSentry } from "./shared/logging/sentry.js";
+
+initSentry();
 
 const app = createApp();
 const server = http.createServer(app);
 initSocket(server);
+
+process.on("unhandledRejection", (reason) => {
+  captureException(reason);
+});
+process.on("uncaughtException", (err) => {
+  captureException(err);
+});
 
 let shuttingDown = false;
 
@@ -39,6 +49,12 @@ async function gracefulShutdown(signal: string) {
     console.log("[shutdown] Redis connection closed");
   } catch (e) {
     console.warn("[shutdown] redis quit error:", e);
+  }
+
+  try {
+    await flushSentry();
+  } catch {
+    /* ignore */
   }
 
   process.exit(0);

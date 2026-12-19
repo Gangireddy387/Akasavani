@@ -8,6 +8,7 @@ import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { registerModules } from "./modules/index.js";
 import { logger, requestContextMiddleware } from "./shared/logging/logger.js";
+import { captureException } from "./shared/logging/sentry.js";
 import { apiRateLimit } from "./shared/middleware/rateLimit.js";
 import { uploadGuard } from "./shared/middleware/uploadGuard.js";
 import { signJsonMediaPayload } from "./shared/security/signJsonMedia.js";
@@ -19,12 +20,24 @@ export function createApp() {
   const app = express();
 
   app.disable("x-powered-by");
+  if (env.trustProxy > 0) {
+    app.set("trust proxy", env.trustProxy);
+  }
   app.use(requestContextMiddleware);
   app.use(compression());
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },
-      contentSecurityPolicy: false,
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          defaultSrc: ["'none'"],
+          baseUri: ["'none'"],
+          formAction: ["'none'"],
+          frameAncestors: ["'none'"],
+          objectSrc: ["'none'"],
+        },
+      },
     }),
   );
 
@@ -84,6 +97,7 @@ export function createApp() {
         return res.status(400).json({ error: "Invalid request", details: err.flatten() });
       }
       logger.error({ err }, "unhandled request error");
+      captureException(err);
       return res.status(500).json({ error: "Server error" });
     },
   );

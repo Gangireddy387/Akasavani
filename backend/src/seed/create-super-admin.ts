@@ -23,8 +23,8 @@ async function main() {
   if (!email || !email.includes("@")) {
     throw new Error("Set SUPER_ADMIN_EMAIL in backend/.env");
   }
-  if (password.length < 6) {
-    throw new Error("Set SUPER_ADMIN_PASSWORD in backend/.env (min 6 characters)");
+  if (password.length < 8) {
+    throw new Error("Set SUPER_ADMIN_PASSWORD in backend/.env (min 8 characters)");
   }
 
   const existing = await query(`SELECT id, role FROM users WHERE lower(email) = $1`, [

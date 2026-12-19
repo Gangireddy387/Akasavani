@@ -1,5 +1,6 @@
 import { query } from "../database/postgres.js";
 import { mapCivic, mapEvent, mapJob, mapPost, publicUserFromRow } from "../database/mappers.js";
+import { toIsoTimestamp } from "../time/isoTimestamp.js";
 
 /** First-page-only sample cards private to the signed-in user. */
 export async function loadViewerSampleFeedCards(
@@ -65,13 +66,13 @@ export async function loadViewerSampleFeedCards(
       likedByMe: false,
       isSample: true,
       sourceModule: "job",
-      href: "/app/jobs",
+      href: `/app/jobs?id=${encodeURIComponent(job.id)}`,
       salary: job.salary,
     });
   }
 
   const events = await query(
-    `SELECT * FROM events WHERE is_sample = TRUE AND organizer_id = $1 ORDER BY starts_at ASC LIMIT 3`,
+    `SELECT * FROM events WHERE is_sample = TRUE AND organizer_id = $1 AND COALESCE(hidden, false) = false ORDER BY starts_at ASC LIMIT 3`,
     [userId],
   );
   for (const row of events.rows) {
@@ -97,7 +98,7 @@ export async function loadViewerSampleFeedCards(
       likedByMe: false,
       isSample: true,
       sourceModule: "event",
-      href: "/app/events",
+      href: `/app/events?id=${encodeURIComponent(event.id)}`,
       venue: event.venue,
       startsAt: event.startsAt,
     });
@@ -130,7 +131,7 @@ export async function loadViewerSampleFeedCards(
       likedByMe: false,
       isSample: true,
       sourceModule: "civic",
-      href: "/app/civic",
+      href: `/app/civic?id=${encodeURIComponent(report.id)}`,
       civicStatus: report.status,
       category: report.category,
     });
@@ -141,7 +142,7 @@ export async function loadViewerSampleFeedCards(
       `SELECT a.*, u.name AS author_name, u.verified AS author_verified
        FROM local_alerts a
        LEFT JOIN users u ON u.id = a.author_id
-       WHERE a.is_sample = TRUE AND a.author_id = $1
+       WHERE a.is_sample = TRUE AND a.author_id = $1 AND COALESCE(a.hidden, false) = false
        ORDER BY a.created_at DESC LIMIT 3`,
       [userId],
     );
@@ -163,7 +164,7 @@ export async function loadViewerSampleFeedCards(
         comments: [],
         reportCount: 0,
         verifiedLocal: Boolean(row.author_verified),
-        createdAt: new Date(String(row.created_at)).toISOString(),
+        createdAt: toIsoTimestamp(row.created_at),
         author: {
           name: row.author_name ? String(row.author_name) : "Local alert",
           verified: Boolean(row.author_verified),
@@ -173,7 +174,7 @@ export async function loadViewerSampleFeedCards(
         likedByMe: false,
         isSample: true,
         sourceModule: "alert",
-        href: "/app/alerts",
+        href: `/app/alerts?id=${encodeURIComponent(String(row.id))}`,
         severity: String(row.severity || "info"),
         alertKind: String(row.kind || "general"),
       });
@@ -211,7 +212,7 @@ export async function loadViewerSampleFeedCards(
         comments: [],
         reportCount: 0,
         verifiedLocal: Boolean(row.poster_verified),
-        createdAt: new Date(String(row.created_at)).toISOString(),
+        createdAt: toIsoTimestamp(row.created_at),
         author: {
           name: row.poster_name ? String(row.poster_name) : "Classified",
           verified: Boolean(row.poster_verified),
@@ -221,7 +222,7 @@ export async function loadViewerSampleFeedCards(
         likedByMe: false,
         isSample: true,
         sourceModule: "classified",
-        href: "/app/classifieds",
+        href: `/app/classifieds?id=${encodeURIComponent(String(row.id))}`,
         salary: row.price ? String(row.price) : undefined,
       });
     }

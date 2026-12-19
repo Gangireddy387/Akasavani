@@ -1,5 +1,5 @@
 import type { Socket } from "socket.io-client";
-import { getIceConfiguration } from "./iceConfig";
+import { ensureIceConfiguration, getIceConfiguration } from "./iceConfig";
 
 export type LivePublisherInfo = {
   socketId: string;
@@ -52,6 +52,7 @@ export function startLivePublisher(
   async function attachViewer(viewerId: string) {
     if (viewerId === socket.id) return;
     cleanupPeer(viewerId);
+    await ensureIceConfiguration();
     const pc = new RTCPeerConnection(getIceConfiguration());
     const ice: RTCIceCandidateInit[] = [];
     peers.set(viewerId, { pc, ice, ready: false });
@@ -132,18 +133,33 @@ export function startLivePublisher(
     socket.emit(role === "guest" ? "live:guest" : "live:host", { postId });
   }
 
+  let ping = 0;
+  function stopAnnounce() {
+    if (ping) window.clearInterval(ping);
+    ping = 0;
+  }
+
+  function onDenied(payload: { postId?: string }) {
+    if (payload?.postId !== postId) return;
+    stopAnnounce();
+  }
+
   socket.on("live:viewer", onViewer);
   socket.on("live:viewer-left", onViewerLeft);
   socket.on("live:signal", onSignal);
+  socket.on("live:host-denied", onDenied);
+  socket.on("live:guest-denied", onDenied);
   socket.on("connect", announce);
   announce();
-  const ping = window.setInterval(announce, 8000);
+  ping = window.setInterval(announce, 8000);
 
   return () => {
-    window.clearInterval(ping);
+    stopAnnounce();
     socket.off("live:viewer", onViewer);
     socket.off("live:viewer-left", onViewerLeft);
     socket.off("live:signal", onSignal);
+    socket.off("live:host-denied", onDenied);
+    socket.off("live:guest-denied", onDenied);
     socket.off("connect", announce);
     for (const id of [...peers.keys()]) cleanupPeer(id);
   };
@@ -180,9 +196,13 @@ export function startLiveRoom(socket: Socket, postId: string, handlers: RemoteHa
     handlers.onGone(id);
   }
 
-  function ensurePc(info: LivePublisherInfo) {
+  async function ensurePc(info: LivePublisherInfo) {
     const existing = peers.get(info.socketId);
     if (existing) return existing.pc;
+
+    await ensureIceConfiguration();
+    const raced = peers.get(info.socketId);
+    if (raced) return raced.pc;
 
     const pc = new RTCPeerConnection(getIceConfiguration());
     const ice: RTCIceCandidateInit[] = [];
@@ -221,7 +241,7 @@ export function startLiveRoom(socket: Socket, postId: string, handlers: RemoteHa
     if (payload.signal.type === "offer" && payload.signal.sdp) {
       try {
         if (!entry) {
-          ensurePc({
+          await ensurePc({
             socketId: payload.from,
             userId: "",
             name: "Live",
@@ -263,7 +283,7 @@ export function startLiveRoom(socket: Socket, postId: string, handlers: RemoteHa
   function rememberPublishers(list: LivePublisherInfo[]) {
     for (const p of list) {
       if (p.socketId === socket.id) continue;
-      ensurePc(p);
+      void ensurePc(p);
     }
   }
 
@@ -282,7 +302,7 @@ export function startLiveRoom(socket: Socket, postId: string, handlers: RemoteHa
   }) {
     if (payload?.postId !== postId || !payload.publisher) return;
     if (payload.publisher.socketId === socket.id) return;
-    ensurePc(payload.publisher);
+    void ensurePc(payload.publisher);
     requestWatch();
   }
 

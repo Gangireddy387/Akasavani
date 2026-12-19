@@ -1,7 +1,10 @@
 import { Button, Card, Chip, EmptyState, MediaGallery, Panel } from "@/shared/components/ui";
+import { t, tf } from "@/shared/i18n/translations";
+import type { Locale } from "@/shared/types/models";
 import type { PendingJob } from "../types";
 
 type Props = {
+  locale: Locale;
   pendingJobs: PendingJob[];
   selectedSet: Set<string>;
   bulkBusy: boolean;
@@ -12,6 +15,7 @@ type Props = {
 };
 
 export function AdminJobsTab({
+  locale,
   pendingJobs,
   selectedSet,
   bulkBusy,
@@ -23,16 +27,14 @@ export function AdminJobsTab({
   return (
     <Panel id="jobs" className="admin-section">
       <div className="panel-head">
-        <h2 className="section-label">Jobs awaiting approval</h2>
+        <h2 className="section-label">{t(locale, "jobsAwaiting")}</h2>
         <Button type="button" size="sm" variant="ghost" onClick={onRefresh}>
-          Refresh
+          {t(locale, "refresh")}
         </Button>
       </div>
-      <p className="meta !mt-0">
-        Live via Socket.IO — new requests appear instantly. Approved jobs show in Jobs and Feed.
-      </p>
+      <p className="meta !mt-0">{t(locale, "jobsDeskLiveHint")}</p>
       {pendingJobs.length === 0 ? (
-        <EmptyState className="mt-3" title="No pending jobs" description="New citizen job posts will land here." />
+        <EmptyState className="mt-3" title={t(locale, "noPendingJobs")} description={t(locale, "noPendingJobsHint")} />
       ) : (
         <div className="card-grid cols-3 mt-3">
           {pendingJobs.map((job) => {
@@ -47,21 +49,21 @@ export function AdminJobsTab({
                     checked={checked}
                     disabled={bulkBusy}
                     onChange={() => onToggleSelected(job.id)}
-                    aria-label={`Select job ${job.title}`}
+                    aria-label={tf(locale, "selectJob", { title: job.title })}
                   />
                 </label>
                 <MediaGallery urls={media} className="story-media-bleed" />
                 <div className="story-body flex flex-1 flex-col">
                   <div className="action-row min-w-0">
                     <h3 className="card-title !mb-0 min-w-0 flex-1">{job.title}</h3>
-                    <Chip tone="tertiary">Pending</Chip>
+                    <Chip tone="tertiary">{t(locale, "pendingChip")}</Chip>
                   </div>
                   <p className="meta">
                     {job.company}
                     {job.salary ? ` · ${job.salary}` : ""} · {job.location.district}
                   </p>
                   <p className="meta !mt-0">
-                    {job.posterName || "User"}
+                    {job.posterName || t(locale, "userFallback")}
                     {job.posterPhone ? ` · ${job.posterPhone}` : ""}
                   </p>
                   <p className="body-text line-clamp-3">{job.description}</p>
@@ -73,7 +75,7 @@ export function AdminJobsTab({
                       disabled={busyId === job.id || bulkBusy}
                       onClick={() => onReview(job.id, "approved")}
                     >
-                      {busyId === job.id ? "…" : "Approve"}
+                      {busyId === job.id ? "…" : t(locale, "approve")}
                     </Button>
                     <Button
                       type="button"
@@ -82,7 +84,7 @@ export function AdminJobsTab({
                       disabled={busyId === job.id || bulkBusy}
                       onClick={() => onReview(job.id, "rejected")}
                     >
-                      Reject
+                      {t(locale, "reject")}
                     </Button>
                   </div>
                 </div>

@@ -41,6 +41,10 @@ src/
 │   ├── chat/
 │   ├── live/
 │   ├── admin/
+│   ├── alerts/
+│   ├── classifieds/
+│   ├── location/             # place search + reverse geocode
+│   ├── safety/               # blocks and appeals
 │   └── health/               # DB-aware liveness
 ├── shared/
 │   ├── database/
@@ -65,7 +69,11 @@ src/
 
 | Module   | API prefix       | Purpose                    |
 |----------|------------------|----------------------------|
-| auth     | `/api/auth`      | Register, login, me        |
+| auth     | `/api/auth`      | Register, login, OTP, reset, MFA |
+| location | `/api/location`  | Place search / reverse     |
+| safety   | `/api/safety`    | Blocks and appeals         |
+| alerts   | `/api/alerts`    | District alerts            |
+| classifieds | `/api/classifieds` | Local marketplace     |
 | feed     | `/api/posts`     | Local news / posts         |
 | circles  | `/api/circles`   | Communities / parties      |
 | jobs     | `/api/jobs`      | Local jobs                 |
@@ -89,6 +97,9 @@ src/
 │   ├── events/
 │   ├── civic/
 │   ├── live/
+│   ├── alerts/
+│   ├── classifieds/
+│   ├── radio/
 │   ├── profile/
 │   └── admin/
 ├── shared/

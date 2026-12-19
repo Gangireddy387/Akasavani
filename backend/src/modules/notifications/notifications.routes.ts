@@ -7,6 +7,10 @@ import {
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import { nanoid } from "nanoid";
+import { z } from "zod";
+import { vapidPublicKey } from "../../shared/notifications/webPush.js";
+import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 
 const router = Router();
 
@@ -17,10 +21,53 @@ function mapNotification(row: Record<string, unknown>) {
     body: String(row.body || ""),
     href: row.href ? String(row.href) : undefined,
     kind: String(row.kind || "info"),
-    readAt: row.read_at ? new Date(String(row.read_at)).toISOString() : null,
-    createdAt: new Date(String(row.created_at)).toISOString(),
+    readAt: row.read_at ? toIsoTimestamp(row.read_at) : null,
+    createdAt: toIsoTimestamp(row.created_at),
   };
 }
+
+router.get("/push/vapid", requireAuth, (_req: AuthRequest, res) => {
+  res.json({ publicKey: vapidPublicKey(), configured: Boolean(vapidPublicKey()) });
+});
+
+router.post("/push/subscribe", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = z
+    .object({
+      endpoint: z.string().url().max(2000),
+      keys: z.object({
+        p256dh: z.string().min(10).max(200),
+        auth: z.string().min(8).max(200),
+      }),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid push subscription" });
+  }
+  await query(
+    `INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, updated_at)
+     VALUES ($1,$2,$3,$4,$5,NOW())
+     ON CONFLICT (endpoint) DO UPDATE
+       SET user_id = EXCLUDED.user_id,
+           p256dh = EXCLUDED.p256dh,
+           auth = EXCLUDED.auth,
+           updated_at = NOW()`,
+    [nanoid(), req.userId, parsed.data.endpoint, parsed.data.keys.p256dh, parsed.data.keys.auth],
+  );
+  res.json({ ok: true });
+});
+
+router.post("/push/unsubscribe", requireAuth, async (req: AuthRequest, res) => {
+  const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+  if (endpoint) {
+    await query(`DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint = $2`, [
+      req.userId,
+      endpoint,
+    ]);
+  } else {
+    await query(`DELETE FROM push_subscriptions WHERE user_id = $1`, [req.userId]);
+  }
+  res.json({ ok: true });
+});
 
 router.get("/", requireAuth, async (req: AuthRequest, res) => {
   const limit = parseLimit(req.query.limit, 40, 60);

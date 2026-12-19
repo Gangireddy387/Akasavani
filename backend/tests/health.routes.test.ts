@@ -11,6 +11,8 @@ describe("health routes", () => {
     expect(res.body.ok).toBe(true);
     expect(res.body.service).toBe("akasavani-backend");
     expect(typeof res.body.uptimeSec).toBe("number");
+    expect(String(res.headers["content-security-policy"] || "")).toMatch(/default-src 'none'/);
+    expect(res.headers["x-powered-by"]).toBeUndefined();
   });
 
   it("GET /api/health reports db check shape", async () => {
