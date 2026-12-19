@@ -62,6 +62,16 @@ export function publicReadRateLimit(req: Request, res: Response, next: NextFunct
   return publicReadLimiter(req, res, next);
 }
 
+/** Cap live radio stream opens — keyed by IP (HTML audio cannot send Bearer). */
+export const radioListenRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.isProd ? 40 : 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many radio streams — slow down" },
+  ...withOptionalRedisStore("radio-listen"),
+});
+
 /** Tighter cap for Radio Garden proxy — keyed per authenticated user. */
 export const radioSearchRateLimit = rateLimit({
   windowMs: 60 * 1000,

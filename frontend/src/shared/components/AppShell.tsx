@@ -247,6 +247,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [hash, setHash] = useState("");
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [showRouteLoader, setShowRouteLoader] = useState(false);
+  const [phoneChrome, setPhoneChrome] = useState(false);
   const showBack = pathname !== "/app";
   const isAdmin = canManageReporters(user);
   const canPost = canPublishFeed(user);
@@ -309,6 +310,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileTabs: NavTab[] = isAdmin
     ? [discoverTabs[0], discoverTabs[1], servicesTab, manageTab, profileTab]
     : [discoverTabs[0], discoverTabs[1], servicesTab, radioTab, profileTab];
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    function syncPhone() {
+      setPhoneChrome(mq.matches);
+    }
+    syncPhone();
+    mq.addEventListener("change", syncPhone);
+    return () => mq.removeEventListener("change", syncPhone);
+  }, []);
 
   useEffect(() => {
     function syncHash() {
@@ -515,9 +526,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {user && (
           <div className="app-header-meta">
-            <NotificationCenter />
-
             {onFeed ? <div className="feed-toolbar-slot" /> : null}
+
+            {!phoneChrome ? <NotificationCenter /> : null}
 
             <div
               className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
@@ -543,6 +554,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {connected ? t(locale, "online") : t(locale, "offline")}
             </span>
           </div>
+          {phoneChrome ? <NotificationCenter /> : null}
           {canPost && (
             <div className="mobile-publish" aria-label={t(locale, "publish")}>
               {showInstantLive && (

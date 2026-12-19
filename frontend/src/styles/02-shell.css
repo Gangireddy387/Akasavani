@@ -181,6 +181,11 @@
   z-index: 1;
 }
 
+.app-shell > .app-header,
+.app-shell > .mobile-topbar {
+  z-index: 40;
+}
+
 @media (min-width: 768px) {
   .app-shell {
     padding-bottom: var(--shell-y);
@@ -224,6 +229,22 @@
 .mobile-topbar .app-header-live {
   margin-left: 0;
   flex-shrink: 0;
+}
+
+.mobile-topbar .notify-center {
+  flex-shrink: 0;
+  z-index: 50;
+}
+
+.mobile-topbar .notify-bell {
+  width: 2.15rem;
+  height: 2.15rem;
+}
+
+.mobile-topbar .notify-panel {
+  left: 0;
+  right: auto;
+  width: min(22rem, calc(100vw - 1.2rem));
 }
 
 .feed-toolbar-slot {
@@ -365,6 +386,15 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-soft);
+}
+
+.app-header-meta .notify-center {
+  margin-left: auto;
+}
+
+.app-header-meta .feed-toolbar-slot ~ .notify-center,
+.app-header-meta .notify-center + .app-header-live {
+  margin-left: 0;
 }
 
 .app-header-live {

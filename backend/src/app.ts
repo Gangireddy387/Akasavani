@@ -24,7 +24,15 @@ export function createApp() {
     app.set("trust proxy", env.trustProxy);
   }
   app.use(requestContextMiddleware);
-  app.use(compression());
+  app.use(
+    compression({
+      filter(req, res) {
+        const url = String(req.originalUrl || req.url || "");
+        if (url.startsWith("/api/radio/listen/")) return false;
+        return compression.filter(req, res);
+      },
+    }),
+  );
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: "cross-origin" },

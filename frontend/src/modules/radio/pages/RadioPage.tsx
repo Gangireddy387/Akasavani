@@ -205,41 +205,59 @@ export default function RadioPage() {
     };
   }, [query, token, locale]);
 
-  useEffect(() => {
+  function startAudio(channelId: string) {
     const audio = audioRef.current;
-    if (!audio || !playing) return;
-
+    if (!audio) return;
     setLoadError("");
     setIsPlaying(false);
-    audio.src = gardenListenUrl(playing.id);
+    audio.src = gardenListenUrl(channelId);
     audio.load();
-    const playPromise = audio.play();
-    if (playPromise) {
-      playPromise
-        .then(() => setIsPlaying(true))
-        .catch(() => {
-          setIsPlaying(false);
-          setLoadError(t(locale, "autoplayBlocked"));
-        });
-    }
-  }, [playing, locale]);
+    void audio
+      .play()
+      .then(() => {
+        setIsPlaying(true);
+        setLoadError("");
+      })
+      .catch((err: unknown) => {
+        setIsPlaying(false);
+        const name =
+          err && typeof err === "object" && "name" in err ? String((err as { name: string }).name) : "";
+        setLoadError(t(locale, name === "NotAllowedError" ? "autoplayBlocked" : "couldNotStartStream"));
+      });
+  }
+
+  useEffect(() => {
+    if (playing) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }, [playing]);
 
   function playStation(next: Playing) {
     setPlaying(next);
+    startAudio(next.id);
   }
 
   function togglePlay() {
     const audio = audioRef.current;
     if (!audio || !playing) return;
     if (audio.paused) {
+      if (audio.error || audio.networkState === HTMLMediaElement.NETWORK_NO_SOURCE || !audio.src) {
+        startAudio(playing.id);
+        return;
+      }
       void audio
         .play()
         .then(() => {
           setIsPlaying(true);
           setLoadError("");
         })
-        .catch(() => {
-          setLoadError(t(locale, "couldNotStartStream"));
+        .catch((err: unknown) => {
+          const name =
+            err && typeof err === "object" && "name" in err ? String((err as { name: string }).name) : "";
+          setLoadError(t(locale, name === "NotAllowedError" ? "autoplayBlocked" : "couldNotStartStream"));
         });
     } else {
       audio.pause();

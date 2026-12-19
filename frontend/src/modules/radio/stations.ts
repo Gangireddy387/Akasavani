@@ -478,8 +478,10 @@ export const SOUTH_RADIO_CITIES = [
   { label: "Thrissur", query: "Thrissur", state: "Kerala" },
 ] as const;
 
+/** Same-origin-policy-safe playback URL. Radio Garden redirects to third-party hosts that CSP blocks. */
 export function gardenListenUrl(channelId: string) {
-  return `https://radio.garden/api/ara/content/listen/${encodeURIComponent(channelId)}/channel.mp3`;
+  const api = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+  return `${api}/radio/listen/${encodeURIComponent(channelId)}`;
 }
 
 export function gardenOpenUrl(path: string) {

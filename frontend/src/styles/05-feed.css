@@ -617,7 +617,7 @@
   }
 }
 
-.app-header-meta .feed-toolbar-slot + .app-header-live {
+.app-header-meta .feed-toolbar-slot ~ .app-header-live {
   margin-left: 0;
 }
 
