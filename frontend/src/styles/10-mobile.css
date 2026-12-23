@@ -1,0 +1,1236 @@
+/* ─── Phone app layer (≤ 767px) ───
+   Gives the web app native-app structure: app bar, tab bar, system font,
+   rounded surfaces, bottom sheets. Desktop and tablet are not affected.
+
+   Page stylesheets (05–08) load after this file, so selectors here are scoped
+   under .app-shell (or body, for portals) to win on specificity, not order. */
+
+@media (max-width: 767px) {
+  /* ── Tokens: the native app can reuse these values as its theme ── */
+  html:root[data-appearance] {
+    /* San Francisco on iOS, Roboto on Android; Noto covers Telugu and Hindi */
+    --font-body:
+      -apple-system, BlinkMacSystemFont, Roboto, "Segoe UI", "Noto Sans",
+      "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-display: var(--font-body);
+
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.875rem;
+    --fs-md: 0.9375rem;
+    --fs-lg: 1.0625rem;
+    --fs-xl: 1.125rem;
+    --fs-2xl: 1.25rem;
+    --fs-3xl: 1.5rem;
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+    --radius-xl: 16px;
+    --radius-panel: 16px;
+    --radius-card: 16px;
+    --radius: 12px;
+    --radius-sheet: 24px;
+
+    --space-page: 0.75rem;
+    --space-panel: 1rem;
+    --space-card: 1rem;
+
+    --app-bar-h: 3.5rem;
+    --nav-h: 4rem;
+    --touch: 2.75rem;
+
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  /* 1rem = 16px, and it follows the text size set in the phone browser */
+  html:root {
+    font-size: 100%;
+  }
+
+  html,
+  body {
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  summary,
+  label,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* iOS zooms the page when a focused field is smaller than 16px */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 1rem !important;
+  }
+
+  /* The wordmark is the one place the brand serif stays */
+  .brand-wordmark-text {
+    font-family: "Fraunces", Georgia, serif;
+  }
+
+  /* ── Shell ── */
+  .app-shell.app-shell {
+    padding: 0 0 calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+    background: var(--background);
+  }
+
+  .app-shell .app-shell-atmosphere {
+    display: none;
+  }
+
+  .app-shell .app-layout {
+    gap: 0;
+  }
+
+  /* Lift page content above both bars while a sheet inside it is open */
+  .app-shell:has(.compose-sheet, .confirm-sheet) > .app-layout {
+    z-index: 70;
+  }
+
+  /* ── App bar ── */
+  .app-shell > .mobile-topbar {
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    min-height: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px));
+    margin: 0;
+    padding: env(safe-area-inset-top, 0px) 0.5rem 0 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--outline);
+  }
+
+  .app-shell > .mobile-topbar.has-back {
+    padding-left: 0.25rem;
+  }
+
+  .mobile-topbar .nav-back {
+    width: var(--touch);
+    height: var(--touch);
+    border-radius: 999px !important;
+    color: var(--on-surface);
+  }
+
+  .mobile-topbar .nav-back svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  .mobile-topbar-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    color: var(--on-surface);
+  }
+
+  .mobile-topbar-title .app-brand {
+    font-size: 1.375rem;
+  }
+
+  .app-shell .mobile-topbar .feed-toolbar-slot,
+  .app-shell .mobile-topbar .mobile-publish {
+    flex: 0 0 auto;
+    margin-left: 0;
+  }
+
+  .app-shell .mobile-topbar .notify-bell,
+  .app-shell .mobile-topbar .feed-tool-btn {
+    width: var(--touch);
+    height: var(--touch);
+    border: 0;
+    background: transparent;
+    color: var(--on-surface);
+  }
+
+  .app-shell .mobile-topbar .feed-tool-btn.is-active {
+    color: var(--primary);
+  }
+
+  .mobile-topbar .notify-bell em {
+    top: 0.2rem;
+    right: 0.2rem;
+  }
+
+  .app-shell .mobile-topbar .notify-panel {
+    position: fixed;
+    top: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px) + 0.5rem);
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-height: 65dvh;
+    border-radius: var(--radius-lg) !important;
+    background: var(--surface);
+    animation: phoneFadeUp 180ms var(--ease-standard) backwards;
+  }
+
+  .app-shell .mobile-topbar .header-publish-btn {
+    min-height: 2.25rem;
+    box-shadow: none;
+  }
+
+  .app-shell .mobile-topbar .header-publish-btn.is-post {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    padding: 0;
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  /* Snackbar under the app bar, clear of its buttons and of bottom actions */
+  body .network-banner {
+    top: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px) + 0.5rem);
+    left: 0.75rem;
+    right: 0.75rem;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 500;
+    pointer-events: none;
+  }
+
+  body .network-banner button {
+    pointer-events: auto;
+  }
+
+  /* ── Tab bar ── */
+  .app-shell > .bottom-nav {
+    position: fixed;
+    z-index: 30;
+    height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+    gap: 0;
+    padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
+    background: var(--surface);
+    backdrop-filter: none;
+    box-shadow: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .app-shell .bottom-nav a {
+    min-height: 0;
+    gap: 0.2rem;
+    padding: 0.25rem 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    background: transparent;
+  }
+
+  .app-shell .bottom-nav a.is-active {
+    background: transparent;
+    color: var(--on-surface);
+    font-weight: 700;
+  }
+
+  .app-shell .bottom-nav a.is-pending::after {
+    display: none;
+  }
+
+  .app-shell .bottom-nav .bn-char {
+    width: 3.5rem !important;
+    height: 1.875rem !important;
+    border-radius: 999px;
+    transition: background var(--duration-normal) var(--ease-standard);
+  }
+
+  .app-shell .bottom-nav a.is-active .bn-char {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  .app-shell .bottom-nav .nav-full {
+    display: none;
+  }
+
+  .app-shell .bottom-nav .nav-short {
+    display: block;
+  }
+
+  /* ── Pages ── */
+  .app-shell .page-transition > .page-stack,
+  .app-shell .page-transition > .radio-page {
+    padding: 0.75rem 1rem 1.5rem;
+    scrollbar-width: none;
+  }
+
+  .app-shell .page-transition > .radio-page.is-playing {
+    padding-bottom: 9rem;
+  }
+
+  .app-shell .page-transition > *::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* A column flex scroller must scroll its sections, not squash them */
+  .app-shell .page-transition > .page-stack:not(.chat-page) > * {
+    flex-shrink: 0;
+  }
+
+  /* No fill-forwards: a leftover transform would trap position: fixed sheets */
+  .app-shell .page-transition {
+    animation: phonePageIn 220ms var(--ease-standard) backwards;
+  }
+
+  .app-shell .route-skel {
+    padding: 0.75rem 1rem;
+  }
+
+  .app-shell .sample-data-banner {
+    padding: 0.5rem 0.75rem 0;
+  }
+
+  /* The app bar already names the page */
+  .app-shell .page-header .page-title,
+  .app-shell .chat-inbox-title-row h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-shell .page-transition > * > .page-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .app-shell .page-header .page-sub {
+    margin: 0;
+  }
+
+  /* Long Telugu and Hindi buttons drop below the text instead of squeezing it */
+  .app-shell .page-header-top > .flex-1 {
+    flex: 1 1 10rem;
+  }
+
+  .app-shell .page-header-toolbar {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  /* ── Surfaces: opaque, because blur makes phone scrolling stutter ── */
+  .app-shell .glass,
+  .app-shell .card,
+  .app-shell .circles-card,
+  .app-shell .alert-card,
+  .app-shell .classified-card,
+  .app-shell .list-row,
+  .app-shell .ringtone-card,
+  .app-shell .appearance-card,
+  .app-shell .lang-choice,
+  .app-shell .ui-empty,
+  .app-shell .ui-toast {
+    border-radius: var(--radius-lg);
+  }
+
+  .app-shell .glass {
+    background: var(--surface);
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+
+  .app-shell .service-board-card:hover,
+  .app-shell .circles-card:hover,
+  .app-shell .radio-station:hover,
+  .app-shell .btn:hover {
+    transform: none;
+  }
+
+  .app-shell .control,
+  .app-shell .field {
+    min-height: 3rem;
+  }
+
+  .app-shell .ui-search {
+    min-height: 3rem;
+    border-color: transparent;
+    background: var(--surface-variant);
+    box-shadow: none;
+  }
+
+  /* ── Press feedback ── */
+  .app-shell button:active:not(:disabled),
+  .app-shell .services-hub-row:active {
+    opacity: 0.7;
+  }
+
+  .app-shell .btn,
+  .app-shell button.rounded-full {
+    min-height: 2.5rem;
+    font-weight: 600;
+  }
+
+  .app-shell .card-title,
+  .app-shell .circles-card-title {
+    font-weight: 600;
+  }
+
+  /* ── Filter chips scroll sideways instead of stacking ── */
+  .app-shell .service-board-filters,
+  .app-shell .circles-chips,
+  .app-shell .radio-city-row,
+  .app-shell .radio-state-row,
+  .app-shell .admin-tab-strip {
+    flex-wrap: nowrap;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .app-shell .service-board-filters::-webkit-scrollbar,
+  .app-shell .circles-chips::-webkit-scrollbar,
+  .app-shell .radio-city-row::-webkit-scrollbar,
+  .app-shell .radio-state-row::-webkit-scrollbar,
+  .app-shell .admin-tab-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .app-shell .service-filter-chip,
+  .app-shell .circles-chip,
+  .app-shell .radio-city-chip,
+  .app-shell .radio-state-chip,
+  .app-shell .admin-tab {
+    flex: 0 0 auto;
+    min-height: 2.25rem;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* ── Services: grouped list ── */
+  .app-shell .services-hub-list {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+  }
+
+  .app-shell .services-hub-row {
+    min-height: 4.25rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0;
+  }
+
+  .app-shell .services-hub-row:active {
+    background: var(--state-pressed);
+  }
+
+  .app-shell .services-hub-copy strong {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .app-shell .services-hub-copy em {
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+
+  .app-shell .services-hub-arrow {
+    font-size: 0;
+  }
+
+  .app-shell .services-hub-arrow::before {
+    content: "›";
+    font-size: 1.5rem;
+    font-weight: 400;
+    color: var(--on-surface-variant);
+  }
+
+  .app-shell .services-hub-count {
+    margin: 0 !important;
+    padding: 0.75rem 1rem;
+  }
+
+  /* ── Feed: one card per swipe ── */
+  .app-shell .feed-shell .swipe-feed {
+    border: 0;
+    background: transparent;
+  }
+
+  .app-shell .feed-shell .swipe-slide {
+    padding: 0.5rem;
+  }
+
+  .app-shell .feed-shell .w2-card,
+  .app-shell .feed-shell .w2-live-card,
+  .app-shell .feed-shell .w2-live-stage {
+    border-radius: var(--radius-xl) !important;
+  }
+
+  .app-shell .feed-shell .w2-card {
+    grid-template-rows: minmax(7rem, 36%) minmax(0, 1fr) auto;
+    box-shadow: var(--elevation-1);
+  }
+
+  .app-shell .feed-shell .w2-card.is-commenting {
+    grid-template-rows: minmax(5rem, 18%) minmax(0, 1fr) auto;
+  }
+
+  .app-shell .feed-shell .w2-body {
+    padding: 1rem 1rem 0.5rem;
+    gap: 0.5rem;
+  }
+
+  .app-shell .feed-shell .w2-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .app-shell .feed-shell .w2-summary {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .app-shell .feed-shell .w2-time,
+  .app-shell .feed-shell .w2-feed-count,
+  .app-shell .feed-shell .w2-place {
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .app-shell .feed-shell .w2-actions {
+    padding: 0.25rem 0.5rem;
+    background: var(--surface);
+  }
+
+  .app-shell .post-icon-btn {
+    min-height: var(--touch);
+    border-radius: 999px;
+  }
+
+  .app-shell .w2-follow-btn {
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+  }
+
+  .app-shell .w2-comment-item {
+    border: 0;
+    border-radius: var(--radius-md);
+  }
+
+  .app-shell .w2-comment-form input {
+    height: var(--touch);
+    padding: 0 1rem;
+    border-radius: 999px;
+  }
+
+  .app-shell .w2-comments-close {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 999px;
+  }
+
+  /* ── Bottom sheets ── */
+  .app-shell .compose-panel,
+  body .feed-side-sheet-panel {
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    animation: phoneSheetUp 320ms var(--ease-sheet) backwards;
+  }
+
+  .app-shell .compose-panel {
+    width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1.5rem);
+  }
+
+  .app-shell .compose-panel::before,
+  body .feed-side-sheet-panel::before {
+    content: "";
+    flex-shrink: 0;
+    align-self: center;
+    width: 2.25rem;
+    height: 0.25rem;
+    margin-top: 0.5rem;
+    border-radius: 999px;
+    background: var(--outline-strong);
+  }
+
+  .app-shell .compose-actions > button {
+    flex: 1 1 auto;
+    min-height: 3rem;
+  }
+
+  body .feed-side-sheet {
+    align-items: flex-end;
+  }
+
+  body .feed-side-sheet-panel {
+    width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    padding: 0 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    border-left: 0;
+    overflow: auto;
+  }
+
+  body .feed-side-mode {
+    min-height: 3.25rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--surface-variant);
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  body .feed-side-mode.is-active {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  .app-shell .compose-backdrop,
+  body .feed-side-sheet-backdrop {
+    animation: phoneFade 200ms ease-out backwards;
+  }
+
+  .app-shell .confirm-panel {
+    border-radius: var(--radius-sheet);
+  }
+
+  /* ── Chat: edge to edge; an open thread takes the whole screen ── */
+  .app-shell .page-transition > .chat-page {
+    gap: 0;
+    padding: 0;
+  }
+
+  .app-shell .chat-shell {
+    min-height: 0;
+    border: 0;
+    border-radius: 0 !important;
+    box-shadow: none;
+  }
+
+  .app-shell .chat-inbox {
+    border-right: 0;
+  }
+
+  .app-shell .chat-inbox-head {
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+  }
+
+  .app-shell .chat-inbox-title-row {
+    justify-content: flex-end;
+  }
+
+  .app-shell .chat-search input {
+    min-height: var(--touch);
+    background: var(--surface-variant);
+    box-shadow: none;
+  }
+
+  .app-shell .chat-side-tabs button {
+    min-height: 2.25rem;
+    font-size: 0.8125rem;
+  }
+
+  .app-shell .chat-inbox-item {
+    min-height: 4.5rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 0;
+  }
+
+  .app-shell .chat-avatar {
+    width: 3rem;
+    height: 3rem;
+  }
+
+  .app-shell .chat-inbox-text strong {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .app-shell .chat-inbox-text em {
+    font-size: 0.875rem;
+  }
+
+  .app-shell .chat-bubble p {
+    padding-right: 1.25rem;
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .app-shell:has(.chat-thread-head) {
+    padding-bottom: 0;
+  }
+
+  .app-shell:has(.chat-thread-head) > .mobile-topbar,
+  .app-shell:has(.chat-thread-head) > .bottom-nav {
+    display: none;
+  }
+
+  .app-shell .chat-thread-head {
+    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.5rem 0.5rem;
+  }
+
+  .app-shell .chat-thread-head .chat-avatar {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+
+  .app-shell .chat-back,
+  .app-shell .chat-icon-btn {
+    width: var(--touch);
+    height: var(--touch);
+    margin-left: 0;
+    background: transparent;
+  }
+
+  .app-shell .chat-send {
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* The scroll area already ends above the tab bar */
+  .app-shell .page-transition > .profile-page {
+    padding-bottom: 0;
+  }
+
+  /* Photo on top, details below at full width */
+  .app-shell .profile-hero {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    text-align: center;
+  }
+
+  .app-shell .profile-hero-info {
+    flex: none;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .profile-hero-info > .flex {
+    justify-content: center;
+  }
+
+  .app-shell .profile-hero .trust-meter {
+    text-align: left;
+  }
+
+  .app-shell .profile-page h3.section-label {
+    margin-top: 1.25rem;
+  }
+
+  .app-shell .place-search .action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.5rem;
+  }
+
+  .app-shell .place-search .action-row > button {
+    min-height: 3rem;
+  }
+
+  /* 07-chat.css loads later and wraps this strip; the extra class outranks it */
+  .app-shell .admin-desk .admin-tab-strip {
+    flex-wrap: nowrap;
+    padding: 0.15rem 1rem 0.35rem;
+  }
+
+  .app-shell .admin-desk .admin-queue-total {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .app-shell .profile-save-bar-inner > button {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+  }
+
+  .app-shell .profile-save-bar {
+    bottom: 0;
+    margin-inline: -1rem;
+    padding: 0.75rem 1rem;
+    background: var(--surface);
+    backdrop-filter: none;
+  }
+
+  .app-shell .profile-save-bar-inner {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* The save bar is always visible, so the header copy is redundant */
+  .app-shell .profile-page > .page-header .action-row {
+    display: none;
+  }
+}
+
+/* ── Messages, job cards, sign-in and landing ── */
+@media (max-width: 767px) {
+  /* Search and New group share the first row; tabs sit below */
+  .app-shell .chat-inbox-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem 0.5rem;
+  }
+
+  .app-shell .chat-inbox-head > * {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .app-shell .chat-inbox-head > .chat-search {
+    grid-area: 1 / 1;
+  }
+
+  .app-shell .chat-inbox-head > .chat-inbox-title-row {
+    grid-area: 1 / 2;
+  }
+
+  .app-shell .chat-inbox-title-row > button {
+    min-height: var(--touch);
+  }
+
+  /* The card already has padding, so its sections must not add more */
+  .app-shell .service-board-grid .service-board-card .story-body {
+    padding: 1.75rem 0 0.75rem;
+  }
+
+  .app-shell .service-board-grid .service-board-actions {
+    gap: 0.5rem;
+    padding: 0.75rem 0 0;
+    background: transparent;
+  }
+
+  .app-shell .service-board-chip {
+    top: 1rem;
+    left: 1rem;
+  }
+
+  .app-shell .card-grid .card-title + button {
+    margin-top: 0.75rem;
+  }
+
+  body .auth-card .lang-switch {
+    display: flex;
+    justify-content: center;
+    margin: 0.75rem 0 1rem;
+  }
+
+  body .lang-switch-btn {
+    min-width: var(--touch);
+    min-height: 2.25rem;
+    border-radius: 999px;
+  }
+
+  body .auth-card .place-search .action-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.5rem;
+  }
+
+  body .auth-card .control,
+  body .auth-card .place-search .action-row > button,
+  body .auth-card button.w-full {
+    min-height: 3rem;
+  }
+
+  body .landing-hero {
+    padding-inline: 1rem;
+  }
+
+  body .landing-hero-bottom {
+    padding-bottom: 3.5rem;
+  }
+
+  body .landing-signin,
+  body .landing-cta-primary,
+  body .landing-cta-secondary {
+    border-radius: 999px;
+  }
+
+  body .landing-cta-primary,
+  body .landing-cta-secondary {
+    flex: 1 1 0;
+    min-height: 3rem;
+    white-space: nowrap;
+  }
+}
+/* ── Admin desk ── */
+@media (max-width: 767px) {
+  /* The app bar names the tab and each panel explains it; shortcuts need a keyboard */
+  .app-shell .admin-desk > .page-header {
+    position: absolute;
+  }
+
+  .app-shell .admin-desk > .page-header .page-sub,
+  .app-shell .admin-desk > .page-header .action-row,
+  .app-shell .admin-desk .admin-key-hint {
+    display: none;
+  }
+
+  .app-shell .admin-desk .admin-touch-hint {
+    display: inline;
+  }
+
+  /* Phones go hub -> section -> back, so the tab strip is not needed */
+  .app-shell .admin-desk > .admin-tab-strip,
+  .app-shell .admin-desk.is-hub > .admin-bulk-bar,
+  .app-shell .admin-desk.is-hub > .admin-section,
+  .app-shell .admin-desk.is-hub > [role="tabpanel"] {
+    display: none;
+  }
+
+  .app-shell .admin-hub {
+    display: block;
+  }
+
+  .app-shell .admin-hub-title {
+    margin: 1.5rem 0 0.625rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--on-surface-variant);
+  }
+
+  .app-shell .admin-hub-title:first-child {
+    margin-top: 0;
+  }
+
+  .app-shell .admin-hub section > .admin-hub-title {
+    margin-top: 1.5rem;
+  }
+
+  .app-shell .admin-hub-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .app-shell .admin-hub-tile {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.875rem;
+    border: 1px solid var(--outline);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    color: var(--on-surface);
+    text-align: left;
+  }
+
+  .app-shell .admin-hub-tile strong {
+    justify-self: end;
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--on-surface-variant);
+  }
+
+  .app-shell .admin-hub-tile.has-work strong {
+    color: var(--primary);
+  }
+
+  .app-shell .admin-hub-tile .admin-hub-label {
+    grid-column: 1 / -1;
+    align-self: start;
+  }
+
+  .app-shell .admin-hub-label {
+    min-width: 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .app-shell .admin-hub .services-hub-list {
+    border: 1px solid var(--outline);
+  }
+
+  .app-shell .admin-hub-row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    width: 100%;
+    min-height: 3.75rem;
+    border: 0;
+    background: transparent;
+    text-align: left;
+  }
+
+  .app-shell .admin-hub-row + .admin-hub-row {
+    border-top: 1px solid var(--outline);
+  }
+
+  .app-shell .admin-hub-row:active {
+    background: var(--state-pressed);
+  }
+
+  .app-shell .admin-hub-count {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+
+  .app-shell .admin-desk .admin-tab {
+    align-items: center;
+  }
+
+  .app-shell .admin-desk .admin-bulk-bar {
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .app-shell .admin-desk .admin-bulk-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .app-shell .admin-desk .admin-bulk-actions > button {
+    padding-inline: 0.5rem;
+  }
+
+  .app-shell .admin-desk .panel-head {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .app-shell .admin-desk .panel-head > button {
+    flex-shrink: 0;
+  }
+
+  /* Cards */
+  .app-shell .admin-desk .card-grid > article > span {
+    align-self: flex-start;
+  }
+
+  .app-shell .admin-desk .card-grid .card-title {
+    margin-top: 0.625rem;
+    font-size: 1.0625rem;
+  }
+
+  .app-shell .admin-desk .card-grid .card-title:first-child {
+    margin-top: 0;
+  }
+
+  /* Lists of cards sit on the page itself, not inside another card */
+  .app-shell .admin-desk > .admin-section:has(> .card-grid),
+  .app-shell .admin-desk [role="tabpanel"] .admin-section:has(> .card-grid) {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .app-shell .admin-desk .card-grid {
+    gap: 0.75rem;
+  }
+
+  .app-shell .admin-desk .card-grid > article {
+    border-color: transparent;
+    box-shadow: 0 1px 3px color-mix(in srgb, var(--on-background) 12%, transparent);
+  }
+
+  html[data-scheme="dark"] .app-shell .admin-desk .card-grid > article {
+    border-color: var(--outline);
+  }
+
+  .app-shell .admin-desk .card-grid > article.is-selected {
+    border-color: var(--primary);
+  }
+
+  .app-shell .admin-desk .card-grid .card-title {
+    color: var(--on-surface);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+
+  .app-shell .admin-desk .card-grid .body-text {
+    margin-top: 0.375rem;
+    line-height: 1.5;
+  }
+
+  .app-shell .admin-desk .card-grid .meta {
+    margin-top: 0.625rem;
+    font-size: 0.8125rem;
+    color: var(--on-surface-variant);
+  }
+
+  /* Footer row of plain text actions, split down the middle */
+  .app-shell .admin-desk .admin-card-actions {
+    --surface-variant: transparent;
+    --on-surface-variant: var(--on-surface);
+    --error-container: transparent;
+    --on-error-container: var(--error);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0;
+    margin: 1rem calc(var(--space-card) * -1) calc(var(--space-card) * -1);
+    border-top: 1px solid var(--outline);
+  }
+
+  html[data-scheme="dark"] .app-shell .admin-desk .admin-card-actions {
+    --on-error-container: color-mix(in srgb, var(--error) 50%, #fff);
+  }
+
+  .app-shell .ui-chip {
+    padding: 0.3rem 0.625rem;
+  }
+
+  .app-shell .admin-desk article .admin-card-actions.flex-wrap > button {
+    min-height: 3rem;
+    border-radius: 0;
+    font-size: 0.9375rem;
+    white-space: normal;
+  }
+
+  .app-shell .admin-desk .admin-card-actions > button + button {
+    border-left: 1px solid var(--outline);
+  }
+
+  .app-shell .admin-desk .card-grid .max-w-xs {
+    max-width: none;
+  }
+
+  /* Paired actions share the row equally */
+  .app-shell .admin-desk .admin-report-actions,
+  .app-shell .admin-desk .admin-role-actions {
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .app-shell .admin-desk .admin-report-actions > button,
+  .app-shell .admin-desk .admin-role-actions > button,
+  .app-shell .admin-desk article .flex-wrap > button,
+  .app-shell .admin-desk article .action-row > button {
+    flex: 1 1 0;
+    white-space: nowrap;
+  }
+
+  .app-shell .admin-desk input[type="checkbox"] {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  /* Checkbox sits top right in every list, as it does on job cards */
+  .app-shell .admin-desk .admin-select-hit--row {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.25rem;
+    margin: 0;
+    padding: 0.5rem;
+  }
+
+  .app-shell .admin-desk .admin-select-hit--row + * {
+    padding-right: 2.75rem;
+  }
+
+  .app-shell .admin-desk .admin-people-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  /* The audit table becomes one labelled block per entry */
+  .app-shell .admin-audit-table,
+  .app-shell .admin-audit-table tbody,
+  .app-shell .admin-audit-table tr {
+    display: block;
+  }
+
+  .app-shell .admin-audit-table thead {
+    display: none;
+  }
+
+  .app-shell .admin-audit-table tr {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--outline);
+  }
+
+  .app-shell .admin-audit-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .app-shell .admin-audit-table td {
+    display: grid;
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    gap: 0.75rem;
+    padding: 0.2rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .admin-audit-table td::before {
+    content: attr(data-label);
+    color: var(--on-surface-variant);
+  }
+}
+
+@media (max-width: 379px) {
+  .mobile-topbar-title .brand-wordmark-logo {
+    display: none;
+  }
+
+  .mobile-topbar-title .app-brand {
+    font-size: 1.125rem;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 720px) {
+  .app-shell .feed-shell .w2-card {
+    grid-template-rows: minmax(6rem, 28%) minmax(0, 1fr) auto;
+  }
+}
+
+@keyframes phonePageIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+}
+
+@keyframes phoneSheetUp {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes phoneFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes phoneFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  .app-shell .page-transition,
+  .app-shell .compose-panel,
+  .app-shell .compose-backdrop,
+  .app-shell .mobile-topbar .notify-panel,
+  body .feed-side-sheet-panel,
+  body .feed-side-sheet-backdrop {
+    animation: none;
+  }
+}

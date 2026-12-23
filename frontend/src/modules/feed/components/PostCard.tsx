@@ -242,7 +242,7 @@ export function PostCard({
       return { background: "var(--inverse-surface)" } as const;
     }
     return {
-      background: `linear-gradient(145deg, ${accent} 0%, var(--on-primary-container) 55%, var(--inverse-surface) 100%)`,
+      background: `linear-gradient(145deg, ${accent} 0%, var(--cover-mid, var(--on-primary-container)) 55%, var(--cover-end, var(--inverse-surface)) 100%)`,
     } as const;
   }, [accent, mediaList, videoSrc]);
 

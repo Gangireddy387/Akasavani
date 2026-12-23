@@ -28,6 +28,8 @@ import {
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
 
+import { getIdPhotoFile, mapPress, pressIdDir } from "../press/press.service.js";
+
 const router = Router();
 
 function adminLimit(raw: unknown) {
@@ -130,7 +132,8 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
   const limit = adminLimit(req.query.limit);
   params.push(limit + 1);
   const rows = await query(
-    `SELECT *, (${pendingKey}) AS pending_key, (${roleRank}) AS role_rank
+    `SELECT *, (${pendingKey}) AS pending_key, (${roleRank}) AS role_rank,
+       (SELECT to_jsonb(p) FROM press_profiles p WHERE p.user_id = users.id) AS press
      FROM users ${where}
      ORDER BY pending_key ASC, role_rank ASC, name ASC, id ASC
      LIMIT $${params.length}`,
@@ -138,6 +141,7 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
   );
   const mapped = rows.rows.map((r) => ({
     ...publicUser(r),
+    press: mapPress(r.press as Record<string, unknown> | null),
     pendingKey: Number(r.pending_key ?? 1),
     roleRank: Number(r.role_rank ?? 4),
   }));
@@ -151,6 +155,26 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
     users: page.items.map(({ pendingKey: _p, roleRank: _r, ...user }) => user),
     nextCursor: page.nextCursor,
     hasMore: page.hasMore,
+  });
+});
+
+/** Private ID photo. Never cached, and every view is written to the audit log. */
+router.get("/users/:id/press-id-photo", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  const targetId = String(req.params.id);
+  const file = await getIdPhotoFile(targetId);
+  if (!file) return res.status(404).json({ error: "No ID photo for this user" });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "user.press_id.view",
+    entityType: "user",
+    entityId: targetId,
+    req,
+  });
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.sendFile(file, { root: pressIdDir, cacheControl: false }, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ error: "ID photo file is missing" });
   });
 });
 

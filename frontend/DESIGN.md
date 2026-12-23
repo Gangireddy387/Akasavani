@@ -91,7 +91,18 @@ Compact counts: `primary` · `success` · `tertiary` · `error` · `neutral`
 - Fonts: `--font-display` (Fraunces), `--font-body` (Manrope)
 - Type: `--fs-xs` … `--fs-hero`
 - Space: `--space-1` … `--space-6`, plus page/panel/card/shell
-- Radius: flat (`0`) app-wide
+- Radius: flat (`0`) on tablet / desktop; rounded on phones (below)
+
+## Phone layer (≤ 767px)
+
+Lives in `src/styles/10-mobile.css`. Its token block is the starting theme for the native apps.
+
+- Admin: a home screen of review tiles and lists; tap a section to open it, back to return. The tab strip is tablet / desktop only
+- Font: the phone's system font (San Francisco / Roboto, Noto for Telugu and Hindi); Fraunces only in the wordmark
+- Radius: `8` / `12` / `16`, sheets `24`
+- App bar `--app-bar-h` (56px), tab bar `--nav-h` (64px), touch target `--touch` (44px)
+- Tab pages have no back button; deeper pages do
+- Compose and filters open as bottom sheets; an open chat thread hides both bars
 
 ## Rules
 

@@ -12,6 +12,7 @@ import type {
   LiveJoinRequest,
   LiveSession,
   Post,
+  PressDetails,
   User,
 } from "@/shared/types/models";
 
@@ -161,6 +162,22 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     throw new Error(errorMessage(data));
   }
   return data as T;
+}
+
+/** Like request(), for file uploads and downloads: retries once after a token refresh. */
+async function fetchFile(path: string, token: string, init: RequestInit = {}) {
+  const send = (access: string) =>
+    fetch(`${API_URL}${path}`, {
+      ...init,
+      credentials: "include",
+      headers: { Authorization: `Bearer ${access}` },
+    });
+  let res = await send(token);
+  if (res.status === 401 && (await refreshAccessToken())) {
+    res = await send(authBridge?.getAccessToken() ?? token);
+  }
+  if (!res.ok) throw new Error(errorMessage(await res.json().catch(() => ({}))));
+  return res;
 }
 
 /** Central HTTP client — used by every feature module */
@@ -1092,6 +1109,34 @@ export const api = {
         headers: authHeaders(token),
       },
     ),
+
+  myPress: (token: string) =>
+    request<{ press: PressDetails | null }>("/press/me", { token }),
+
+  savePress: (token: string, press: Omit<PressDetails, "hasIdPhoto">) =>
+    request<{ press: PressDetails }>("/press/me", {
+      token,
+      method: "PUT",
+      body: JSON.stringify(press),
+    }),
+
+  uploadPressIdPhoto: async (token: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    const res = await fetchFile("/press/me/id-photo", token, { method: "PUT", body });
+    return (await res.json()) as { press: PressDetails };
+  },
+
+  deletePressIdPhoto: (token: string) =>
+    request<{ press: PressDetails | null }>("/press/me/id-photo", { token, method: "DELETE" }),
+
+  adminPressIdPhoto: async (token: string, userId: string) => {
+    const res = await fetchFile(
+      `/admin/users/${encodeURIComponent(userId)}/press-id-photo`,
+      token,
+    );
+    return res.blob();
+  },
 
   adminUsers: (token: string, query = "") =>
     request<{ users: User[]; nextCursor?: string | null; hasMore?: boolean }>(

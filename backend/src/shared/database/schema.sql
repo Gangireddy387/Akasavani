@@ -331,6 +331,21 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 
 CREATE INDEX IF NOT EXISTS push_subscriptions_user_idx ON push_subscriptions (user_id);
 
+-- Same as migration 006; needed here first so a new database can be set up
+CREATE TABLE IF NOT EXISTS local_alerts (
+  id          TEXT PRIMARY KEY,
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL,
+  kind        TEXT NOT NULL DEFAULT 'general',
+  severity    TEXT NOT NULL DEFAULT 'info',
+  state       TEXT NOT NULL,
+  district    TEXT NOT NULL,
+  mandal      TEXT NOT NULL DEFAULT '',
+  village     TEXT NOT NULL DEFAULT '',
+  author_id   TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE local_alerts ADD COLUMN IF NOT EXISTS hidden BOOLEAN NOT NULL DEFAULT FALSE;
 
 CREATE TABLE IF NOT EXISTS message_reports (

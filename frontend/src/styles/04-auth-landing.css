@@ -163,7 +163,7 @@
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--sky-deep);
+  color: #0a3540;
   background: color-mix(in srgb, #fff 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 16%, transparent);
   backdrop-filter: blur(8px);
@@ -554,7 +554,7 @@
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--sky-deep);
+  color: #0a3540;
   background: color-mix(in srgb, #fff 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--primary) 16%, transparent);
   backdrop-filter: blur(8px);

@@ -19,6 +19,7 @@ import classifiedsRoutes from "./classifieds/classifieds.routes.js";
 import notificationsRoutes from "./notifications/notifications.routes.js";
 import safetyRoutes from "./safety/safety.routes.js";
 import followsRoutes from "./follows/follows.routes.js";
+import pressRoutes from "./press/press.routes.js";
 
 function mount(app: Express, base: string, router: Router) {
   app.use(base, wrapRouterAsync(router));
@@ -40,6 +41,7 @@ export function registerModules(app: Express): void {
   mount(app, "/api/notifications", notificationsRoutes);
   mount(app, "/api/safety", safetyRoutes);
   mount(app, "/api/follows", followsRoutes);
+  mount(app, "/api/press", pressRoutes);
   mount(app, "/api/live", liveRoutes);
   mount(app, "/api/chat", chatRoutes);
   mount(app, "/api/radio", radioRoutes);

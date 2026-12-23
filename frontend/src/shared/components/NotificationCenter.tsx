@@ -7,6 +7,7 @@ import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { Button } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
+import { openHashOnSamePage } from "@/shared/utils/samePageHash";
 
 export function NotificationCenter() {
   const { token, locale } = useAuth();
@@ -120,7 +121,7 @@ export function NotificationCenter() {
       setUnread((c) => Math.max(0, c - 1));
     }
     setOpen(false);
-    if (n.href) router.push(n.href);
+    if (n.href && !openHashOnSamePage(n.href)) router.push(n.href);
   }
 
   if (!token) return null;

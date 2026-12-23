@@ -4,7 +4,7 @@ import "@/styles/05-feed.css";
 import "@/styles/07-chat.css";
 import "@/styles/09-misc.css";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, type CivicReport, type LiveSession, type User } from "@/shared/services/api-client";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -23,6 +23,8 @@ import {
 } from "@/shared/components/ui";
 import { ADMIN_TABS, isTypingTarget, readAdminTab, TAB_HOTKEYS } from "../adminTabs";
 import type { AdminTab, PendingJob, ReportedPost } from "../types";
+import { openHashOnSamePage } from "@/shared/utils/samePageHash";
+import { AdminHub } from "../components/AdminHub";
 import { AdminJobsTab } from "../components/AdminJobsTab";
 import { AdminBroadcastsTab } from "../components/AdminBroadcastsTab";
 import { AdminReportsTab, type PendingAppeal } from "../components/AdminReportsTab";
@@ -34,6 +36,7 @@ import {
 } from "../components/AdminClassifiedsTab";
 import { AdminMembersTab } from "../components/AdminMembersTab";
 import { AdminTeamTab } from "../components/AdminTeamTab";
+import { detailsFilled } from "../components/AdminUserProfile";
 import { AdminAlertsTab, type AdminAlert } from "../components/AdminAlertsTab";
 import { AdminEventsTab, type AdminEvent } from "../components/AdminEventsTab";
 import { AdminCirclesTab, type AdminCircle } from "../components/AdminCirclesTab";
@@ -73,6 +76,9 @@ export default function AdminPage() {
   const { token, user, locale } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<AdminTab>("jobs");
+  // No #section in the URL: phones show the hub, wider screens show the first tab
+  const [hub, setHub] = useState(true);
+  const deskRef = useRef<HTMLDivElement>(null);
   const [users, setUsers] = useState<User[]>([]);
   const [reports, setReports] = useState<ReportedPost[]>([]);
   const [pendingJobs, setPendingJobs] = useState<PendingJob[]>([]);
@@ -102,6 +108,8 @@ export default function AdminPage() {
   const [roleBusyId, setRoleBusyId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [bulkBusy, setBulkBusy] = useState(false);
+  // People about to be approved in bulk while some still have missing details
+  const [bulkMissing, setBulkMissing] = useState<{ n: number; total: number } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<{ postId: string; title: string } | null>(
     null,
@@ -121,11 +129,27 @@ export default function AdminPage() {
   useEffect(() => {
     function syncTab() {
       setTab(readAdminTab());
+      setHub(!window.location.hash);
+      setSelectedIds([]);
     }
     syncTab();
     window.addEventListener("hashchange", syncTab);
     return () => window.removeEventListener("hashchange", syncTab);
   }, []);
+
+  useEffect(() => {
+    deskRef.current?.scrollTo({ top: 0 });
+  }, [hub]);
+
+  // Below desktop width the strip can scroll sideways; keep the open tab in view
+  useEffect(() => {
+    const button = document.getElementById(`admin-tab-${tab}`);
+    const strip = button?.parentElement;
+    if (!button || !strip) return;
+    const b = button.getBoundingClientRect();
+    const s = strip.getBoundingClientRect();
+    strip.scrollTo({ left: strip.scrollLeft + b.left - s.left - (s.width - b.width) / 2 });
+  }, [tab, loading]);
 
   function goTab(next: AdminTab) {
     setTab(next);
@@ -578,7 +602,7 @@ export default function AdminPage() {
     setError("");
     try {
       const { user: updated } = await api.setUserRole(token, id, role);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setStatus(tf(locale, "nowRole", { name: updated.name, role: roleLabel(updated.role, locale) }));
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "couldNotUpdateRole"));
@@ -593,7 +617,7 @@ export default function AdminPage() {
     setError("");
     try {
       const { user: updated } = await api.reviewRoleRequest(token, id, action);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setSelectedIds((prev) => prev.filter((x) => x !== id));
       setStatus(
         action === "approve"
@@ -613,7 +637,7 @@ export default function AdminPage() {
     setError("");
     try {
       const { user: updated, trust } = await api.recomputeTrust(token, id);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setStatus(
         tf(locale, updated.verified ? "trustRecomputedVerified" : "trustRecomputed", {
           name: updated.name,
@@ -635,7 +659,7 @@ export default function AdminPage() {
     try {
       const next = !target.verified;
       const { user: updated } = await api.setUserVerified(token, target.id, next, true);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setStatus(
         next
           ? tf(locale, "verifiedLockedNamed", { name: updated.name })
@@ -762,7 +786,7 @@ export default function AdminPage() {
         next,
         next ? "Banned from the admin desk" : undefined,
       );
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
       setStatus(next ? tf(locale, "bannedNamed", { name: updated.name }) : tf(locale, "unbannedNamed", { name: updated.name }));
       void loadAuditDesk();
     } catch (err) {
@@ -772,7 +796,7 @@ export default function AdminPage() {
     }
   }
 
-  async function bulkModerate(action: "approve" | "reject") {
+  async function bulkModerate(action: "approve" | "reject", confirmed = false) {
     if (!token || bulkBusy || !canBulkModerate) return;
     const ids = selectedIds.length
       ? selectedIds
@@ -784,6 +808,15 @@ export default function AdminPage() {
     if (!ids.length) {
       setError(t(locale, "nothingToModerate"));
       return;
+    }
+    if (tab === "team" && action === "approve" && !confirmed) {
+      const incomplete = users.filter(
+        (u) => ids.includes(u.id) && detailsFilled(u).missing.length,
+      ).length;
+      if (incomplete) {
+        setBulkMissing({ n: incomplete, total: ids.length });
+        return;
+      }
     }
     setBulkBusy(true);
     setError("");
@@ -803,7 +836,7 @@ export default function AdminPage() {
           ok += 1;
         } else {
           const { user: updated } = await api.reviewRoleRequest(token, id, action);
-          setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+          setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
           ok += 1;
         }
       } catch {
@@ -898,7 +931,9 @@ export default function AdminPage() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isTypingTarget(e.target) || deleteTarget || loading) return;
+      if (isTypingTarget(e.target) || deleteTarget || bulkMissing || loading) return;
+      // Bulk approve / reject keys must not fire behind an open profile
+      if (document.querySelector("dialog[open]")) return;
       const key = e.key.toLowerCase();
 
       if (e.key === "?" || (e.shiftKey && key === "/")) {
@@ -952,6 +987,7 @@ export default function AdminPage() {
     bulkBusy,
     loading,
     deleteTarget,
+    bulkMissing,
     showShortcuts,
     canBulkModerate,
   ]);
@@ -977,7 +1013,15 @@ export default function AdminPage() {
           : 0;
 
   return (
-    <div className="page-stack admin-desk">
+    <div ref={deskRef} className={`page-stack admin-desk ${hub ? "is-hub" : ""}`}>
+      {hub && (
+        <AdminHub
+          locale={locale}
+          loading={loading}
+          counts={{ ...tabCounts, team: pendingRoleUsers.length }}
+          onOpen={(id) => openHashOnSamePage(`/app/admin#${id}`)}
+        />
+      )}
       <PageHeader
         title={t(locale, activeMeta.titleKey)}
         subtitle={t(locale, activeMeta.subtitleKey)}
@@ -1026,9 +1070,18 @@ export default function AdminPage() {
       {canBulkModerate && bulkEligibleCount > 0 && (
         <div className="admin-bulk-bar" role="toolbar" aria-label={t(locale, "bulkModeration")}>
           <span className="meta !mt-0">
-            {selectedIds.length
-              ? tf(locale, "selectedCount", { n: selectedIds.length })
-              : tf(locale, "pendingApproveAll", { n: bulkEligibleCount })}
+            {selectedIds.length ? (
+              tf(locale, "selectedCount", { n: selectedIds.length })
+            ) : (
+              <>
+                <span className="admin-key-hint">
+                  {tf(locale, "pendingApproveAll", { n: bulkEligibleCount })}
+                </span>
+                <span className="admin-touch-hint">
+                  {bulkEligibleCount} {t(locale, "pending")}
+                </span>
+              </>
+            )}
           </span>
           <div className="admin-bulk-actions">
             <Button
@@ -1056,7 +1109,7 @@ export default function AdminPage() {
               disabled={bulkBusy || !bulkEligibleCount}
               onClick={() => void bulkModerate("approve")}
             >
-              {bulkBusy ? t(locale, "working") : t(locale, "approve")}
+              {bulkBusy ? t(locale, "working") : `${t(locale, "approve")} (${selectedIds.length || bulkEligibleCount})`}
             </Button>
             <Button
               type="button"
@@ -1065,7 +1118,7 @@ export default function AdminPage() {
               disabled={bulkBusy || !bulkEligibleCount}
               onClick={() => void bulkModerate("reject")}
             >
-              {t(locale, "reject")}
+              {`${t(locale, "reject")} (${selectedIds.length || bulkEligibleCount})`}
             </Button>
           </div>
         </div>
@@ -1347,6 +1400,7 @@ export default function AdminPage() {
               selectedSet={selectedSet}
               bulkBusy={bulkBusy}
               roleBusyId={roleBusyId}
+              error={error}
               onLoadUsers={(search) => void loadUsers(search)}
               onPendingToggle={onTeamPendingToggle}
               onClearFilters={onTeamClearFilters}
@@ -1368,6 +1422,18 @@ export default function AdminPage() {
         </>
       )}
 
+      <ConfirmDialog
+        open={Boolean(bulkMissing)}
+        title={t(locale, "teamBulkMissingTitle")}
+        message={bulkMissing ? tf(locale, "teamBulkMissing", bulkMissing) : ""}
+        confirmLabel={t(locale, "teamApproveAnyway")}
+        danger={false}
+        onCancel={() => setBulkMissing(null)}
+        onConfirm={() => {
+          setBulkMissing(null);
+          void bulkModerate("approve", true);
+        }}
+      />
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title={t(locale, "deletePost")}

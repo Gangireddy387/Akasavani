@@ -13,6 +13,7 @@ export default function PrivacyPage() {
       <p>{t(locale, "privacyP2")}</p>
       <p>{t(locale, "privacyP3")}</p>
       <p>{t(locale, "privacyP4")}</p>
+      <p>{t(locale, "privacyP5")}</p>
       <p className="meta">
         <Link href="/">{t(locale, "brand")}</Link>
       </p>

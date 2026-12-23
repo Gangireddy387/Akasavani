@@ -26,6 +26,8 @@ import { SampleDataBanner } from "@/shared/components/SampleDataBanner";
 import { PageTransition } from "@/shared/components/PageTransition";
 import { RouteLoader } from "@/shared/components/RouteLoader";
 import { useRealtime } from "@/shared/providers/RealtimeProvider";
+import { ADMIN_TABS } from "@/modules/admin/adminTabs";
+import { backToHub, openHashOnSamePage } from "@/shared/utils/samePageHash";
 
 const PREFETCH_ROUTES = [
   "/app",
@@ -92,14 +94,6 @@ const radioTab: NavTab = {
   shortKey: "navRadio",
   glyph: "radio",
 };
-
-const manageTabs: NavTab[] = [
-  { href: "/app/admin#jobs", key: "adminJobs", shortKey: "navJobs", glyph: "jobs" },
-  { href: "/app/admin#broadcasts", key: "adminBroadcasts", shortKey: "navLive", glyph: "events" },
-  { href: "/app/admin#reports", key: "adminReports", shortKey: "navReports", glyph: "admin" },
-  { href: "/app/admin#members", key: "adminMembers", shortKey: "navAdd", glyph: "members" },
-  { href: "/app/admin#team", key: "adminTeam", shortKey: "navTeam", glyph: "profile" },
-];
 
 const manageTab: NavTab = {
   href: "/app/admin",
@@ -223,8 +217,8 @@ function SideGroup({
 
 function pageContext(pathname: string, locale: Locale, hash: string): string {
   if (pathname.startsWith("/app/admin")) {
-    const section = manageTabs.find((tab) => hashOnly(tab.href) === (hash || "jobs"));
-    return section ? t(locale, section.key) : t(locale, "manage");
+    const section = ADMIN_TABS.find((tab) => tab.id === (hash || "jobs"));
+    return section ? t(locale, section.titleKey) : t(locale, "manage");
   }
   if (pathname.startsWith("/app/messages")) return t(locale, "messages");
   if (pathname.startsWith("/app/circles")) return t(locale, "circles");
@@ -284,6 +278,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     });
   }
 
+  function goBack() {
+    if (window.history.length > 1) router.back();
+    else router.push("/app");
+  }
+
   function openComposePost() {
     if (!onFeed) {
       router.push("/app");
@@ -310,6 +309,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileTabs: NavTab[] = isAdmin
     ? [discoverTabs[0], discoverTabs[1], servicesTab, manageTab, profileTab]
     : [discoverTabs[0], discoverTabs[1], servicesTab, radioTab, profileTab];
+  // Tab destinations are top level on phones, so only deeper pages get a back button.
+  const onAdmin = pathname === "/app/admin";
+  const inAdminSection = onAdmin && Boolean(hash);
+  const mobileBack =
+    inAdminSection || !mobileTabs.some((tab) => pathOnly(tab.href) === pathname);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -391,13 +395,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 className="nav-back"
                 aria-label={t(locale, "back")}
                 title={t(locale, "back")}
-                onClick={() => {
-                  if (typeof window !== "undefined" && window.history.length > 1) {
-                    router.back();
-                  } else {
-                    router.push("/app");
-                  }
-                }}
+                onClick={goBack}
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
                   <path
@@ -544,18 +542,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {user && (
-        <div className="mobile-topbar">
-          <div
-            className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
-            title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
-          >
-            <span className="app-header-live-dot" aria-hidden />
-            <span className="app-header-live-label">
-              {connected ? t(locale, "online") : t(locale, "offline")}
-            </span>
+        <div className={`mobile-topbar ${mobileBack ? "has-back" : ""}`}>
+          {mobileBack && (
+            <button
+              type="button"
+              className="nav-back"
+              aria-label={t(locale, "back")}
+              onClick={inAdminSection ? backToHub : goBack}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+                <path
+                  d="M15 5.5 8.5 12 15 18.5"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          )}
+          <div className="mobile-topbar-title">
+            {onFeed && !pendingHref ? (
+              <span className="app-brand">
+                <BrandWordmark locale={locale} />
+              </span>
+            ) : onAdmin && !hash && !pendingHref ? (
+              t(locale, "manage")
+            ) : (
+              contextLabel
+            )}
           </div>
+          {onFeed ? <div className="feed-toolbar-slot" /> : null}
           {phoneChrome ? <NotificationCenter /> : null}
-          {canPost && (
+          {canPost && onFeed && (
             <div className="mobile-publish" aria-label={t(locale, "publish")}>
               {showInstantLive && (
                 <button
@@ -575,11 +594,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-label={t(locale, "composePost")}
                 title={t(locale, "newPost")}
               >
-                {t(locale, "newPost")}
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden>
+                  <path
+                    d="M12 5v14M5 12h14"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             </div>
           )}
-          {onFeed ? <div className="feed-toolbar-slot" /> : null}
         </div>
       )}
 
@@ -676,7 +701,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 pendingActive && !routeActive ? "is-pending" : ""
               }`}
               onPointerDown={() => markNavigate(tab.href)}
-              onClick={() => markNavigate(tab.href)}
+              onClick={(e) => {
+                markNavigate(tab.href);
+                if (openHashOnSamePage(tab.href)) e.preventDefault();
+              }}
             >
               <BottomNavIcon name={tab.glyph} active={active} />
               <span className="nav-full truncate px-0.5">{t(locale, tab.key)}</span>

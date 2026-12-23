@@ -18,6 +18,7 @@ import { Button, Toast, type ToastTone } from "@/shared/components/ui";
 import { connectRealtime, disconnectRealtime, getRealtime } from "@/shared/realtime/socket";
 import { showBrowserNotification } from "@/shared/notifications/browserNotify";
 import { t } from "@/shared/i18n/translations";
+import { openHashOnSamePage } from "@/shared/utils/samePageHash";
 
 type LiveStartedPayload = {
   postId: string;
@@ -389,7 +390,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
               className="realtime-alert-btn"
               onClick={() => {
                 setAlerts((prev) => prev.filter((x) => x.id !== a.id));
-                router.push(a.href!);
+                if (!openHashOnSamePage(a.href!)) router.push(a.href!);
               }}
             >
               <Toast tone={a.tone} className="realtime-alert">

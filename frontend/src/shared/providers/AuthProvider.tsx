@@ -77,7 +77,8 @@ interface AuthState {
   requestPhoneOtp: (phone: string) => Promise<{ message?: string; delivered: boolean }>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   requestRegisterOtp: (email: string) => Promise<{ message?: string; delivered: boolean }>;
-  register: (payload: Record<string, string>) => Promise<void>;
+  /** Resolves to the new access token */
+  register: (payload: Record<string, string>) => Promise<string>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
   completeOnboarding: () => Promise<void>;
   loadSampleData: () => Promise<void>;
@@ -290,6 +291,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = (user.language as Locale) || "en";
     setLocaleState(next);
     localStorage.setItem(LOCALE_KEY, next);
+    return token;
   }, [applyUserSession]);
 
   const logout = useCallback(() => {

@@ -45,10 +45,21 @@ export function AdminAlertsTab({ locale, alerts, busyId, onHidden, onDelete, onR
           {alerts.map((alert) => (
             <Card key={alert.id}>
               <div className="flex flex-wrap items-center gap-2">
-                <Chip tone="primary" className="uppercase">
+                <Chip tone="neutral" className="capitalize">
                   {alert.kind}
                 </Chip>
-                <Chip className="uppercase">{alert.severity}</Chip>
+                <Chip
+                  tone={
+                    alert.severity === "urgent"
+                      ? "error"
+                      : alert.severity === "warning"
+                        ? "tertiary"
+                        : "neutral"
+                  }
+                  className="capitalize"
+                >
+                  {alert.severity}
+                </Chip>
                 {alert.hidden ? <Chip tone="error">{t(locale, "hidden")}</Chip> : null}
                 {(alert.reportCount || 0) > 0 ? (
                   <Chip tone="error">
@@ -62,7 +73,7 @@ export function AdminAlertsTab({ locale, alerts, busyId, onHidden, onDelete, onR
                 {alert.authorName || t(locale, "desk")}
                 {alert.location.district ? ` · ${alert.location.district}` : ""}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="admin-card-actions mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -75,7 +86,7 @@ export function AdminAlertsTab({ locale, alerts, busyId, onHidden, onDelete, onR
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
+                  variant="danger"
                   disabled={busyId === alert.id}
                   onClick={() => onDelete(alert.id)}
                 >

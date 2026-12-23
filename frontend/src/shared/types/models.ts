@@ -7,6 +7,16 @@ export interface Location {
   village: string;
 }
 
+/** Reporter details for admin review. The ID photo itself is never in this data. */
+export interface PressDetails {
+  organisation: string;
+  designation: string;
+  pressId: string;
+  coverageArea: string;
+  experienceYears: number | null;
+  hasIdPhoto: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -49,6 +59,8 @@ export interface User {
   lastLoginAt?: string | null;
   upiVpa?: string | null;
   upiName?: string | null;
+  /** Only sent to admins, in the people list */
+  press?: PressDetails | null;
 }
 
 export interface ActionLocation {

@@ -78,6 +78,8 @@ export default function FeedPage() {
   const hasMoreRef = useRef(false);
   /** Bumped on full reload so in-flight prefetch responses are ignored. */
   const feedGenRef = useRef(0);
+  /** Posts already counted as viewed during this visit (grid layout). */
+  const seenPostIdsRef = useRef(new Set<string>());
   const [livePhase, setLivePhase] = useState<LivePhase>("idle");
   const [liveSeconds, setLiveSeconds] = useState(0);
   const [scheduledAt, setScheduledAt] = useState(defaultScheduleLocal);
@@ -431,7 +433,8 @@ export default function FeedPage() {
     if (!token || !isGridFeed()) return;
     const root = feedRef.current;
     if (!root) return;
-    const seen = new Set<string>();
+    // Kept in a ref: saving a view updates posts, which re-runs this effect
+    const seen = seenPostIdsRef.current;
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {

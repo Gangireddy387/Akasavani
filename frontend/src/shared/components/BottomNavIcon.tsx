@@ -74,6 +74,11 @@ const ICONS: Record<string, ReactNode> = {
       <path d="M9.2 12.1 11 13.9l3.8-3.8" />
     </svg>
   ),
+  flag: (
+    <svg viewBox="0 0 24 24" aria-hidden {...STROKE}>
+      <path d="M6 20.5V4.5M6 5h11.5l-2.2 3.8 2.2 3.7H6" />
+    </svg>
+  ),
   members: (
     <svg viewBox="0 0 24 24" aria-hidden {...STROKE}>
       <circle cx="9" cy="9" r="3" />

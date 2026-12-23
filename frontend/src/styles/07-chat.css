@@ -21,7 +21,7 @@
   box-shadow: 0 10px 28px color-mix(in srgb, #0b1a14 8%, transparent);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .chat-shell {
     grid-template-columns: 1fr;
     min-height: 74vh;
@@ -326,8 +326,8 @@
 }
 
 .chat-role-tag.role-group {
-  color: var(--sky-deep);
-  background: color-mix(in srgb, var(--primary) 12%, #fff);
+  color: var(--on-surface);
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface));
 }
 
 .chat-thread-head h2 {
@@ -492,7 +492,7 @@
   transform: scale(0.96);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .chat-back {
     display: inline-grid;
   }
@@ -2332,6 +2332,11 @@
   border-radius: var(--radius-md, 12px);
 }
 
+.admin-touch-hint,
+.admin-hub {
+  display: none;
+}
+
 .admin-bulk-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2359,14 +2364,12 @@
 }
 
 .admin-job-card,
-.admin-report-row,
-.admin-user-row {
+.admin-report-row {
   position: relative;
 }
 
 .admin-job-card.is-selected,
-.admin-report-row.is-selected,
-.admin-user-row.is-selected {
+.admin-report-row.is-selected {
   outline: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
   outline-offset: 1px;
   background: color-mix(in srgb, var(--primary) 6%, var(--surface));

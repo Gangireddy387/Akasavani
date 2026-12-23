@@ -17,6 +17,14 @@ import { Banner, Button, Select, TextField } from "@/shared/components/ui";
 import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation";
 import { PlaceSearch } from "@/shared/components/PlaceSearch";
 import { safeNextPath } from "@/shared/utils/safeNextPath";
+import { api } from "@/shared/services/api-client";
+import {
+  EMPTY_PRESS,
+  ID_PHOTO_TYPES,
+  PressFields,
+  idPhotoProblem,
+  pressPayload,
+} from "@/shared/components/PressFields";
 
 type LocStatus = "idle" | "detecting" | "ok" | "denied" | "manual";
 
@@ -37,6 +45,8 @@ export default function RegisterPage() {
     village: "",
     language: "en",
   });
+  const [press, setPress] = useState(EMPTY_PRESS);
+  const [idPhoto, setIdPhoto] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [code, setCode] = useState("");
@@ -120,8 +130,18 @@ export default function RegisterPage() {
     setBusy(true);
     setError("");
     try {
-      await register({ ...form, code: code.trim() });
-      router.push(nextPath);
+      const token = await register({ ...form, code: code.trim() });
+      let destination = nextPath;
+      if (form.requestedRole === "reporter") {
+        try {
+          await api.savePress(token, pressPayload(press));
+          if (idPhoto) await api.uploadPressIdPhoto(token, idPhoto);
+        } catch {
+          // The account exists, so finish the press details from the profile page
+          destination = "/app/profile#press";
+        }
+      }
+      router.push(destination);
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "registrationFailed"));
       setBusy(false);
@@ -326,6 +346,29 @@ export default function RegisterPage() {
                 </p>
               )}
             </div>
+
+            {form.requestedRole === "reporter" && (
+              <div className="span-2 press-signup">
+                <h2>{t(locale, "pressDetails")}</h2>
+                <p className="meta !mt-0">{t(locale, "pressSignupHint")}</p>
+                <PressFields locale={locale} value={press} onChange={setPress} />
+                <label className="press-file">
+                  <strong>{t(locale, "pressIdPhoto")}</strong>
+                  <input
+                    type="file"
+                    accept={ID_PHOTO_TYPES}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      const problem = file ? idPhotoProblem(file, locale) : "";
+                      if (problem) e.target.value = "";
+                      setError(problem);
+                      setIdPhoto(problem ? null : file);
+                    }}
+                  />
+                  <span className="meta !mt-0">{t(locale, "pressPhotoHint")}</span>
+                </label>
+              </div>
+            )}
 
             <TextField
               size="sm"

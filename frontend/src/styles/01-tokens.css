@@ -617,6 +617,10 @@ html[data-appearance] {
 html[data-scheme="dark"] {
   color-scheme: dark;
 
+  /* Post covers carry white text, so they stay dark here too */
+  --cover-mid: #12343d;
+  --cover-end: #0b1c22;
+
   --background: #0f1618;
   --on-background: #e8eef0;
   --surface: #171f22;
@@ -669,11 +673,13 @@ html[data-scheme="dark"] {
   box-sizing: border-box;
 }
 
-/* Flat corners app-wide — no rounded UI */
-*,
-*::before,
-*::after {
-  border-radius: 0 !important;
+/* Flat corners on tablet / desktop. Phones use the rounded scale in 10-mobile.css */
+@media (min-width: 768px) {
+  *,
+  *::before,
+  *::after {
+    border-radius: 0 !important;
+  }
 }
 
 html {
@@ -814,5 +820,11 @@ svg {
   border: 1px solid var(--outline);
   backdrop-filter: blur(12px);
   box-shadow: var(--elevation-1);
+}
+
+/* No blur on page content: many nested blurs inside a scroller can fail to paint,
+   and each one traps open dropdowns underneath the next card */
+.app-main .glass {
+  backdrop-filter: none;
 }
 

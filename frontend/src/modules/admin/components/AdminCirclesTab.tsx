@@ -57,7 +57,7 @@ export function AdminCirclesTab({ locale, circles, busyId, onPatch, onRefresh }:
                 {circle.ownerName || t(locale, "noOwner")} · {circle.memberCount} {t(locale, "members")}
                 {circle.region ? ` · ${circle.region}` : ""}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="admin-card-actions mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"

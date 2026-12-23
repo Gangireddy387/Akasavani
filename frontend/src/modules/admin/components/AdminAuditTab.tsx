@@ -47,10 +47,10 @@ export function AdminAuditTab({ locale, events, onRefresh }: Props) {
             <tbody>
               {events.map((event) => (
                 <tr key={event.id}>
-                  <td>{new Date(event.createdAt).toLocaleString()}</td>
-                  <td>{event.actorName || t(locale, "system")}</td>
-                  <td>{event.action}</td>
-                  <td>
+                  <td data-label={t(locale, "when")}>{new Date(event.createdAt).toLocaleString()}</td>
+                  <td data-label={t(locale, "actor")}>{event.actorName || t(locale, "system")}</td>
+                  <td data-label={t(locale, "action")}>{event.action}</td>
+                  <td data-label={t(locale, "target")}>
                     {event.entityType}
                     {event.entityId ? ` · ${event.entityId}` : ""}
                   </td>

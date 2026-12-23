@@ -51,7 +51,7 @@ export function AdminEventsTab({ locale, events, busyId, onHidden, onDelete, onR
                     {event.reportCount} {t(locale, "reportedCount")}
                   </Chip>
                 ) : null}
-                <Chip>
+                <Chip tone="neutral">
                   {event.goingCount || 0} {t(locale, "going")}
                 </Chip>
               </div>
@@ -62,7 +62,7 @@ export function AdminEventsTab({ locale, events, busyId, onHidden, onDelete, onR
                 {event.venue ? ` · ${event.venue}` : ""}
                 {event.location.district ? ` · ${event.location.district}` : ""}
               </p>
-              <div className="mt-3 flex flex-wrap gap-2">
+              <div className="admin-card-actions mt-3 flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
@@ -75,7 +75,7 @@ export function AdminEventsTab({ locale, events, busyId, onHidden, onDelete, onR
                 <Button
                   type="button"
                   size="sm"
-                  variant="ghost"
+                  variant="danger"
                   disabled={busyId === event.id}
                   onClick={() => onDelete(event.id)}
                 >

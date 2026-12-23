@@ -43,11 +43,13 @@ import {
   type ChatThemeId,
 } from "@/shared/chat/themes";
 import {
-  RINGTONES,
+  RINGTONE_IDS,
   normalizeRingtone,
   playRingtoneOnce,
+  ringtoneLengthMs,
   type RingtoneId,
 } from "@/shared/chat/ringtones";
+import { ProfilePressPanel } from "../components/ProfilePressPanel";
 import { ProfileSafetyPanel } from "../components/ProfileSafetyPanel";
 
 type LocStatus = "idle" | "detecting" | "ok" | "denied" | "manual";
@@ -86,29 +88,17 @@ const CHAT_THEME_HINTS: Record<ChatThemeId, DictKey> = {
 const RINGTONE_LABELS: Record<RingtoneId, DictKey> = {
   classic: "toneClassic",
   nokia: "toneNokia",
-  nokia_sms: "toneNokiaSms",
-  nokia_keypad: "toneNokiaKeypad",
-  nokia_alarm: "toneNokiaAlarm",
-  nokia_tri: "toneNokiaTri",
-  pulse: "tonePulse",
-  chime: "toneChime",
   marimba: "toneMarimba",
-  radar: "toneRadar",
-  soft: "toneSoft",
+  chime: "toneChime",
+  pulse: "tonePulse",
 };
 
 const RINGTONE_HINTS: Record<RingtoneId, DictKey> = {
   classic: "toneClassicHint",
   nokia: "toneNokiaHint",
-  nokia_sms: "toneNokiaSmsHint",
-  nokia_keypad: "toneNokiaKeypadHint",
-  nokia_alarm: "toneNokiaAlarmHint",
-  nokia_tri: "toneNokiaTriHint",
-  pulse: "tonePulseHint",
-  chime: "toneChimeHint",
   marimba: "toneMarimbaHint",
-  radar: "toneRadarHint",
-  soft: "toneSoftHint",
+  chime: "toneChimeHint",
+  pulse: "tonePulseHint",
 };
 
 function readFeedScope(): FeedScope {
@@ -233,7 +223,7 @@ export default function ProfilePage() {
       setPreviewingTone(id);
       window.setTimeout(() => {
         setPreviewingTone((cur) => (cur === id ? null : cur));
-      }, 1200);
+      }, ringtoneLengthMs(id));
     } catch {
       setError(t(locale, "couldNotPlayRingtone"));
     }
@@ -378,7 +368,7 @@ export default function ProfilePage() {
 
       <form id="profile-settings-form" onSubmit={onSave} className="page-stack profile-settings-form">
         <Panel>
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="profile-hero flex flex-wrap items-center gap-4">
             <div className="profile-photo-wrap">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
@@ -404,7 +394,7 @@ export default function ProfilePage() {
               </Button>
               <p className="meta !mt-0 text-center">{t(locale, "previewResize")}</p>
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="profile-hero-info min-w-0 flex-1">
               <h2 className="text-[length:var(--fs-lg)] font-bold text-[var(--text)]">
                 {form.name || user.name}
               </h2>
@@ -453,7 +443,7 @@ export default function ProfilePage() {
                 <p className="meta !mt-1">{t(locale, "trustHint")}</p>
               </div>
               {canManageReporters(user) && (
-                <Link href="/app/admin" className="feed-fast mt-3 inline-flex">
+                <Link href="/app/admin" className="btn btn-tonal mt-3 inline-flex">
                   {t(locale, "manageReporters")}
                 </Link>
               )}
@@ -549,6 +539,11 @@ export default function ProfilePage() {
             })}
           </div>
         </Panel>
+
+        {user.role === "reporter" ||
+        (user.roleStatus === "pending" && user.requestedRole === "reporter") ? (
+          <ProfilePressPanel token={token} />
+        ) : null}
 
         <Panel>
           <div className="panel-head">
@@ -773,29 +768,29 @@ export default function ProfilePage() {
             {t(locale, "ringtoneHint")}
           </p>
           <div className="ringtone-grid mt-3" role="radiogroup" aria-label={t(locale, "callRingtone")}>
-            {RINGTONES.map((tone) => (
+            {RINGTONE_IDS.map((id) => (
               <button
-                key={tone.id}
+                key={id}
                 type="button"
                 role="radio"
-                aria-checked={form.chatRingtone === tone.id}
+                aria-checked={form.chatRingtone === id}
                 className={`ringtone-card ${
-                  form.chatRingtone === tone.id ? "is-active" : ""
-                } ${previewingTone === tone.id ? "is-playing" : ""}`}
+                  form.chatRingtone === id ? "is-active" : ""
+                } ${previewingTone === id ? "is-playing" : ""}`}
                 onClick={() => {
-                  set("chatRingtone", tone.id);
-                  previewRingtone(tone.id);
+                  set("chatRingtone", id);
+                  previewRingtone(id);
                 }}
               >
                 <span className="ringtone-card-icon" aria-hidden>
-                  {tone.id.startsWith("nokia") ? "📱" : "🔔"}
+                  {id === "nokia" ? "📱" : "🔔"}
                 </span>
                 <span className="ringtone-card-text">
-                  <strong>{t(locale, RINGTONE_LABELS[tone.id])}</strong>
-                  <em>{t(locale, RINGTONE_HINTS[tone.id])}</em>
+                  <strong>{t(locale, RINGTONE_LABELS[id])}</strong>
+                  <em>{t(locale, RINGTONE_HINTS[id])}</em>
                 </span>
                 <span className="ringtone-card-play">
-                  {previewingTone === tone.id ? t(locale, "playingTone") : t(locale, "preview")}
+                  {previewingTone === id ? t(locale, "playingTone") : t(locale, "preview")}
                 </span>
               </button>
             ))}

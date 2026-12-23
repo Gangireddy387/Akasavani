@@ -1,8 +1,29 @@
+import { useEffect, useState } from "react";
 import { Button, EmptyState, Panel, SearchField, Select, TextField } from "@/shared/components/ui";
 import { t, tf } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import { roleLabel } from "@/shared/utils/roles";
 import type { User } from "../types";
+import {
+  AdminUserProfile,
+  PersonAvatar,
+  PersonBadges,
+  detailsFilled,
+  formatDay,
+} from "./AdminUserProfile";
+
+type TeamView = "table" | "grid";
+const VIEW_KEY = "akasavani_team_view";
+
+const CONTACT_ICONS = {
+  phone:
+    "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z",
+  email: "M4 6h16v12H4zM4 7l8 6 8-6",
+};
+
+function placeOf(u: User) {
+  return [u.location.village, u.location.mandal, u.location.district].filter(Boolean).join(", ");
+}
 
 type Props = {
   locale: Locale;
@@ -22,6 +43,7 @@ type Props = {
   selectedSet: Set<string>;
   bulkBusy: boolean;
   roleBusyId: string | null;
+  error: string;
   onLoadUsers: (search?: string) => void;
   onPendingToggle: () => void;
   onClearFilters: () => void;
@@ -54,6 +76,7 @@ export function AdminTeamTab({
   selectedSet,
   bulkBusy,
   roleBusyId,
+  error,
   onToggleSelected,
   onReviewRoleRequest,
   onRecomputeTrust,
@@ -61,6 +84,105 @@ export function AdminTeamTab({
   onToggleBan,
   onChangeRole,
 }: Props) {
+  const [view, setView] = useState<TeamView>("grid");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openUser = users.find((u) => u.id === openId);
+
+  useEffect(() => {
+    // Phones always get cards; wider screens remember the last choice
+    if (window.matchMedia("(max-width: 767px)").matches) return;
+    setView(localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "table");
+  }, []);
+
+  function changeView(next: TeamView) {
+    setView(next);
+    localStorage.setItem(VIEW_KEY, next);
+  }
+
+  const missing = <em className="admin-detail-missing">{t(locale, "teamMissing")}</em>;
+
+  function filledNote(u: User) {
+    const filled = detailsFilled(u);
+    return (
+      <span className={filled.n < filled.total ? "admin-detail-missing" : ""}>
+        {tf(locale, "teamDetailsFilled", { n: filled.n, total: filled.total })}
+      </span>
+    );
+  }
+
+  function requestNote(u: User) {
+    if (u.roleStatus !== "pending" || !u.requestedRole) return null;
+    return (
+      <p className="admin-role-request">
+        {tf(locale, "requestedAwaiting", { role: roleLabel(u.requestedRole, locale) })}
+      </p>
+    );
+  }
+
+  function selectBox(u: User) {
+    if (u.roleStatus !== "pending" || !u.requestedRole) return null;
+    return (
+      <input
+        type="checkbox"
+        checked={selectedSet.has(u.id)}
+        disabled={bulkBusy}
+        onChange={() => onToggleSelected(u.id)}
+        aria-label={tf(locale, "selectRoleRequest", { name: u.name })}
+      />
+    );
+  }
+
+  function contactLine(kind: "phone" | "email", value: string) {
+    return (
+      <li className={value ? "" : "is-empty"} title={value || undefined}>
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d={CONTACT_ICONS[kind]} />
+        </svg>
+        <span className="chat-visually-hidden">{t(locale, kind)}: </span>
+        <span>{value || `${t(locale, kind)}: ${t(locale, "teamMissing")}`}</span>
+      </li>
+    );
+  }
+
+  /** Completeness bar, plus a button whose hit area covers the whole card. */
+  function cardFooter(u: User) {
+    const { n, total } = detailsFilled(u);
+    return (
+      <div className="admin-person-foot">
+        <div className={`admin-person-progress${n === total ? " is-complete" : ""}`}>
+          <span>{tf(locale, "teamDetailsFilled", { n, total })}</span>
+          <span className="admin-person-track" aria-hidden>
+            <span style={{ width: `${(n / total) * 100}%` }} />
+          </span>
+        </div>
+        <button
+          type="button"
+          className="admin-person-open"
+          onClick={() => setOpenId(u.id)}
+          aria-label={`${t(locale, "teamViewProfile")}: ${u.name}`}
+        >
+          {t(locale, "teamViewProfile")}
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+
+  function profileButton(u: User) {
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => setOpenId(u.id)}
+        aria-label={`${t(locale, "teamViewProfile")}: ${u.name}`}
+      >
+        {t(locale, "teamViewProfile")}
+      </Button>
+    );
+  }
+
   return (
     <Panel id="team" className="admin-section">
       <div className="panel-head">
@@ -98,7 +220,6 @@ export function AdminTeamTab({
               { value: "reporter", label: t(locale, "roleReporter") },
               { value: "politician", label: t(locale, "rolePolitician") },
               { value: "admin", label: t(locale, "roleAdmin") },
-              { value: "super_admin", label: t(locale, "roleSuperAdmin") },
             ]}
           />
           <TextField
@@ -140,137 +261,106 @@ export function AdminTeamTab({
           description={t(locale, "noPeopleFoundHint")}
         />
       ) : (
-        <div className="admin-user-list mt-3">
-          {users.map((u) => {
-            const pendingRole = u.roleStatus === "pending" && u.requestedRole;
-            const checked = pendingRole && selectedSet.has(u.id);
-            return (
-              <div key={u.id} className={`admin-user-row${checked ? " is-selected" : ""}`}>
-                {pendingRole ? (
-                  <label className="admin-select-hit admin-select-hit--row">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(checked)}
-                      disabled={bulkBusy}
-                      onChange={() => onToggleSelected(u.id)}
-                      aria-label={tf(locale, "selectRoleRequest", { name: u.name })}
-                    />
-                  </label>
-                ) : null}
-                <div className="min-w-0">
-                  <p className="admin-user-name">{u.name}</p>
-                  <p className="meta !mt-0">
-                    {u.email || u.phone}
-                    {" · "}
-                    {[u.location.village, u.location.mandal, u.location.district]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                  {pendingRole && u.requestedRole && (
-                    <p className="admin-role-request">
-                      {tf(locale, "requestedAwaiting", {
-                        role: roleLabel(u.requestedRole, locale),
-                      })}
-                    </p>
-                  )}
-                </div>
-                <div className="admin-user-role">
-                  <span className={`role-pill role-${u.role}`}>{roleLabel(u.role, locale)}</span>
-                  {u.banned ? <span className="role-pill">{t(locale, "banned")}</span> : null}
-                  <span
-                    className={`admin-trust-pill${u.verified ? " is-verified" : ""}`}
-                    title={
-                      u.verifiedLocked
-                        ? t(locale, "verifiedLocked")
-                        : (u.trustScore ?? 0) >= 70
-                          ? t(locale, "trustedAt70")
-                          : t(locale, "trustScoreAt")
-                    }
-                  >
-                    {u.verified ? "✓ " : ""}
-                    {tf(locale, "trustN", { n: u.trustScore ?? 0 })}
-                  </span>
-                  {pendingRole && (
-                    <div className="admin-role-actions">
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={roleBusyId === u.id || bulkBusy}
-                        onClick={() => onReviewRoleRequest(u.id, "approve")}
-                      >
-                        {t(locale, "approve")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={roleBusyId === u.id || bulkBusy}
-                        onClick={() => onReviewRoleRequest(u.id, "reject")}
-                      >
-                        {t(locale, "reject")}
-                      </Button>
+        <>
+          <div className="admin-view-toggle" role="group" aria-label={t(locale, "teamView")}>
+            {(["table", "grid"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={view === id}
+                onClick={() => changeView(id)}
+              >
+                {t(locale, id === "table" ? "teamViewTable" : "teamViewGrid")}
+              </button>
+            ))}
+          </div>
+
+          {view === "table" ? (
+            <div className="admin-people-scroll">
+              <table className="admin-people-table">
+                <thead>
+                  <tr>
+                    <th>{t(locale, "member")}</th>
+                    <th>{t(locale, "phone")}</th>
+                    <th>{t(locale, "location")}</th>
+                    <th>{t(locale, "status")}</th>
+                    <th>{t(locale, "details")}</th>
+                    <th>{t(locale, "teamMemberSince")}</th>
+                    <th aria-label={t(locale, "teamViewProfile")} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((u) => (
+                    <tr key={u.id} className={selectedSet.has(u.id) ? "is-selected" : ""}>
+                      <td>
+                        <div className="admin-person-id">
+                          {selectBox(u)}
+                          <PersonAvatar user={u} />
+                          <div className="min-w-0">
+                            <strong>{u.name}</strong>
+                            <span>{u.email}</span>
+                            {requestNote(u)}
+                          </div>
+                        </div>
+                      </td>
+                      <td>{u.phone || missing}</td>
+                      <td>{placeOf(u) || missing}</td>
+                      <td>
+                        <PersonBadges user={u} locale={locale} />
+                      </td>
+                      <td>{filledNote(u)}</td>
+                      <td>{formatDay(u.createdAt, locale)}</td>
+                      <td>{profileButton(u)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="admin-people-grid">
+              {users.map((u) => (
+                <article
+                  key={u.id}
+                  className={`admin-person-card${selectedSet.has(u.id) ? " is-selected" : ""}`}
+                >
+                  <div className="admin-person-id">
+                    <PersonAvatar user={u} />
+                    <div className="min-w-0">
+                      <strong>{u.name}</strong>
+                      <span>{placeOf(u) || missing}</span>
                     </div>
-                  )}
-                  <div className="admin-role-actions">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={roleBusyId === u.id || bulkBusy}
-                      onClick={() => onRecomputeTrust(u.id)}
-                    >
-                      {t(locale, "recalc")}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={roleBusyId === u.id || bulkBusy}
-                      onClick={() => onToggleVerified(u)}
-                    >
-                      {u.verified ? t(locale, "unverify") : t(locale, "verify")}
-                    </Button>
-                    {u.role !== "super_admin" && u.id !== currentUser?.id && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={roleBusyId === u.id || bulkBusy}
-                        onClick={() => onToggleBan(u)}
-                      >
-                        {u.banned ? t(locale, "unban") : t(locale, "ban")}
-                      </Button>
-                    )}
+                    {selectBox(u)}
                   </div>
-                  {u.role !== "super_admin" && u.id !== currentUser?.id && (
-                    <Select
-                      size="sm"
-                      disabled={roleBusyId === u.id}
-                      value={
-                        u.role === "admin" ||
-                        u.role === "reporter" ||
-                        u.role === "politician" ||
-                        u.role === "citizen"
-                          ? u.role
-                          : "citizen"
-                      }
-                      onChange={(e) => onChangeRole(u.id, e.target.value)}
-                      options={[
-                        { value: "citizen", label: t(locale, "roleCitizen") },
-                        { value: "reporter", label: t(locale, "roleReporter") },
-                        { value: "politician", label: t(locale, "rolePolitician") },
-                        ...(currentUser?.role === "super_admin"
-                          ? [{ value: "admin", label: t(locale, "roleAdmin") }]
-                          : []),
-                      ]}
-                    />
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                  <PersonBadges user={u} locale={locale} />
+                  {requestNote(u)}
+                  <ul className="admin-person-contact">
+                    {contactLine("phone", u.phone)}
+                    {contactLine("email", u.email)}
+                  </ul>
+                  {cardFooter(u)}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
       )}
+
+      {openUser ? (
+        <AdminUserProfile
+          key={openUser.id}
+          locale={locale}
+          user={openUser}
+          currentUser={currentUser}
+          busy={roleBusyId === openUser.id || bulkBusy}
+          error={error}
+          onClose={() => setOpenId(null)}
+          onReviewRoleRequest={onReviewRoleRequest}
+          onRecomputeTrust={onRecomputeTrust}
+          onToggleVerified={onToggleVerified}
+          onToggleBan={onToggleBan}
+          onChangeRole={onChangeRole}
+        />
+      ) : null}
     </Panel>
   );
 }

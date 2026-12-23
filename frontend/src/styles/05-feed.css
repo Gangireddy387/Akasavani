@@ -124,37 +124,6 @@
   white-space: nowrap;
 }
 
-.admin-user-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.55rem;
-}
-
-.admin-user-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.55rem;
-  padding: 0.65rem 0.7rem;
-  border: 1px solid var(--line);
-  background: var(--surface);
-}
-
-.admin-user-name {
-  margin: 0;
-  font-size: var(--fs-sm);
-  font-weight: 750;
-  color: var(--text);
-}
-
-.admin-user-role {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 .role-pill {
   display: inline-flex;
   align-items: center;
@@ -168,18 +137,18 @@
 }
 
 .role-super_admin {
-  background: var(--error-container);
-  color: var(--on-error-container);
+  background: color-mix(in srgb, var(--error) 22%, var(--surface));
+  color: var(--on-surface);
 }
 
 .role-admin {
-  background: var(--tertiary-container);
-  color: var(--on-tertiary-container);
+  background: color-mix(in srgb, var(--tertiary) 32%, var(--surface));
+  color: var(--on-surface);
 }
 
 .role-reporter {
-  background: var(--sky-soft);
-  color: var(--sky-deep);
+  background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+  color: var(--on-surface);
 }
 
 /* Way2News-style flip feed (vertical on phone, horizontal on desktop) */
@@ -619,38 +588,6 @@
 
 .app-header-meta .feed-toolbar-slot ~ .app-header-live {
   margin-left: 0;
-}
-
-.network-banner {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 80;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 0.45rem 0.85rem;
-  padding-top: max(0.45rem, env(safe-area-inset-top));
-  font-size: 0.78rem;
-  font-weight: 750;
-  text-align: center;
-  color: #fff;
-}
-
-.network-banner.is-offline {
-  background: #8b1e1e;
-}
-
-.network-banner.is-reconnect {
-  background: #0a4a5c;
-}
-
-.network-banner .btn,
-.network-banner button {
-  color: #fff !important;
 }
 
 .w2-comment-author {
@@ -1555,40 +1492,6 @@
   overflow: hidden;
 }
 
-.app-header-publish {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding-right: 0.35rem;
-  border-right: 1px solid color-mix(in srgb, var(--outline) 90%, transparent);
-}
-
-.header-publish-btn {
-  border: 0;
-  color: #fff;
-  padding: 0.45rem 0.85rem;
-  font-size: var(--fs-xs);
-  font-weight: 800;
-  line-height: 1.2;
-  white-space: nowrap;
-  cursor: pointer;
-  border-radius: 999px !important;
-}
-
-.header-publish-btn.is-live {
-  background: #c62828;
-  box-shadow: 0 6px 16px rgba(198, 40, 40, 0.35);
-}
-
-.header-publish-btn.is-post {
-  background: var(--amber);
-  box-shadow: 0 6px 16px rgba(217, 132, 31, 0.3);
-}
-
-.header-publish-btn:hover {
-  filter: brightness(1.06);
-}
-
 .compose-sheet {
   position: fixed;
   inset: 0;
@@ -2222,21 +2125,6 @@ article > .story-media-bleed + .story-body {
 
 /* Phone feed: keep the whole card on screen above the bottom nav */
 @media (max-width: 767px) {
-  .app-shell:has(.feed-shell) {
-    padding-top: max(0.28rem, env(safe-area-inset-top, 0px));
-    padding-left: 0.4rem;
-    padding-right: 0.4rem;
-    padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 0.38rem);
-  }
-
-  .app-shell:has(.feed-shell) .mobile-topbar {
-    margin-bottom: 0.22rem;
-  }
-
-  .app-main:has(.feed-shell) .sample-data-banner {
-    padding: 0.1rem 0 0.05rem;
-  }
-
   .app-main:has(.feed-shell) .sample-data-banner > div {
     padding: 0.4rem 0.65rem;
   }

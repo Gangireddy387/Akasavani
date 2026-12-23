@@ -706,14 +706,8 @@ const APPEARANCES = [
   "night",
 ] as const;
 
-const CHAT_RINGTONES = [
-  "classic",
-  "pulse",
-  "chime",
-  "marimba",
-  "radar",
-  "soft",
-] as const;
+/** Keep in sync with RINGTONE_IDS in frontend/src/shared/chat/ringtones.ts */
+const CHAT_RINGTONES = ["classic", "nokia", "marimba", "chime", "pulse"] as const;
 
 const updateProfileSchema = z.object({
   name: z.string().min(2).max(80),
