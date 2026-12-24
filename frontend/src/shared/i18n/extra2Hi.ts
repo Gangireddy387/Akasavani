@@ -322,6 +322,9 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   deleteAccountDone: "आपका खाता हट गया है। यह पेज बंद कर सकते हैं।",
   deleteAccountSignIn: "अपना आकाशवाणी खाता हटाने के लिए साइन इन करें। साइन इन के बाद प्रोफ़ाइल से भी हटा सकते हैं।",
   deletingAccount: "हटाया जा रहा है…",
+  adminDeleteAccountBody: "इससे {name} की प्रोफ़ाइल, पोस्ट, लिस्टिंग, संदेश और अपलोड फ़ाइलें हट जाएँगी। इसे वापस नहीं किया जा सकता।",
+  accountDeletedNamed: "{name} का खाता हटाया",
+  couldNotDeleteAccount: "खाता नहीं हट सका",
   showPassword: "पासवर्ड दिखाएँ",
   hidePassword: "पासवर्ड छिपाएँ",
 };

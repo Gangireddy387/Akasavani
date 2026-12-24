@@ -65,4 +65,39 @@ describe.skipIf(!dbUp)("admin desk APIs", () => {
       citizen.user.id,
     ]);
   });
+
+  it("lets only a super admin delete another account", async () => {
+    const citizen = await registerTestUser(app);
+    const admin = await registerTestUser(app);
+    const owner = await registerTestUser(app);
+    await setUserRole(String(admin.user.id), "admin");
+    await setUserRole(String(owner.user.id), "super_admin");
+
+    const deniedAdmin = await request(app)
+      .delete(`/api/admin/users/${citizen.user.id}`)
+      .set(bearer(admin.token))
+      .send({ confirm: "DELETE" });
+    expect(deniedAdmin.status).toBe(403);
+
+    const deniedSelf = await request(app)
+      .delete(`/api/admin/users/${owner.user.id}`)
+      .set(bearer(owner.token))
+      .send({ confirm: "DELETE" });
+    expect(deniedSelf.status).toBe(400);
+
+    const removed = await request(app)
+      .delete(`/api/admin/users/${citizen.user.id}`)
+      .set(bearer(owner.token))
+      .send({ confirm: "DELETE" });
+    expect(removed.status).toBe(200);
+    expect(removed.body.ok).toBe(true);
+
+    const login = await request(app).post("/api/auth/login").send({
+      email: citizen.user.email,
+      password: "testpass123",
+    });
+    expect(login.status).toBe(401);
+
+    await query(`DELETE FROM users WHERE id = ANY($1::text[])`, [[admin.user.id, owner.user.id]]);
+  });
 });

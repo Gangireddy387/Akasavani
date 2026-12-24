@@ -52,6 +52,8 @@ type Props = {
   onRecomputeTrust: (id: string) => void;
   onToggleVerified: (target: User) => void;
   onToggleBan: (target: User) => void;
+  onDeleteAccount: (target: User) => void;
+  onConfirmDeleteAccount: (target: User) => void;
   onChangeRole: (id: string, role: string) => void;
 };
 
@@ -82,8 +84,15 @@ export function AdminTeamTab({
   onRecomputeTrust,
   onToggleVerified,
   onToggleBan,
+  onDeleteAccount,
+  onConfirmDeleteAccount,
   onChangeRole,
 }: Props) {
+  const canDeleteAccounts = currentUser?.role === "super_admin";
+
+  function canDelete(u: User) {
+    return canDeleteAccounts && u.id !== currentUser?.id;
+  }
   const [view, setView] = useState<TeamView>("grid");
   const [openId, setOpenId] = useState<string | null>(null);
   const openUser = users.find((u) => u.id === openId);
@@ -155,17 +164,30 @@ export function AdminTeamTab({
             <span style={{ width: `${(n / total) * 100}%` }} />
           </span>
         </div>
-        <button
-          type="button"
-          className="admin-person-open"
-          onClick={() => setOpenId(u.id)}
-          aria-label={`${t(locale, "teamViewProfile")}: ${u.name}`}
-        >
-          {t(locale, "teamViewProfile")}
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        </button>
+        <div className="admin-person-foot-actions">
+          {canDelete(u) ? (
+            <button
+              type="button"
+              className="admin-person-delete"
+              disabled={roleBusyId === u.id || bulkBusy}
+              onClick={() => onDeleteAccount(u)}
+              aria-label={`${t(locale, "deleteAccount")}: ${u.name}`}
+            >
+              {t(locale, "deleteAccount")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="admin-person-open"
+            onClick={() => setOpenId(u.id)}
+            aria-label={`${t(locale, "teamViewProfile")}: ${u.name}`}
+          >
+            {t(locale, "teamViewProfile")}
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        </div>
       </div>
     );
   }
@@ -310,7 +332,22 @@ export function AdminTeamTab({
                       </td>
                       <td>{filledNote(u)}</td>
                       <td>{formatDay(u.createdAt, locale)}</td>
-                      <td>{profileButton(u)}</td>
+                      <td>
+                        <div className="admin-person-foot-actions">
+                          {canDelete(u) ? (
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              disabled={roleBusyId === u.id || bulkBusy}
+                              onClick={() => onDeleteAccount(u)}
+                              aria-label={`${t(locale, "deleteAccount")}: ${u.name}`}
+                            >
+                              {t(locale, "deleteAccount")}
+                            </Button>
+                          ) : null}
+                          {profileButton(u)}
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -358,6 +395,7 @@ export function AdminTeamTab({
           onRecomputeTrust={onRecomputeTrust}
           onToggleVerified={onToggleVerified}
           onToggleBan={onToggleBan}
+          onDeleteAccount={onConfirmDeleteAccount}
           onChangeRole={onChangeRole}
         />
       ) : null}

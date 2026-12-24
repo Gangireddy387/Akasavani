@@ -322,6 +322,9 @@ export const extra2Te: Record<Extra2Keys, string> = {
   deleteAccountDone: "మీ ఖాతా తొలగించబడింది. ఈ పేజీని మూసివేయవచ్చు.",
   deleteAccountSignIn: "మీ ఆకాశవాణి ఖాతా తొలగించడానికి సైన్ ఇన్ అవ్వండి. సైన్ ఇన్ తర్వాత ప్రొఫైల్ నుంచి కూడా తొలగించవచ్చు.",
   deletingAccount: "తొలగిస్తోంది…",
+  adminDeleteAccountBody: "ఇది {name} ప్రొఫైల్, పోస్టులు, లిస్టింగ్‌లు, సందేశాలు, అప్‌లోడ్ ఫైళ్లను తొలగిస్తుంది. దీన్ని తిరిగి మార్చలేరు.",
+  accountDeletedNamed: "{name} ఖాతా తొలగించాం",
+  couldNotDeleteAccount: "ఖాతా తొలగించలేకపోయాం",
   showPassword: "పాస్‌వర్డ్ చూపించు",
   hidePassword: "పాస్‌వర్డ్ దాచు",
 };

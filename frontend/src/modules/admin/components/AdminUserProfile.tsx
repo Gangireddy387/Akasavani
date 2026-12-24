@@ -96,6 +96,7 @@ type Props = {
   onRecomputeTrust: (id: string) => void;
   onToggleVerified: (target: User) => void;
   onToggleBan: (target: User) => void;
+  onDeleteAccount: (target: User) => void;
   onChangeRole: (id: string, role: string) => void;
 };
 
@@ -110,6 +111,7 @@ export function AdminUserProfile({
   onRecomputeTrust,
   onToggleVerified,
   onToggleBan,
+  onDeleteAccount,
   onChangeRole,
 }: Props) {
   const { token } = useAuth();
@@ -119,6 +121,12 @@ export function AdminUserProfile({
   const [photoBusy, setPhotoBusy] = useState(false);
   // Set while the admin is being warned about missing details
   const [warning, setWarning] = useState<{ role: string; approve: boolean } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteConfirmRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (confirmDelete) deleteConfirmRef.current?.scrollIntoView({ block: "nearest" });
+  }, [confirmDelete]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -359,7 +367,38 @@ export function AdminUserProfile({
                 {t(locale, user.banned ? "unban" : "ban")}
               </Button>
             ) : null}
+            {currentUser?.role === "super_admin" && user.id !== currentUser.id ? (
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                {t(locale, "deleteAccount")}
+              </Button>
+            ) : null}
           </div>
+          {confirmDelete ? (
+            <div
+              ref={deleteConfirmRef}
+              className="admin-profile-warning admin-profile-delete"
+              role="alertdialog"
+              aria-labelledby="admin-profile-delete-title"
+            >
+              <p id="admin-profile-delete-title">
+                <strong>{t(locale, "deleteAccount")}</strong>
+              </p>
+              <p>{tf(locale, "adminDeleteAccountBody", { name: user.name })}</p>
+              <div className="admin-role-actions">
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                  {t(locale, "cancel")}
+                </Button>
+                <Button size="sm" variant="danger" disabled={busy} onClick={() => onDeleteAccount(user)}>
+                  {busy ? t(locale, "working") : t(locale, "deleteAccount")}
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
     </dialog>

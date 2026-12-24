@@ -29,6 +29,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 
 import { getIdPhotoFile, mapPress, pressIdDir } from "../press/press.service.js";
+import { assertAccountCanBeDeleted, deleteUserAccount } from "../auth/deleteAccount.js";
 
 const router = Router();
 
@@ -1298,6 +1299,47 @@ router.patch("/users/:id/ban", requireAuth, async (req: AuthRequest, res) => {
     req,
   });
   return res.json({ user: publicUser(updated.rows[0]) });
+});
+
+router.delete("/users/:id", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  if (actor.role !== "super_admin") {
+    return res.status(403).json({ error: "Only super admin can delete accounts" });
+  }
+  const parsed = z.object({ confirm: z.literal("DELETE") }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Type DELETE to confirm account removal" });
+  }
+  const targetId = String(req.params.id);
+  if (targetId === actor.id) {
+    return res.status(400).json({ error: "Delete your own account from Profile" });
+  }
+  const prior = await query(`SELECT id, name, email, role FROM users WHERE id = $1`, [targetId]);
+  if (!prior.rowCount) return res.status(404).json({ error: "User not found" });
+  try {
+    await assertAccountCanBeDeleted(targetId, String(prior.rows[0].role || ""));
+  } catch (err) {
+    const status = Number((err as { status?: number }).status) || 409;
+    return res.status(status).json({ error: err instanceof Error ? err.message : "Could not delete account" });
+  }
+  await revokeAllRefreshTokensForUser(targetId);
+  const removed = await deleteUserAccount(targetId);
+  if (!removed) return res.status(404).json({ error: "User not found" });
+  await writeAuditEvent({
+    actorId: actor.id,
+    action: "user.delete",
+    entityType: "user",
+    entityId: targetId,
+    before: {
+      name: prior.rows[0].name,
+      email: prior.rows[0].email,
+      role: prior.rows[0].role,
+    },
+    after: { deleted: true },
+    req,
+  });
+  return res.json({ ok: true });
 });
 
 router.get("/audit", requireAuth, async (req: AuthRequest, res) => {

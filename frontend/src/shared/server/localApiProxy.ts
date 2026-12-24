@@ -32,6 +32,11 @@ function copyHeaders(source: Headers) {
   return headers;
 }
 
+function withBodyLength(headers: Record<string, string>, body?: Buffer) {
+  if (body?.length) headers["content-length"] = String(body.length);
+  return headers;
+}
+
 function decodedStream(upstream: http.IncomingMessage) {
   const encoding = String(upstream.headers["content-encoding"] || "").toLowerCase();
   if (encoding === "gzip") return upstream.pipe(zlib.createGunzip());
@@ -51,7 +56,7 @@ export async function proxyLocalApi(req: Request, targetPath: string) {
       target,
       {
         method: req.method,
-        headers: copyHeaders(req.headers),
+        headers: withBodyLength(copyHeaders(req.headers), body),
         rejectUnauthorized: false,
       },
       resolve,

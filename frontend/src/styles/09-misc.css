@@ -409,6 +409,31 @@ html[data-scheme="dark"] .admin-person-badges .admin-trust-pill.is-verified {
   background: var(--success, #2e7d32);
 }
 
+.admin-person-foot-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.admin-person-delete {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #b3261e;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-person-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .admin-person-open {
   display: inline-flex;
   align-items: center;
@@ -523,6 +548,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
   margin: 0 0 0 auto;
   padding: 0;
   border: 0;
+  overflow: auto;
   background: var(--surface);
   color: var(--on-surface);
   box-shadow: var(--elevation-3);
@@ -596,6 +622,15 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 .admin-profile-warning p {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.admin-profile-delete {
+  border-color: var(--error);
+  background: color-mix(in srgb, var(--error) 10%, var(--surface));
+}
+
+.admin-profile-delete p + p {
+  margin-top: 0.45rem;
 }
 
 .admin-profile-note {

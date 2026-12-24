@@ -114,6 +114,7 @@ export default function AdminPage() {
   const [deleteTarget, setDeleteTarget] = useState<{ postId: string; title: string } | null>(
     null,
   );
+  const [deleteAccountTarget, setDeleteAccountTarget] = useState<User | null>(null);
   const [form, setForm] = useState({
     name: "",
     email: "",
@@ -774,6 +775,23 @@ export default function AdminPage() {
     }
   }
 
+  async function deleteAccount(target: User) {
+    if (!token || roleBusyId || bulkBusy || user?.role !== "super_admin") return;
+    setRoleBusyId(target.id);
+    setError("");
+    try {
+      await api.adminDeleteUser(token, target.id);
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setDeleteAccountTarget(null);
+      setStatus(tf(locale, "accountDeletedNamed", { name: target.name }));
+      void loadAuditDesk();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotDeleteAccount"));
+    } finally {
+      setRoleBusyId(null);
+    }
+  }
+
   async function toggleBan(target: User) {
     if (!token || roleBusyId || bulkBusy) return;
     setRoleBusyId(target.id);
@@ -931,7 +949,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isTypingTarget(e.target) || deleteTarget || bulkMissing || loading) return;
+      if (isTypingTarget(e.target) || deleteTarget || deleteAccountTarget || bulkMissing || loading) return;
       // Bulk approve / reject keys must not fire behind an open profile
       if (document.querySelector("dialog[open]")) return;
       const key = e.key.toLowerCase();
@@ -987,6 +1005,7 @@ export default function AdminPage() {
     bulkBusy,
     loading,
     deleteTarget,
+    deleteAccountTarget,
     bulkMissing,
     showShortcuts,
     canBulkModerate,
@@ -1409,6 +1428,8 @@ export default function AdminPage() {
               onRecomputeTrust={(id) => void recomputeTrust(id)}
               onToggleVerified={(target) => void toggleVerified(target)}
               onToggleBan={(target) => void toggleBan(target)}
+              onDeleteAccount={(target) => setDeleteAccountTarget(target)}
+              onConfirmDeleteAccount={(target) => void deleteAccount(target)}
               onChangeRole={(id, role) => void changeRole(id, role)}
             />
               <LoadMoreBar
@@ -1447,6 +1468,22 @@ export default function AdminPage() {
         busy={busy}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={() => void confirmDeleteReported()}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteAccountTarget)}
+        title={t(locale, "deleteAccount")}
+        message={
+          deleteAccountTarget
+            ? tf(locale, "adminDeleteAccountBody", { name: deleteAccountTarget.name })
+            : ""
+        }
+        confirmLabel={t(locale, "deleteAccount")}
+        cancelLabel={t(locale, "cancel")}
+        busy={Boolean(roleBusyId)}
+        onCancel={() => setDeleteAccountTarget(null)}
+        onConfirm={() => {
+          if (deleteAccountTarget) void deleteAccount(deleteAccountTarget);
+        }}
       />
     </div>
   );

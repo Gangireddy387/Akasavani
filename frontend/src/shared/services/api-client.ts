@@ -1451,6 +1451,13 @@ export const api = {
       body: JSON.stringify({ banned, reason }),
     }),
 
+  adminDeleteUser: (token: string, id: string) =>
+    request<{ ok: boolean }>(`/admin/users/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+      body: JSON.stringify({ confirm: "DELETE" }),
+    }),
+
   adminAudit: (token: string, query = "") =>
     request<{
       events: Array<{
