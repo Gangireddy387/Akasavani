@@ -6,10 +6,11 @@ Hyperlocal social network for India — local news, circles, jobs, events, civic
 
 ```
 Akasavani/
-├── frontend/          # Next.js 15 (UI) — http://localhost:3000
+├── frontend/          # Next.js 15 website — http://localhost:3000
 │   └── src/modules/   # feed, chat, circles, jobs, events, civic, profile, admin, live
 ├── backend/           # Express + Postgres + Socket.IO — http://localhost:5000
 │   └── src/modules/   # matching API modules + uploads/health
+├── mobile/            # Android app for Play Store (keeps the website; see mobile/README.md)
 ├── STRUCTURE.md       # folder map
 └── README.md
 ```
@@ -70,6 +71,8 @@ TURN is required for reliable live video and calls on many mobile networks. Set 
 Behind a reverse proxy, set `TRUST_PROXY` to the hop count (production defaults to `1`) so rate limits see the real client IP. Redis-backed rate limits fail closed if Redis errors.
 
 The frontend links `/manifest.json` and registers a service worker for install, offline shell, and Web Push. Set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the backend (`npx web-push generate-vapid-keys`) so closed-app notifications can be delivered.
+
+The Android app lives in `mobile/`. It opens the same website, so browser and Play Store users share one UI. Keep `frontend/` for the web. See `mobile/README.md`.
 
 ## Features
 

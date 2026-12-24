@@ -104,10 +104,18 @@ export default function MessagesPage() {
     if (conversationId) setActiveId(conversationId);
   }, []);
 
-  const active = useMemo(
-    () => conversations.find((c) => c.id === activeId) || null,
-    [conversations, activeId],
-  );
+  const active = useMemo(() => {
+    const found = conversations.find((c) => c.id === activeId) || null;
+    if (!found) return null;
+    if (
+      found.type === "direct" &&
+      user &&
+      !found.members.some((m) => m.id !== user.id)
+    ) {
+      return null;
+    }
+    return found;
+  }, [conversations, activeId, user]);
 
   const peerForCall = useMemo(() => {
     if (!active || active.type !== "direct" || !user) return null;
@@ -126,7 +134,9 @@ export default function MessagesPage() {
   }, [conversations, user]);
 
   const filteredPeople = people;
-  const filteredChats = conversations;
+  const filteredChats = conversations.filter(
+    (c) => c.type !== "direct" || Boolean(user && c.members.some((m) => m.id !== user.id)),
+  );
 
   async function loadInbox(opts?: { q?: string; more?: boolean; preferChats?: boolean }) {
     if (!token) return;
@@ -195,12 +205,25 @@ export default function MessagesPage() {
     if (conversations.some((c) => c.id === id)) return;
     try {
       const { conversation } = await api.chatConversation(token, id);
+      if (
+        conversation.type === "direct" &&
+        user &&
+        !conversation.members.some((m) => m.id !== user.id)
+      ) {
+        setConversations((current) => current.filter((c) => c.id !== id));
+        setActiveId((current) => (current === id ? null : current));
+        return;
+      }
       setConversations((current) => [
         conversation,
         ...current.filter((c) => c.id !== conversation.id),
       ]);
-    } catch {
-      /* keep inbox as-is */
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      if (message === "Chat not found" || message === "Not a member of this chat") {
+        setConversations((current) => current.filter((c) => c.id !== id));
+        setActiveId((current) => (current === id ? null : current));
+      }
     }
   }
 
@@ -225,7 +248,12 @@ export default function MessagesPage() {
         prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "couldNotLoadMessages"));
+      const message = err instanceof Error ? err.message : t(locale, "couldNotLoadMessages");
+      if (message === "Chat not found" || message === "Not a member of this chat") {
+        setConversations((prev) => prev.filter((c) => c.id !== id));
+        setActiveId((current) => (current === id ? null : current));
+      }
+      setError(message);
     }
   }
 
@@ -375,7 +403,11 @@ export default function MessagesPage() {
     function onConversation(payload: { conversation?: ChatConversation }) {
       const c = payload?.conversation;
       if (!c?.id) return;
-      if (user && !c.members.some((m) => m.id === user.id)) {
+      if (
+        user &&
+        (!c.members.some((m) => m.id === user.id) ||
+          (c.type === "direct" && !c.members.some((m) => m.id !== user.id)))
+      ) {
         setConversations((prev) => prev.filter((x) => x.id !== c.id));
         setActiveId((current) => (current === c.id ? null : current));
         return;
@@ -968,7 +1000,12 @@ export default function MessagesPage() {
         return next;
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "couldNotSend"));
+      const message = err instanceof Error ? err.message : t(locale, "couldNotSend");
+      if (activeId && (message === "Chat not found" || message === "Not a member of this chat")) {
+        setConversations((prev) => prev.filter((c) => c.id !== activeId));
+        setActiveId(null);
+      }
+      setError(message);
       setUploading(false);
     } finally {
       setSending(false);

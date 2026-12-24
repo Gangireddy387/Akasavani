@@ -13,5 +13,16 @@ coverage/
 .vercel
 backend/data/*.json
 backend/data/uploads/
+backend/data/private/
 !backend/data/.gitkeep
 backups/
+certs/*.pem
+mobile/node_modules/
+mobile/.env
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/android/keystore.properties
+*.jks
+*.keystore

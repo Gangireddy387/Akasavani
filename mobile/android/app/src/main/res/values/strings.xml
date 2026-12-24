@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Akasavani</string>
+    <string name="title_activity_main">Akasavani</string>
+    <string name="package_name">com.nitya.akasavani</string>
+    <string name="custom_url_scheme">com.nitya.akasavani</string>
+    <string name="splash_brand">Akasavani</string>
+    <string name="splash_tagline">The sky carries every local voice</string>
+    <string name="splash_scope">Village → mandal → district feed</string>
+    <string name="splash_feed">Local feed</string>
+    <string name="splash_circles">Circles</string>
+    <string name="splash_jobs">Jobs</string>
+    <string name="splash_radio">Radio</string>
+    <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
+    <string name="splash_opening">Opening your local sky…</string>
+    <string name="splash_credit">Developed by: Gangireddy Yerrmreddy</string>
+</resources>

@@ -8,6 +8,7 @@ Use this while debugging. Routes stay thin; real UI/logic lives in **modules**.
 Akasavani/
 ├── frontend/          # Next.js UI → :3000 (own package.json)
 ├── backend/           # Express API → :5000 (own package.json)
+├── mobile/            # Android app (Capacitor shell around the website)
 ├── README.md
 └── STRUCTURE.md       # this file
 ```

@@ -76,7 +76,7 @@
 
   /* ── Shell ── */
   .app-shell.app-shell {
-    padding: 0 0 calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+    padding: 0 0 calc(var(--nav-h) + var(--inset-bottom));
     background: var(--background);
   }
 
@@ -97,9 +97,9 @@
   .app-shell > .mobile-topbar {
     flex-wrap: nowrap;
     gap: 0.25rem;
-    min-height: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px));
+    min-height: calc(var(--app-bar-h) + var(--inset-top));
     margin: 0;
-    padding: env(safe-area-inset-top, 0px) 0.5rem 0 1rem;
+    padding: var(--inset-top) 0.5rem 0 1rem;
     background: var(--surface);
     border-bottom: 1px solid var(--outline);
   }
@@ -164,7 +164,7 @@
 
   .app-shell .mobile-topbar .notify-panel {
     position: fixed;
-    top: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px) + 0.5rem);
+    top: calc(var(--app-bar-h) + var(--inset-top) + 0.5rem);
     left: 0.75rem;
     right: 0.75rem;
     width: auto;
@@ -190,7 +190,7 @@
 
   /* Snackbar under the app bar, clear of its buttons and of bottom actions */
   body .network-banner {
-    top: calc(var(--app-bar-h) + env(safe-area-inset-top, 0px) + 0.5rem);
+    top: calc(var(--app-bar-h) + var(--inset-top) + 0.5rem);
     left: 0.75rem;
     right: 0.75rem;
     padding: 0.5rem 1rem;
@@ -208,9 +208,9 @@
   .app-shell > .bottom-nav {
     position: fixed;
     z-index: 30;
-    height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+    height: calc(var(--nav-h) + var(--inset-bottom));
     gap: 0;
-    padding: 0 0.25rem env(safe-area-inset-bottom, 0px);
+    padding: 0 0.25rem var(--inset-bottom);
     background: var(--surface);
     backdrop-filter: none;
     box-shadow: none;
@@ -753,7 +753,7 @@
   }
 
   .app-shell .chat-thread-head {
-    padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0.5rem 0.5rem;
+    padding: calc(0.5rem + var(--inset-top)) 0.5rem 0.5rem;
   }
 
   .app-shell .chat-thread-head .chat-avatar {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_brand">ఆకాశవాణి</string>
+    <string name="splash_tagline">ప్రతి స్థానిక స్వరాన్ని ఆకాశం మోస్తుంది</string>
+    <string name="splash_scope">గ్రామం → మండలం → జిల్లా ఫీడ్</string>
+    <string name="splash_feed">స్థానిక ఫీడ్</string>
+    <string name="splash_circles">సర్కిల్స్</string>
+    <string name="splash_jobs">ఉద్యోగాలు</string>
+    <string name="splash_radio">రేడియో</string>
+    <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
+    <string name="splash_opening">మీ స్థానిక ఆకాశం తెరుస్తోంది…</string>
+    <string name="splash_credit">అభివృద్ధి చేసినవారు: గంగిరెడ్డి ఎర్రంరెడ్డి</string>
+</resources>

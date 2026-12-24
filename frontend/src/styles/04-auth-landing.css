@@ -16,9 +16,9 @@
   overflow: hidden;
   color: var(--on-inverse);
   padding:
-    max(var(--shell-y), env(safe-area-inset-top))
+    max(var(--shell-y), var(--inset-top))
     var(--shell-x)
-    max(var(--shell-y), env(safe-area-inset-bottom));
+    max(var(--shell-y), var(--inset-bottom));
 }
 
 .landing-hero-media {
@@ -612,8 +612,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(0.65rem, env(safe-area-inset-top)) 0
-    max(0.65rem, env(safe-area-inset-bottom));
+  padding: max(0.65rem, var(--inset-top)) 0
+    max(0.65rem, var(--inset-bottom));
 }
 
 .auth-shell--wide {

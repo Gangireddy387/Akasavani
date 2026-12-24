@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_brand">आकाशवाणी</string>
+    <string name="splash_tagline">हर स्थानीय आवाज़ आसमान तक</string>
+    <string name="splash_scope">गाँव → मंडल → ज़िला फ़ीड</string>
+    <string name="splash_feed">लोकल फ़ीड</string>
+    <string name="splash_circles">सर्कल</string>
+    <string name="splash_jobs">नौकरियाँ</string>
+    <string name="splash_radio">रेडियो</string>
+    <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
+    <string name="splash_opening">आपका स्थानीय आकाश खुल रहा है…</string>
+    <string name="splash_credit">विकसित किया: गंगिरेड्डी येर्रमरेड्डी</string>
+</resources>

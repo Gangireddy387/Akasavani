@@ -123,7 +123,7 @@ export default function RegisterPage() {
       setError(t(locale, "stateDistrictRequired"));
       return;
     }
-    if (!/^\d{6}$/.test(code.trim())) {
+    if (!codeSent || !/^\d{6}$/.test(code.trim())) {
       setError(t(locale, "registerNeedCode"));
       return;
     }
@@ -243,7 +243,14 @@ export default function RegisterPage() {
               label={t(locale, "email")}
               type="email"
               value={form.email}
-              onChange={(e) => set("email", e.target.value)}
+              onChange={(e) => {
+                set("email", e.target.value);
+                if (codeSent) {
+                  setCodeSent(false);
+                  setCode("");
+                  setInfo("");
+                }
+              }}
               required
               inputMode="email"
               autoComplete="email"
@@ -262,30 +269,38 @@ export default function RegisterPage() {
               hint={t(locale, "atLeast8Chars")}
             />
             <div className="span-2">
-              <div className="auth-otp-row">
-                <TextField
-                  size="sm"
-                  label={t(locale, "registerEmailCode")}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  hint={t(locale, "registerCodeHint")}
-                />
+              {codeSent ? (
+                <div className="auth-otp-row">
+                  <TextField
+                    size="sm"
+                    label={t(locale, "registerEmailCode")}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    hint={t(locale, "registerCodeHint")}
+                    autoFocus
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={sendingCode || busy || !form.email.trim()}
+                    onClick={() => void onSendCode()}
+                  >
+                    {sendingCode ? t(locale, "sending") : t(locale, "resendCode")}
+                  </Button>
+                </div>
+              ) : (
                 <Button
                   type="button"
-                  variant="ghost"
                   size="sm"
                   disabled={sendingCode || busy || !form.email.trim()}
                   onClick={() => void onSendCode()}
                 >
-                  {sendingCode
-                    ? t(locale, "sending")
-                    : codeSent
-                      ? t(locale, "resendCode")
-                      : t(locale, "sendRegisterCode")}
+                  {sendingCode ? t(locale, "sending") : t(locale, "sendRegisterCode")}
                 </Button>
-              </div>
+              )}
               {info && (
                 <Banner tone="info" size="sm" className="mt-2" title={t(locale, "checkYourEmail")}>
                   {info}

@@ -109,6 +109,8 @@ html[data-appearance="coastal"] {
   --shell-x: clamp(0.6rem, 2vw, 2rem);
   --shell-y: clamp(0.55rem, 1.2vw, 1.5rem);
   --nav-h: 3.75rem;
+  --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 
   --radius-sm: 0;
   --radius-md: 0;
