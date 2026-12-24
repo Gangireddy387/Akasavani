@@ -1,5 +1,8 @@
 import "dotenv/config";
+import fs from "fs";
 import http from "http";
+import https from "https";
+import path from "path";
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { closePool } from "./shared/database/postgres.js";
@@ -10,7 +13,18 @@ import { captureException, flushSentry, initSentry } from "./shared/logging/sent
 initSentry();
 
 const app = createApp();
-const server = http.createServer(app);
+
+function tlsPath(raw: string | undefined) {
+  if (!raw?.trim()) return "";
+  return path.isAbsolute(raw) ? raw : path.resolve(process.cwd(), raw);
+}
+
+const tlsKey = tlsPath(process.env.TLS_KEY_FILE);
+const tlsCert = tlsPath(process.env.TLS_CERT_FILE);
+const useHttps = Boolean(tlsKey && tlsCert && fs.existsSync(tlsKey) && fs.existsSync(tlsCert));
+const server = useHttps
+  ? https.createServer({ key: fs.readFileSync(tlsKey), cert: fs.readFileSync(tlsCert) }, app)
+  : http.createServer(app);
 initSocket(server);
 
 process.on("unhandledRejection", (reason) => {
@@ -67,9 +81,10 @@ process.on("SIGINT", () => {
   void gracefulShutdown("SIGINT");
 });
 
-server.listen(env.port, () => {
-  console.log(`Akasavani API running on http://localhost:${env.port}`);
-  console.log(`Socket.IO ready on http://localhost:${env.port}`);
+server.listen(env.port, "0.0.0.0", () => {
+  const scheme = useHttps ? "https" : "http";
+  console.log(`Akasavani API running on ${scheme}://localhost:${env.port}`);
+  console.log(`Socket.IO ready on ${scheme}://localhost:${env.port}`);
   console.log(`Postgres DB: ${env.db.name}@${env.db.host}:${env.db.port}`);
   if (env.redisUrl) {
     console.log(`Feed cache Redis: ${env.redisUrl} (TTL ${env.feedCacheTtlSec}s)`);

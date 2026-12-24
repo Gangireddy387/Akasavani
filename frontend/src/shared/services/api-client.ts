@@ -1,3 +1,4 @@
+import { apiBaseUrl } from "@/shared/utils/apiBase";
 import type {
   ActionLocation,
   ChatConversation,
@@ -49,8 +50,6 @@ export type NotificationItem = {
   createdAt: string;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-
 export const REFRESH_TOKEN_STORAGE_KEY = "akasavani_refresh";
 const REFRESH_HEADER = "X-Akasavani-Refresh";
 
@@ -82,7 +81,7 @@ async function refreshAccessToken(): Promise<boolean> {
   refreshInFlight = (async () => {
     const refreshToken = authBridge?.getRefreshToken();
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
+      const res = await fetch(`${apiBaseUrl()}/auth/refresh`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -140,12 +139,27 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     ...authHeaders(token),
     ...((fetchOpts.headers as Record<string, string> | undefined) ?? {}),
   };
-  const res = await fetch(`${API_URL}${path}`, {
-    ...fetchOpts,
-    credentials: "include",
-    headers,
-  });
-  const data = await res.json().catch(() => ({}));
+  let res: Response;
+  try {
+    res = await fetch(`${apiBaseUrl()}${path}`, {
+      ...fetchOpts,
+      credentials: "include",
+      headers,
+    });
+  } catch {
+    throw new Error("Cannot reach the Akasavani server. Check that the API is running.");
+  }
+  const raw = await res.text();
+  let data: unknown = {};
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      if (res.ok) {
+        throw new Error("Could not read the server response. Refresh and try again.");
+      }
+    }
+  }
   if (
     res.status === 401 &&
     token &&
@@ -167,7 +181,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 /** Like request(), for file uploads and downloads: retries once after a token refresh. */
 async function fetchFile(path: string, token: string, init: RequestInit = {}) {
   const send = (access: string) =>
-    fetch(`${API_URL}${path}`, {
+    fetch(`${apiBaseUrl()}${path}`, {
       ...init,
       credentials: "include",
       headers: { Authorization: `Bearer ${access}` },
@@ -210,6 +224,13 @@ export const api = {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify({ refreshToken: refreshToken || undefined }),
+    }),
+
+  deleteAccount: (token: string, password: string) =>
+    request<{ ok: boolean }>("/auth/me", {
+      method: "DELETE",
+      headers: authHeaders(token),
+      body: JSON.stringify({ password, confirm: "DELETE" }),
     }),
 
   login: (email: string, password: string, location?: ClientLocation | null) =>
@@ -479,7 +500,7 @@ export const api = {
   uploadMedia: async (token: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_URL}/uploads/media`, {
+    const res = await fetch(`${apiBaseUrl()}/uploads/media`, {
       method: "POST",
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
@@ -495,7 +516,7 @@ export const api = {
   uploadChatFile: async (token: string, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(`${API_URL}/uploads/chat`, {
+    const res = await fetch(`${apiBaseUrl()}/uploads/chat`, {
       method: "POST",
       credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,

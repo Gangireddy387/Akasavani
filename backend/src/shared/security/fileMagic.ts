@@ -101,7 +101,8 @@ export function readUploadHead(filePath: string, bytes = 64): Buffer {
 }
 
 export function canonicalMime(mime: string) {
-  const raw = String(mime || "").trim().toLowerCase();
+  const raw = String(mime || "").split(";")[0].trim().toLowerCase();
+  if (raw === "video/x-matroska" || raw === "video/matroska") return "video/webm";
   return IMAGE_ALIASES[raw] || raw;
 }
 

@@ -98,6 +98,8 @@ export default function ForgotPasswordPage() {
                   required
                   minLength={8}
                   autoComplete="new-password"
+                  revealLabel={t(locale, "showPassword")}
+                  hideLabel={t(locale, "hidePassword")}
                 />
               </>
             )}

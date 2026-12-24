@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "@/shared/utils/apiBase";
+
 /** Shared WebRTC ICE config — STUN always; TURN comes from the authenticated API. */
 
 type IcePayload = RTCConfiguration & { turnConfigured?: boolean };
@@ -44,10 +46,7 @@ export function ensureIceConfiguration(token?: string | null): Promise<RTCConfig
   if (cached && Date.now() - cachedAt < CACHE_MS) return Promise.resolve(cached);
   if (fetchPromise) return fetchPromise;
 
-  const base = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(
-    /\/$/,
-    "",
-  );
+  const base = apiBaseUrl();
 
   const headers: HeadersInit = {};
   if (auth) headers.Authorization = `Bearer ${auth}`;

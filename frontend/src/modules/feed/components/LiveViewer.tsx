@@ -11,6 +11,7 @@ import { Button } from "@/shared/components/ui";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, tf } from "@/shared/i18n/translations";
 import { ensureIceConfiguration, isTurnConfigured } from "@/shared/realtime/iceConfig";
+import { getCameraStream } from "@/shared/utils/camera";
 
 type Tile = {
   socketId: string;
@@ -76,10 +77,7 @@ export function LiveViewer({
 
     async function startGuest(socket: NonNullable<ReturnType<typeof getRealtime>>) {
       try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "user" } },
-          audio: true,
-        });
+        localStream = await getCameraStream({ facingMode: "user", audio: true });
         if (cancelled) {
           localStream.getTracks().forEach((t) => t.stop());
           return;
@@ -169,9 +167,23 @@ export function LiveViewer({
       {main && !hostPreview && (
         <button
           type="button"
-          className="w2-live-unmute"
+          className={`w2-live-unmute ${unmuted ? "is-on" : ""}`}
           onClick={() => setUnmuted((v) => !v)}
+          aria-pressed={unmuted}
         >
+          <span className="w2-live-unmute-icon" aria-hidden>
+            {unmuted ? (
+              <svg viewBox="0 0 24 24">
+                <path d="M4 9v6h3.2L12 19V5L7.2 9H4z" />
+                <path d="M16 8.2a5 5 0 0 1 0 7.6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24">
+                <path d="M4 9v6h3.2L12 19V5L7.2 9H4z" />
+                <path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            )}
+          </span>
           {unmuted ? t(locale, "mute") : t(locale, "tapForSound")}
         </button>
       )}

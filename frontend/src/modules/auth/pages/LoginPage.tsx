@@ -21,7 +21,6 @@ type Mode = "password" | "otp" | "phone";
 export default function LoginPage() {
   const {
     login,
-    completeAdminMfa,
     loginWithOtp,
     requestLoginOtp,
     loginWithPhoneOtp,
@@ -39,7 +38,6 @@ export default function LoginPage() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
-  const [mfaChallengeId, setMfaChallengeId] = useState("");
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -64,32 +62,9 @@ export default function LoginPage() {
 
   async function onPasswordSubmit(e: FormEvent) {
     e.preventDefault();
-    if (mfaChallengeId) {
-      await finishLogin(() => completeAdminMfa(mfaChallengeId, otp.trim()));
-      return;
-    }
-    setBusy(true);
-    setError("");
-    setShowSplash(true);
-    const started = Date.now();
-    try {
-      const result = await login(email.trim(), password);
-      if (result?.mfaRequired) {
-        setMfaChallengeId(result.challengeId);
-        setOtp("");
-        setInfo(result.message || t(locale, "adminMfaHint"));
-        setBusy(false);
-        setShowSplash(false);
-        return;
-      }
-      const wait = Math.max(0, LOGIN_BRAND_MIN_MS - (Date.now() - started));
-      await new Promise((r) => setTimeout(r, wait));
-      router.push(nextPath);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "loginFailed"));
-      setBusy(false);
-      setShowSplash(false);
-    }
+    await finishLogin(async () => {
+      await login(email.trim(), password);
+    });
   }
 
   async function onSendOtp() {
@@ -157,7 +132,7 @@ export default function LoginPage() {
             </Banner>
           )}
 
-          <div className="mt-3 flex gap-2">
+          <div className="auth-mode-row mt-3 flex gap-2">
             <Button
               type="button"
               size="sm"
@@ -229,30 +204,17 @@ export default function LoginPage() {
 
             {mode === "password" ? (
               <>
-                {!mfaChallengeId && (
-                  <TextField
-                    size="sm"
-                    label={t(locale, "password")}
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    autoComplete="current-password"
-                  />
-                )}
-                {mfaChallengeId && (
-                  <TextField
-                    size="sm"
-                    label={t(locale, "adminMfaCode")}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    required
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="••••••"
-                    hint={t(locale, "adminMfaHint")}
-                  />
-                )}
+                <TextField
+                  size="sm"
+                  label={t(locale, "password")}
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoComplete="current-password"
+                  revealLabel={t(locale, "showPassword")}
+                  hideLabel={t(locale, "hidePassword")}
+                />
                 <p className="text-xs text-[var(--text-muted)]">
                   <Link href="/forgot-password" className="font-semibold text-link">
                     {t(locale, "forgotPassword")}
@@ -310,11 +272,7 @@ export default function LoginPage() {
           )}
 
           {mode === "password" ? (
-            <Button
-              type="submit"
-              className="mt-4 w-full"
-              disabled={busy || (Boolean(mfaChallengeId) && otp.length < 6)}
-            >
+            <Button type="submit" className="mt-4 w-full" disabled={busy}>
               {t(locale, "login")}
             </Button>
           ) : mode === "otp" ? (
@@ -379,7 +337,11 @@ export default function LoginPage() {
           <p className="mt-2 text-center text-xs text-[var(--text-muted)]">
             <Link href="/privacy">{t(locale, "privacy")}</Link>
             {" · "}
+            <Link href="/terms">{t(locale, "terms")}</Link>
+            {" · "}
             <Link href="/community-guidelines">{t(locale, "communityGuidelines")}</Link>
+            {" · "}
+            <Link href="/delete-account">{t(locale, "deleteAccount")}</Link>
           </p>
         </form>
       </div>

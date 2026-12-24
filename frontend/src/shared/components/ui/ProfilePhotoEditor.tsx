@@ -136,6 +136,7 @@ export function ProfilePhotoEditor({
   }
 
   const liveScale = Math.max(1, zoom) * 100;
+  const previewSrc = previewUrl || sourceUrl;
 
   return (
     <div className="photo-editor-overlay" role="dialog" aria-modal="true" aria-label={t(locale, "adjustPhoto")}>
@@ -180,8 +181,12 @@ export function ProfilePhotoEditor({
 
           <div className="photo-editor-preview">
             <p>{t(locale, "preview")}</p>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={previewUrl || sourceUrl} alt="" />
+            {previewSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={previewSrc} alt="" />
+            ) : (
+              <span className="meta">{t(locale, "loading")}</span>
+            )}
             {framing && <span className="meta">{t(locale, "updatingPhoto")}</span>}
           </div>
         </div>

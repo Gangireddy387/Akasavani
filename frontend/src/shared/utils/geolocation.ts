@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "@/shared/utils/apiBase";
+
 type LocalityParts = {
   state: string;
   district: string;
@@ -36,7 +38,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<{
     village: "",
   };
   try {
-    const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+    const api = apiBaseUrl();
     const res = await fetch(`${api}/location/reverse?lat=${lat}&lng=${lng}`);
     if (!res.ok) {
       return { label: coordsLabel(lat, lng), locality: empty };

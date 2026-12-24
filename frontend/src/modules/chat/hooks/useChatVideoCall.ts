@@ -6,6 +6,7 @@ import {
   type IncomingChatCall,
 } from "@/shared/providers/ChatCallProvider";
 import { t } from "@/shared/i18n/translations";
+import { getCameraStream } from "@/shared/utils/camera";
 import type { Locale } from "@/shared/types/models";
 
 type AuthUser = { id: string; name: string };
@@ -100,10 +101,7 @@ export function useChatVideoCall(params: {
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
-        audio: true,
-      });
+      const stream = await getCameraStream({ facingMode: "user", audio: true });
       localStreamRef.current = stream;
       setMediaTick((n) => n + 1);
       if (!isCaller) {

@@ -27,6 +27,7 @@ export const extra = {
     newHere: "New here?",
     signingYouIn: "Signing you in…",
     openingLocalSky: "Opening your local sky…",
+    splashLanguages: "English  ·  తెలుగు  ·  हिन्दी",
     redirecting: "Redirecting…",
     creatingAccount: "Creating your account…",
     registerSubtitle: "Search a place or use GPS so the feed starts in your mandal.",
@@ -270,7 +271,7 @@ export const extra = {
     choosePhotoType: "Choose a photo (PNG, JPEG, or WebP).",
     chooseVideoType: "Choose a video (MP4 or WebM).",
     fileTooLarge48: "File too large (max 48MB).",
-    cameraUnavailable: "This browser cannot open the camera. Try Chrome or Edge on HTTPS/localhost.",
+    cameraUnavailable: "This phone cannot open the camera on HTTP. Use the HTTPS site, then allow camera and mic.",
     allowCameraMicSite: "Allow camera & mic for this site, then tap Open camera again.",
     openCameraFirst: "Open the camera first.",
     liveNeedsRefresh: "Live is on the feed, but camera share needs a refresh — stay on this ● Live sheet.",
@@ -491,7 +492,7 @@ export const extra = {
     privacyP3:
       "You can block other people from Profile. Blocked accounts cannot start a chat with you and their public posts stay off your feed.",
     privacyP4:
-      "District admins can review reports, hide posts, and act on appeals. Contact your local admin desk if you need a copy of your account data or want it removed.",
+      "District admins can review reports, hide posts, and act on appeals. You can delete your account from Profile or from the Delete account page.",
     guidelinesIntro: "Akasavani is for local news, civic issues, and neighbourhood trade. Keep it useful and safe.",
     guideline1: "Do not post scams, harassment, hate, or sexual content involving minors.",
     guideline2: "Do not impersonate officials, reporters, or other residents.",

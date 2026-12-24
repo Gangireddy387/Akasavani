@@ -97,8 +97,20 @@ for (const host of extraHosts) {
   );
 }
 
+const lanDevHost = hostFromEnvUrl(process.env.NEXT_PUBLIC_API_URL);
+const allowedDevOrigins = [
+  ...(process.env.NEXT_ALLOWED_DEV_ORIGINS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean),
+  lanDevHost && lanDevHost !== "localhost" && lanDevHost !== "127.0.0.1" ? lanDevHost : "",
+  "192.168.*.*",
+  "10.*.*.*",
+].filter(Boolean);
+
 const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, ".."),
+  allowedDevOrigins,
   experimental: {
     viewTransition: true,
   },

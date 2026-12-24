@@ -49,6 +49,7 @@
 
   html,
   body {
+    overflow-x: clip;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -555,6 +556,77 @@
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1.5rem);
   }
 
+  .app-shell .live-sheet-panel {
+    width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 0.75rem);
+  }
+
+  .app-shell .live-sheet-video {
+    width: 100%;
+    max-height: min(54dvh, 28rem);
+    aspect-ratio: 3 / 4;
+    object-fit: cover;
+  }
+
+  .app-shell .feed-shell .w2-live-identity {
+    top: 3.35rem;
+  }
+
+  .app-shell .feed-shell .w2-live-unmute {
+    top: 8.15rem;
+    bottom: auto;
+  }
+
+  .app-shell .feed-shell .w2-live-card.is-commenting .w2-live-unmute {
+    top: 6.5rem;
+    bottom: auto;
+  }
+
+  .app-shell .feed-shell .w2-live-play.is-playing {
+    top: 10.7rem;
+    left: 0.8rem;
+  }
+
+  .app-shell .feed-shell .w2-live-title {
+    font-size: 1.28rem;
+  }
+
+  .app-shell .feed-shell .w2-live-chrome-top {
+    left: 0.55rem;
+    right: 0.55rem;
+  }
+
+  .app-shell .feed-shell .w2-live-card .w2-verified,
+  .app-shell .feed-shell .w2-live-card .w2-cover-delete {
+    padding: 0.22rem 0.42rem;
+    font-size: 0.58rem;
+  }
+
+  .app-shell .feed-shell .w2-live-float-rail {
+    right: 0.35rem;
+  }
+
+  .app-shell .feed-shell .w2-live-float-orb {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+
+  .app-shell .feed-shell .w2-live-float-btn {
+    width: 2.7rem;
+  }
+
+  .app-shell .feed-shell .w2-live-chrome-bottom {
+    right: 3.35rem;
+    padding-right: 0.55rem;
+  }
+
+  .app-shell .live-sheet-body .action-row {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: calc(0.65rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface);
+  }
+
   .app-shell .compose-panel::before,
   body .feed-side-sheet-panel::before {
     content: "";
@@ -870,7 +942,57 @@
   body .landing-cta-secondary {
     flex: 1 1 0;
     min-height: 3rem;
-    white-space: nowrap;
+    padding-inline: 0.85rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  body .auth-mode-row {
+    flex-wrap: wrap;
+  }
+
+  body .auth-mode-row > button {
+    flex: 1 1 5.5rem;
+    min-height: 2.75rem;
+    white-space: normal;
+    line-height: 1.2;
+  }
+
+  body .photo-editor-overlay {
+    align-items: end;
+    place-items: end stretch;
+    padding:
+      max(0.5rem, env(safe-area-inset-top, 0px))
+      0
+      0;
+  }
+
+  body .photo-editor-card {
+    width: 100%;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px));
+    padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+  }
+
+  body .photo-editor-circle {
+    width: min(14.5rem, 68vw);
+    height: min(14.5rem, 68vw);
+  }
+
+  body .photo-editor-presets,
+  body .photo-editor-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  body .photo-editor-actions {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  body .photo-editor-presets > button,
+  body .photo-editor-actions > button {
+    min-height: 2.75rem;
+    width: 100%;
   }
 }
 /* ── Admin desk ── */
@@ -1192,7 +1314,46 @@
   }
 }
 
+@media (max-width: 767px) {
+  .brand-splash-core {
+    gap: 0.55rem;
+    padding-inline: 1rem;
+  }
+
+  .brand-splash-logo {
+    width: 4.35rem;
+    height: 4.35rem;
+  }
+
+  .brand-splash-mark {
+    font-size: clamp(2rem, 10vw, 2.55rem);
+  }
+
+  .brand-splash-tagline {
+    font-family: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
+    font-size: 1rem;
+  }
+
+  .brand-splash-mark,
+  .brand-splash-mark .brand-wordmark-text {
+    font-family: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
+  }
+
+  .brand-splash-pillars li {
+    font-size: 0.7rem;
+  }
+}
+
 @media (max-width: 767px) and (max-height: 720px) {
+  .brand-splash-logo {
+    width: 3.6rem;
+    height: 3.6rem;
+  }
+
+  .brand-splash-langs {
+    display: none;
+  }
+
   .app-shell .feed-shell .w2-card {
     grid-template-rows: minmax(6rem, 28%) minmax(0, 1fr) auto;
   }

@@ -20,7 +20,9 @@ import {
   IconUnlike,
 } from "@/shared/components/NavIcons";
 import { LiveViewer } from "./LiveViewer";
+import { LiveReplay } from "./LiveReplay";
 import { localVoiceChip, trustBadgeLabel } from "@/shared/utils/trustBadge";
+import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 
 const TYPE_TONE: Record<string, string> = {
   news: "var(--tone-news)",
@@ -521,28 +523,16 @@ export function PostCard({
       <button
         type="button"
         className={`w2-live-float-btn is-like ${post.likedByMe ? "is-on" : ""}`}
-        onClick={() => void setLiked(true)}
-        disabled={busy || !token || !!post.likedByMe}
-        aria-label={t(locale, "like")}
-        title={t(locale, "like")}
+        onClick={() => void setLiked(!post.likedByMe)}
+        disabled={busy || !token}
+        aria-pressed={!!post.likedByMe}
+        aria-label={post.likedByMe ? t(locale, "unlike") : t(locale, "like")}
+        title={post.likedByMe ? t(locale, "unlike") : t(locale, "like")}
       >
         <span className="w2-live-float-orb">
-          <IconLike size={22} />
+          <IconLike size={20} />
         </span>
         <em>{likeCount}</em>
-      </button>
-
-      <button
-        type="button"
-        className={`w2-live-float-btn is-unlike ${post.likedByMe ? "is-ready" : ""}`}
-        onClick={() => void setLiked(false)}
-        disabled={busy || !token || !post.likedByMe}
-        aria-label={t(locale, "unlike")}
-        title={t(locale, "unlike")}
-      >
-        <span className="w2-live-float-orb">
-          <IconUnlike size={22} />
-        </span>
       </button>
 
       <button
@@ -555,7 +545,7 @@ export function PostCard({
         title={t(locale, "comment")}
       >
         <span className="w2-live-float-orb">
-          <IconComment size={22} />
+          <IconComment size={20} />
         </span>
         <em>{commentCount}</em>
       </button>
@@ -568,8 +558,9 @@ export function PostCard({
         title={t(locale, "share")}
       >
         <span className="w2-live-float-orb">
-          <IconShare size={22} />
+          <IconShare size={20} />
         </span>
+        <em>{t(locale, "share")}</em>
       </button>
 
       <button
@@ -581,8 +572,9 @@ export function PostCard({
         title={t(locale, "report")}
       >
         <span className="w2-live-float-orb">
-          <IconReport size={22} />
+          <IconReport size={20} />
         </span>
+        <em>{t(locale, "report")}</em>
       </button>
     </div>
   );
@@ -691,20 +683,19 @@ export function PostCard({
     const liveTitle =
       post.title?.trim() ||
       (post.type === "press_meet" ? t(locale, "pressMeet") : t(locale, "liveFromArea"));
+    const hostName = post.author?.name || t(locale, "reporter");
+    const hostInitial = hostName.trim().charAt(0).toUpperCase() || "A";
+    const hostAvatar = post.author?.avatar ? resolveMediaUrl(post.author.avatar) : "";
+    const joinedLine = joiners.length
+      ? tf(locale, "joinedNames", { names: joiners.map((j) => j.name).join(", ") })
+      : "";
     return (
       <article
-        className={`w2-live-card ${isOnAirLive ? "is-onair" : ""} ${videoSrc ? "has-replay" : ""} ${commentOpen ? "is-commenting" : ""}`}
+        className={`w2-live-card ${isOnAirLive ? "is-onair" : ""} ${videoSrc ? "has-replay is-replay" : ""} ${commentOpen ? "is-commenting" : ""}`}
       >
         <div className="w2-live-stage">
-          {videoSrc && (
-            <video
-              className="w2-cover-video"
-              src={videoSrc}
-              controls
-              playsInline
-              preload="metadata"
-            />
-          )}
+          <div className="w2-live-media">
+          {videoSrc && <LiveReplay src={videoSrc} />}
           {isOnAirLive && !videoSrc && (
             <LiveViewer
               postId={post.id}
@@ -722,11 +713,18 @@ export function PostCard({
               </p>
             </div>
           )}
+          <div className="w2-live-scrim" aria-hidden />
+          </div>
 
+          <div className="w2-live-panel">
           <div className="w2-live-chrome-top">
-            <span className={`w2-live-pill ${isOnAirLive ? "is-pulse" : ""}`}>
-              {typeLabel}
-            </span>
+            <div className="w2-live-badges">
+              <span className={`w2-live-pill ${isOnAirLive ? "is-pulse" : "is-replay"}`}>
+                <span className="w2-live-dot" aria-hidden />
+                {typeLabel}
+              </span>
+              {isOnAirLive ? <span className="w2-live-now">{t(locale, "liveNow")}</span> : null}
+            </div>
             <div className="w2-cover-top-right">
               {(() => {
                 const chip = localVoiceChip({
@@ -756,13 +754,14 @@ export function PostCard({
             </div>
           </div>
 
-          {liveFloatActions}
-
-          <div className="w2-live-chrome-bottom">
-            {!commentOpen ? (
-              <>
+          {!commentOpen && (
+            <div className="w2-live-identity">
+              <span className="w2-live-avatar" aria-hidden>
+                {hostAvatar ? <img src={hostAvatar} alt="" /> : hostInitial}
+              </span>
+              <div className="w2-live-identity-copy">
                 <p className="w2-live-host">
-                  {post.author?.name || t(locale, "reporter")}
+                  <span>{hostName}</span>
                   {canFollow ? (
                     <button
                       type="button"
@@ -774,13 +773,19 @@ export function PostCard({
                     </button>
                   ) : null}
                 </p>
+                <p className="w2-live-meta">{place || t(locale, "liveFromArea")}</p>
+              </div>
+            </div>
+          )}
+
+          {liveFloatActions}
+
+          <div className="w2-live-chrome-bottom">
+            {!commentOpen ? (
+              <>
                 <h3 className="w2-live-title">{liveTitle}</h3>
-                {summary && <p className="w2-live-blurb">{summary}</p>}
-                <p className="w2-live-meta">
-                  {[place, joiners.length ? tf(locale, "joinedNames", { names: joiners.map((j) => j.name).join(", ") }) : null]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
+                {summary && summary !== liveTitle ? <p className="w2-live-blurb">{summary}</p> : null}
+                {joinedLine ? <p className="w2-live-meta">{joinedLine}</p> : null}
               </>
             ) : (
               commentPanel
@@ -809,6 +814,7 @@ export function PostCard({
               </p>
             )}
             {status && <p className="w2-status-inline w2-live-status">{status}</p>}
+          </div>
           </div>
         </div>
         {deleteConfirm}

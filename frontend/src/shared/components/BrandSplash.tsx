@@ -2,6 +2,7 @@
 
 import type { Locale } from "@/shared/types/models";
 import { t } from "@/shared/i18n/translations";
+import { BrandLogo } from "./BrandLogo";
 import { BrandWordmark } from "./BrandWordmark";
 
 export function BrandSplash({
@@ -11,6 +12,8 @@ export function BrandSplash({
   locale?: Locale;
   caption?: string;
 }) {
+  const pillars = [t(locale, "feed"), t(locale, "circles"), t(locale, "jobs"), t(locale, "radio")];
+
   return (
     <div
       className="brand-splash"
@@ -41,8 +44,20 @@ export function BrandSplash({
       </div>
 
       <div className="brand-splash-core">
-        <BrandWordmark className="brand-splash-mark" locale={locale} />
+        <BrandLogo className="brand-splash-logo" title={t(locale, "brand")} size={88} />
+        <BrandWordmark className="brand-splash-mark" locale={locale} showMark={false} />
         <div className="brand-splash-line" aria-hidden />
+        <p className="brand-splash-tagline">{t(locale, "tagline")}</p>
+        <p className="brand-splash-scope">{t(locale, "landingPointFeed")}</p>
+        <ul className="brand-splash-pillars">
+          {pillars.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+        <p className="brand-splash-langs">{t(locale, "splashLanguages")}</p>
+        <div className="brand-splash-progress" aria-hidden>
+          <span />
+        </div>
         {caption && <p className="brand-splash-caption">{caption}</p>}
       </div>
 

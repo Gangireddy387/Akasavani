@@ -34,7 +34,6 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "../../shared/auth/password.js";
 import { normalizeIndianPhone } from "../../shared/auth/phone.js";
 import { issuePhoneOtp, verifyPhoneOtp } from "../../shared/sms/phoneOtp.js";
 import {
-  beginAdminMfa,
   consumeAdminMfaChallenge,
   isAdminRole,
   peekAdminMfaChallenge,
@@ -43,6 +42,7 @@ import {
   clearSampleDataForUser,
   seedSampleDataForUser,
 } from "../../shared/sampleData/seedSampleData.js";
+import { assertAccountCanBeDeleted, deleteUserAccount } from "./deleteAccount.js";
 
 const router = Router();
 router.use(authRateLimit);
@@ -244,15 +244,6 @@ router.post("/login", async (req, res) => {
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Invalid email or password" });
-  if (isAdminRole(user.role)) {
-    try {
-      const mfa = await beginAdminMfa(user.id, String(row.email));
-      return res.json(mfa);
-    } catch (err) {
-      console.error("[mfa] admin challenge failed", err);
-      return res.status(502).json({ error: "Could not send admin sign-in code. Try again." });
-    }
-  }
   const tokens = await issueAuthTokens(user.id, res);
   return res.json({ ...tokens, user: safeUser(user) });
 });
@@ -377,10 +368,8 @@ router.post("/otp/verify", async (req, res) => {
   }
 
   const row = found.rows[0];
-  if (isAdminRole(row.role)) {
-    return res.status(403).json({
-      error: "Admin accounts must sign in with password and an email code",
-    });
+  if (Boolean(row.banned)) {
+    return res.status(403).json({ error: "This account is banned" });
   }
   // OTP proves the mailbox. It does not grant the Verified local-voice badge.
   await saveLoginLocation(String(row.id), parsed.data.location);
@@ -561,10 +550,8 @@ router.post("/phone-otp/verify", async (req, res) => {
   }
 
   const row = found.rows[0];
-  if (isAdminRole(row.role)) {
-    return res.status(403).json({
-      error: "Admin accounts must sign in with password and an email code",
-    });
+  if (Boolean(row.banned)) {
+    return res.status(403).json({ error: "This account is banned" });
   }
   await saveLoginLocation(String(row.id), parsed.data.location);
   await seedSampleDataForUser(String(row.id), {
@@ -633,6 +620,44 @@ router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
   }
 
   clearRefreshCookie(res);
+  return res.json({ ok: true });
+});
+
+router.delete("/me", requireAuth, async (req: AuthRequest, res) => {
+  const parsed = z
+    .object({
+      password: z.string().min(1).max(PASSWORD_MAX),
+      confirm: z.literal("DELETE"),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Enter your password and type DELETE to remove this account" });
+  }
+
+  const found = await query(`SELECT id, password_hash, role FROM users WHERE id = $1`, [req.userId]);
+  if (!found.rowCount) return res.status(404).json({ error: "User not found" });
+
+  const ok = await bcrypt.compare(parsed.data.password, String(found.rows[0].password_hash));
+  if (!ok) return res.status(401).json({ error: "Password is incorrect" });
+
+  try {
+    await assertAccountCanBeDeleted(String(found.rows[0].id), String(found.rows[0].role || ""));
+  } catch (err) {
+    const status = Number((err as { status?: number }).status) || 409;
+    return res.status(status).json({ error: err instanceof Error ? err.message : "Could not delete account" });
+  }
+
+  if (req.accessJti) {
+    const header = req.headers.authorization;
+    const bearer = header?.startsWith("Bearer ") ? header.slice(7) : "";
+    const ttl = bearer ? accessTokenRemainingSec(bearer) : 3600;
+    await revokeAccessJti(req.accessJti, ttl);
+  }
+  await revokeAllRefreshTokensForUser(String(req.userId));
+
+  const removed = await deleteUserAccount(String(req.userId));
+  clearRefreshCookie(res);
+  if (!removed) return res.status(404).json({ error: "User not found" });
   return res.json({ ok: true });
 });
 

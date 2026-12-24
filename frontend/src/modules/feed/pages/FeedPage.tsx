@@ -44,6 +44,25 @@ import {
 import { getRealtime } from "@/shared/realtime/socket";
 import { startLivePublisher, startLiveRoom } from "@/shared/realtime/liveWebRtc";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
+import { cameraAccessError, getCameraStream } from "@/shared/utils/camera";
+
+function pickLiveRecorderMime() {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "video/mp4",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/webm;codecs=vp9,opus",
+  ];
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+}
+
+function liveClipFile(blob: Blob, mimeType: string) {
+  const base = (blob.type || mimeType || "video/webm").split(";")[0].trim().toLowerCase();
+  const mp4 = base === "video/mp4" || base === "video/quicktime";
+  const type = mp4 ? "video/mp4" : "video/webm";
+  return new File([blob], `live-${Date.now()}.${mp4 ? "mp4" : "webm"}`, { type });
+}
 
 export default function FeedPage() {
   const { token, user, locale } = useAuth();
@@ -751,21 +770,14 @@ export default function FeedPage() {
 
   async function startLivePreview() {
     setError("");
-    if (!navigator.mediaDevices?.getUserMedia) {
+    const blocked = cameraAccessError();
+    if (blocked) {
       setError(t(locale, "cameraUnavailable"));
       setLivePhase("idle");
       return;
     }
     try {
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "user" } },
-          audio: true,
-        });
-      } catch {
-        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      }
+      const stream = await getCameraStream({ facingMode: "user", audio: true });
       await attachLiveStream(stream);
       setLivePhase("preview");
     } catch {
@@ -817,11 +829,7 @@ export default function FeedPage() {
       void loadJoinRequests(postId);
 
       chunksRef.current = [];
-      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
-        ? "video/webm;codecs=vp9,opus"
-        : MediaRecorder.isTypeSupported("video/webm")
-          ? "video/webm"
-          : "";
+      const mime = pickLiveRecorderMime();
       const recorder = mime
         ? new MediaRecorder(stream, { mimeType: mime })
         : new MediaRecorder(stream);
@@ -930,9 +938,7 @@ export default function FeedPage() {
     const blob = new Blob(chunksRef.current, { type: mimeType });
     clearClipPreview();
     if (blob.size > 0) {
-      const file = new File([blob], `live-${Date.now()}.webm`, {
-        type: blob.type || "video/webm",
-      });
+      const file = liveClipFile(blob, mimeType);
       setClipFile(file);
       setClipPreview(URL.createObjectURL(file));
     }
@@ -954,7 +960,11 @@ export default function FeedPage() {
     setBusy(true);
     setError("");
     try {
-      const uploaded = await api.uploadMedia(token, clipFile);
+      const uploadFile =
+        clipFile.type.includes(";") || !clipFile.type
+          ? liveClipFile(clipFile, clipFile.type || "video/webm")
+          : clipFile;
+      const uploaded = await api.uploadMedia(token, uploadFile);
       if (activeSessionId) {
         try {
           const { session } = await api.startLiveSession(token, activeSessionId, uploaded.url);

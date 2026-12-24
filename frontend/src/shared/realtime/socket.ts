@@ -1,8 +1,20 @@
 import { io, type Socket } from "socket.io-client";
+import { apiOrigin } from "@/shared/utils/apiBase";
 
 function socketBaseUrl() {
-  const api = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
-  return api.replace(/\/api\/?$/, "");
+  return apiOrigin();
+}
+
+function socketTransports(): ("polling" | "websocket")[] {
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    const host = window.location.hostname;
+    const local =
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+    if (local) return ["polling"];
+  }
+  return ["websocket", "polling"];
 }
 
 let socket: Socket | null = null;
@@ -25,7 +37,7 @@ export function connectRealtime(token: string) {
 
   socket = io(socketBaseUrl(), {
     path: "/socket.io",
-    transports: ["websocket", "polling"],
+    transports: socketTransports(),
     autoConnect: true,
     auth: { token },
   });

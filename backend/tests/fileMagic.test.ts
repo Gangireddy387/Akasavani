@@ -17,4 +17,10 @@ describe("upload magic bytes", () => {
     expect(claimedMimeMatches("image/jpeg", sniffUpload(jpeg)!)).toBe(true);
     expect(claimedMimeMatches("image/jpeg", sniffUpload(png)!)).toBe(false);
   });
+
+  it("accepts recorder mime types that include codec parameters", () => {
+    const webm = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x00, 0x00]);
+    expect(claimedMimeMatches("video/webm;codecs=vp9,opus", sniffUpload(webm)!)).toBe(true);
+    expect(claimedMimeMatches("video/x-matroska", sniffUpload(webm)!)).toBe(true);
+  });
 });

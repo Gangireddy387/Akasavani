@@ -6,5 +6,7 @@ export function safeNextPath(raw: string | null | undefined, fallback = "/app"):
   if (value === "/app" || value.startsWith("/app/")) {
     return value.split("#")[0] || fallback;
   }
+  const pathOnly = value.split("#")[0].split("?")[0];
+  if (pathOnly === "/delete-account") return "/delete-account";
   return fallback;
 }

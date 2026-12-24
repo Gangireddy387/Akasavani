@@ -5,7 +5,7 @@ import { Button, TextField } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+import { apiBaseUrl } from "@/shared/utils/apiBase";
 
 export type PlaceHit = {
   label: string;
@@ -38,7 +38,7 @@ export function PlaceSearch({
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(`${API_URL}/location/search?q=${encodeURIComponent(query)}`);
+      const res = await fetch(`${apiBaseUrl()}/location/search?q=${encodeURIComponent(query)}`);
       const data = (await res.json()) as { places?: PlaceHit[]; error?: string };
       if (!res.ok) throw new Error(data.error || t(locale, "noPlacesFound"));
       setPlaces(data.places || []);

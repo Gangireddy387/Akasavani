@@ -24,7 +24,7 @@ async function seedLoginOtp(email: string, code: string) {
 }
 
 describe.skipIf(!dbUp)("admin MFA and role session revoke", () => {
-  it("requires an email code after admin password login", async () => {
+  it("signs an admin in with email and password, without a second code", async () => {
     const admin = await registerTestUser(app);
     await setUserRole(String(admin.user.id), "admin");
     const email = String(admin.user.email);
@@ -34,9 +34,9 @@ describe.skipIf(!dbUp)("admin MFA and role session revoke", () => {
       password: "testpass123",
     });
     expect(first.status).toBe(200);
-    expect(first.body.mfaRequired).toBe(true);
-    expect(first.body.token).toBeUndefined();
-    expect(first.body.challengeId).toBeTruthy();
+    expect(first.body.mfaRequired).toBeUndefined();
+    expect(first.body.token).toBeTruthy();
+    expect(first.body.user?.role).toBe("admin");
 
     await seedLoginOtp(email, "445566");
     const otpOnly = await request(app).post("/api/auth/otp/verify").send({
@@ -44,16 +44,8 @@ describe.skipIf(!dbUp)("admin MFA and role session revoke", () => {
       code: "445566",
       purpose: "login",
     });
-    expect(otpOnly.status).toBe(403);
-
-    await seedLoginOtp(email, "112233");
-    const verified = await request(app).post("/api/auth/mfa/verify").send({
-      challengeId: first.body.challengeId,
-      code: "112233",
-    });
-    expect(verified.status).toBe(200);
-    expect(verified.body.token).toBeTruthy();
-    expect(verified.body.user?.role).toBe("admin");
+    expect(otpOnly.status).toBe(200);
+    expect(otpOnly.body.token).toBeTruthy();
   });
 
   it("revokes refresh tokens when a manager changes a role", async () => {

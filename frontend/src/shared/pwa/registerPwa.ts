@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "@/shared/utils/apiBase";
+
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
   const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
@@ -30,7 +32,7 @@ export async function subscribeWebPush(token: string) {
     if (!registration) return false;
 
     const vapidRes = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/notifications/push/vapid`,
+      `${apiBaseUrl()}/notifications/push/vapid`,
       { headers: { Authorization: `Bearer ${token}` } },
     );
     if (!vapidRes.ok) return false;
@@ -49,7 +51,7 @@ export async function subscribeWebPush(token: string) {
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
 
     const save = await fetch(
-      `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"}/notifications/push/subscribe`,
+      `${apiBaseUrl()}/notifications/push/subscribe`,
       {
         method: "POST",
         headers: {

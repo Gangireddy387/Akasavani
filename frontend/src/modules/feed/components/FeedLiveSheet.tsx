@@ -71,10 +71,19 @@ export function FeedLiveSheet({
         }}
       />
       <div className="compose-panel glass live-sheet-panel">
-        <div className="panel-head">
-          <h2 className="section-label">
-            {livePhase === "review" ? t(locale, "shareLiveClip") : t(locale, "goLiveTitle")}
-          </h2>
+        <div className="panel-head live-sheet-head">
+          <div>
+            <p className="live-sheet-kicker">
+              {livePhase === "onair" || livePhase === "ending"
+                ? t(locale, "liveNow")
+                : livePhase === "review"
+                  ? t(locale, "shareLiveClip")
+                  : t(locale, "goLive")}
+            </p>
+            <h2 className="section-label">
+              {livePhase === "review" ? t(locale, "shareLiveClip") : t(locale, "goLiveTitle")}
+            </h2>
+          </div>
           <button
             type="button"
             className="nav-back"
@@ -83,11 +92,12 @@ export function FeedLiveSheet({
               onClose();
             }}
             disabled={locked}
+            aria-label={t(locale, "close")}
           >
             ✕
           </button>
         </div>
-        <p className="meta !mt-0">
+        <p className="meta live-sheet-place !mt-0">
           {livePhase === "onair"
             ? tf(locale, "onFeedNow", { place })
             : livePhase === "ending"
@@ -97,12 +107,12 @@ export function FeedLiveSheet({
                 : tf(locale, "goesToFeed", { place })}
         </p>
 
-        <div className="compose-live mt-3">
+        <div className="compose-live live-sheet-body mt-3">
           {(livePhase === "preview" ||
             livePhase === "onair" ||
             livePhase === "idle" ||
             livePhase === "ending") && (
-            <div className="compose-live-stage">
+            <div className={`compose-live-stage live-sheet-stage ${livePhase === "onair" || livePhase === "ending" ? "is-onair" : ""}`}>
               <video
                 ref={liveVideoRef}
                 className="compose-media-preview live-sheet-video is-mirror"
@@ -117,8 +127,12 @@ export function FeedLiveSheet({
               )}
               {(livePhase === "onair" || livePhase === "ending") && (
                 <span className="compose-live-badge">
-                  {t(locale, "liveOnAir")} {String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:
-                  {String(liveSeconds % 60).padStart(2, "0")}
+                  <span className="w2-live-dot" aria-hidden />
+                  {t(locale, "liveOnAir")}
+                  <strong>
+                    {String(Math.floor(liveSeconds / 60)).padStart(2, "0")}:
+                    {String(liveSeconds % 60).padStart(2, "0")}
+                  </strong>
                 </span>
               )}
               {livePhase === "onair" && guestTiles.length > 0 && (
@@ -132,13 +146,14 @@ export function FeedLiveSheet({
           )}
 
           {livePhase === "review" && (
-            <div className="compose-live-stage">
+            <div className="compose-live-stage live-sheet-stage">
               {clipPreview ? (
                 <video
                   className="compose-media-preview live-sheet-video"
                   src={clipPreview}
                   controls
                   playsInline
+                  preload="metadata"
                 />
               ) : (
                 <div className="live-sheet-idle-overlay">
@@ -261,7 +276,7 @@ export function FeedLiveSheet({
         </div>
 
         {error && (
-          <Banner tone="danger" size="sm" className="mt-3" title={t(locale, "live")}>
+          <Banner tone="danger" size="sm" className="live-sheet-error mt-3" title={t(locale, "live")}>
             {error}
           </Banner>
         )}

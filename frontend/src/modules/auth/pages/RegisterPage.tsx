@@ -257,6 +257,8 @@ export default function RegisterPage() {
               required
               minLength={8}
               autoComplete="new-password"
+              revealLabel={t(locale, "showPassword")}
+              hideLabel={t(locale, "hidePassword")}
               hint={t(locale, "atLeast8Chars")}
             />
             <div className="span-2">
@@ -445,6 +447,8 @@ export default function RegisterPage() {
           </p>
           <p className="mt-2 text-center text-xs text-[var(--text-muted)] lg:hidden">
             <Link href="/privacy">{t(locale, "privacy")}</Link>
+            {" · "}
+            <Link href="/terms">{t(locale, "terms")}</Link>
             {" · "}
             <Link href="/community-guidelines">{t(locale, "communityGuidelines")}</Link>
           </p>

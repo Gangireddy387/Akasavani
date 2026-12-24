@@ -13,6 +13,7 @@ import type { Locale } from "@/shared/types/models";
 import Link from "next/link";
 import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation";
 import { PlaceSearch } from "@/shared/components/PlaceSearch";
+import { DeleteAccountForm } from "@/modules/auth/components/DeleteAccountForm";
 import { canManageReporters, canPublishFeed, roleLabel } from "@/shared/utils/roles";
 import { trustBadgeLabel } from "@/shared/utils/trustBadge";
 import {
@@ -634,6 +635,8 @@ export default function ProfilePage() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               autoComplete="current-password"
+              revealLabel={t(locale, "showPassword")}
+              hideLabel={t(locale, "hidePassword")}
             />
             <TextField
               size="sm"
@@ -643,6 +646,8 @@ export default function ProfilePage() {
               onChange={(e) => setNewPassword(e.target.value)}
               minLength={8}
               autoComplete="new-password"
+              revealLabel={t(locale, "showPassword")}
+              hideLabel={t(locale, "hidePassword")}
             />
             <Button
               type="button"
@@ -1057,6 +1062,18 @@ export default function ProfilePage() {
           </div>
         </div>
       </form>
+
+        <Panel className="mt-4">
+          <h3 className="section-label">{t(locale, "deleteAccount")}</h3>
+          <DeleteAccountForm />
+          <p className="meta mt-3">
+            <Link href="/privacy">{t(locale, "privacy")}</Link>
+            {" · "}
+            <Link href="/terms">{t(locale, "terms")}</Link>
+            {" · "}
+            <Link href="/delete-account">{t(locale, "deleteAccount")}</Link>
+          </p>
+        </Panel>
     </div>
   );
 }

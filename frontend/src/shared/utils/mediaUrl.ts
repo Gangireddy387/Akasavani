@@ -4,11 +4,10 @@
  * Absolute URLs must pass the hostname allowlist (XSS hardening).
  */
 
+import { apiOrigin as resolvedApiOrigin } from "@/shared/utils/apiBase";
+
 function apiOrigin(): string {
-  return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(
-    /\/api\/?$/,
-    "",
-  );
+  return resolvedApiOrigin();
 }
 
 function cdnOrigin(): string {

@@ -84,6 +84,7 @@ interface AuthState {
   loadSampleData: () => Promise<void>;
   clearSampleData: () => Promise<void>;
   logout: () => void;
+  deleteAccount: (password: string) => Promise<void>;
   setLocale: (locale: Locale) => void;
   refresh: () => Promise<void>;
 }
@@ -308,6 +309,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncAccount(null);
   }, [syncAccount, token, refreshToken]);
 
+  const deleteAccount = useCallback(
+    async (password: string) => {
+      if (!token) throw new Error("Not signed in");
+      await api.deleteAccount(token, password);
+      clearLegacyTokenStorage();
+      clearSessionCookie();
+      setToken(null);
+      setRefreshToken(null);
+      setUser(null);
+      syncAccount(null);
+    },
+    [syncAccount, token],
+  );
+
   const updateProfile = useCallback(
     async (payload: ProfileUpdatePayload) => {
       if (!token) throw new Error("Not signed in");
@@ -372,6 +387,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loadSampleData,
       clearSampleData,
       logout,
+      deleteAccount,
       setLocale,
       refresh,
     }),
@@ -394,6 +410,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loadSampleData,
       clearSampleData,
       logout,
+      deleteAccount,
       setLocale,
       refresh,
     ],

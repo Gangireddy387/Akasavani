@@ -7,6 +7,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
 import {
+  canonicalMime,
   chatSniffAllowed,
   claimedMimeMatches,
   mediaSniffAllowed,
@@ -70,6 +71,12 @@ const disk = multer.diskStorage({
   },
 });
 
+function baseMimeAllowed(mime: string, allowed: Set<string>) {
+  const base = canonicalMime(mime);
+  const raw = String(mime || "").split(";")[0].trim().toLowerCase();
+  return allowed.has(base) || allowed.has(raw);
+}
+
 function rejectUpload(filePath: string | undefined, res: Response, message: string) {
   if (filePath) {
     try {
@@ -109,7 +116,7 @@ const upload = multer({
   storage: disk,
   limits: { fileSize: 48 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    if (IMAGE_MIMES.has(file.mimetype) || VIDEO_MIMES.has(file.mimetype)) {
+    if (baseMimeAllowed(file.mimetype, IMAGE_MIMES) || baseMimeAllowed(file.mimetype, VIDEO_MIMES)) {
       cb(null, true);
       return;
     }
@@ -122,9 +129,9 @@ const chatUpload = multer({
   limits: { fileSize: 32 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (
-      IMAGE_MIMES.has(file.mimetype) ||
-      VIDEO_MIMES.has(file.mimetype) ||
-      DOC_MIMES.has(file.mimetype)
+      baseMimeAllowed(file.mimetype, IMAGE_MIMES) ||
+      baseMimeAllowed(file.mimetype, VIDEO_MIMES) ||
+      baseMimeAllowed(file.mimetype, DOC_MIMES)
     ) {
       cb(null, true);
       return;

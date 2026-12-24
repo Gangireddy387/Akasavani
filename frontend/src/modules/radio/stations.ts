@@ -1,3 +1,5 @@
+import { apiBaseUrl } from "@/shared/utils/apiBase";
+
 type SouthState =
   | "Telangana"
   | "Andhra Pradesh"
@@ -480,7 +482,7 @@ export const SOUTH_RADIO_CITIES = [
 
 /** Same-origin-policy-safe playback URL. Radio Garden redirects to third-party hosts that CSP blocks. */
 export function gardenListenUrl(channelId: string) {
-  const api = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+  const api = apiBaseUrl();
   return `${api}/radio/listen/${encodeURIComponent(channelId)}`;
 }
 
