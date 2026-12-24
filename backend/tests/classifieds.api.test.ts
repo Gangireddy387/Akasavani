@@ -40,6 +40,14 @@ describe.skipIf(!dbUp)("classifieds moderation API", () => {
     expect(mine.status).toBe(200);
     expect(mine.body.classifieds?.some((c: { id: string }) => c.id === listingId)).toBe(true);
 
+    const hiddenPending = await request(app).get(`/api/classifieds/${listingId}`);
+    expect(hiddenPending.status).toBe(404);
+    const ownerPending = await request(app)
+      .get(`/api/classifieds/${listingId}`)
+      .set(bearer(seller.token));
+    expect(ownerPending.status).toBe(200);
+    expect(ownerPending.body.classified?.id).toBe(listingId);
+
     const approved = await request(app)
       .patch(`/api/admin/classifieds/${listingId}/status`)
       .set(bearer(admin.token))
@@ -50,6 +58,11 @@ describe.skipIf(!dbUp)("classifieds moderation API", () => {
       `/api/classifieds?district=${encodeURIComponent("YSR Kadapa")}`,
     );
     expect(listed.body.classifieds?.some((c: { id: string }) => c.id === listingId)).toBe(true);
+
+    const opened = await request(app).get(`/api/classifieds/${listingId}`);
+    expect(opened.status).toBe(200);
+    expect(opened.body.classified?.id).toBe(listingId);
+    expect(opened.body.classified?.posterPhone).toBeFalsy();
 
     const flagged = await request(app)
       .post(`/api/classifieds/${listingId}/report`)

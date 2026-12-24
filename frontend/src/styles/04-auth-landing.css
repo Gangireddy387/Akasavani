@@ -71,6 +71,12 @@
   animation: landingSheen 7s var(--ease-standard) infinite;
 }
 
+.landing-removed {
+  position: relative;
+  z-index: 3;
+  margin: 0.85rem 1rem 0;
+}
+
 .landing-top {
   position: relative;
   z-index: 3;

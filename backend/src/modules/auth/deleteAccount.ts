@@ -2,6 +2,9 @@ import fs from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 import { query } from "../../shared/database/postgres.js";
+import { closeDirectChatsForUser } from "../chat/abandonedChats.js";
+import { rememberRemovedAccount } from "./removedAccounts.js";
+import { revokeAllRefreshTokensForUser } from "../../shared/auth/refreshTokens.js";
 import { getIdPhotoFile, pressIdDir } from "../press/press.service.js";
 
 const uploadsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/uploads");
@@ -87,6 +90,9 @@ export async function deleteUserAccount(userId: string) {
     await query(`DELETE FROM phone_otps WHERE phone = $1`, [phone]).catch(() => undefined);
   }
   await query(`DELETE FROM classifieds WHERE posted_by = $1`, [userId]).catch(() => undefined);
+  await closeDirectChatsForUser(userId);
+  await rememberRemovedAccount(email, phone);
+  await revokeAllRefreshTokensForUser(userId);
 
   const deleted = await query(`DELETE FROM users WHERE id = $1`, [userId]);
   if (!deleted.rowCount) return false;

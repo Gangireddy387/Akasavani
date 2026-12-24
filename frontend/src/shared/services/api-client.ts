@@ -58,7 +58,27 @@ type ApiAuthBridge = {
   getRefreshToken: () => string | null;
   onTokensRefreshed: (access: string, refresh: string) => void;
   onSessionExpired: () => void;
+  onAccountRemoved: () => void;
 };
+
+export const ACCOUNT_REMOVED_CODE = "ACCOUNT_REMOVED";
+
+function responseCode(data: unknown) {
+  if (!data || typeof data !== "object") return "";
+  const code = (data as { code?: unknown }).code;
+  return typeof code === "string" ? code : "";
+}
+
+function apiError(data: unknown, fallback = "Request failed") {
+  const err = new Error(errorMessage(data, fallback)) as Error & { code?: string };
+  const code = responseCode(data);
+  if (code) err.code = code;
+  return err;
+}
+
+function noteAccountRemoved(data: unknown) {
+  if (responseCode(data) === ACCOUNT_REMOVED_CODE) authBridge?.onAccountRemoved();
+}
 
 let authBridge: ApiAuthBridge | null = null;
 let refreshInFlight: Promise<boolean> | null = null;
@@ -94,9 +114,11 @@ async function refreshAccessToken(): Promise<boolean> {
         token?: string;
         refreshToken?: string;
         error?: string;
+        code?: string;
       };
       if (!res.ok || !data.token) {
-        authBridge?.onSessionExpired();
+        if (data.code === ACCOUNT_REMOVED_CODE) authBridge?.onAccountRemoved();
+        else authBridge?.onSessionExpired();
         return false;
       }
       authBridge?.onTokensRefreshed(data.token, data.refreshToken || "");
@@ -173,7 +195,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     }
   }
   if (!res.ok) {
-    throw new Error(errorMessage(data));
+    noteAccountRemoved(data);
+    throw apiError(data);
   }
   return data as T;
 }
@@ -190,7 +213,11 @@ async function fetchFile(path: string, token: string, init: RequestInit = {}) {
   if (res.status === 401 && (await refreshAccessToken())) {
     res = await send(authBridge?.getAccessToken() ?? token);
   }
-  if (!res.ok) throw new Error(errorMessage(await res.json().catch(() => ({}))));
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    noteAccountRemoved(data);
+    throw apiError(data);
+  }
   return res;
 }
 
@@ -946,6 +973,11 @@ export const api = {
 
   classifiedsMine: (token: string) =>
     request<{ classifieds: unknown[] }>("/classifieds/mine", {
+      headers: authHeaders(token),
+    }),
+
+  classified: (token: string | null | undefined, id: string) =>
+    request<{ classified: unknown }>(`/classifieds/${encodeURIComponent(id)}`, {
       headers: authHeaders(token),
     }),
 

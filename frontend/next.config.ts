@@ -76,7 +76,9 @@ const contentSecurityPolicy = [
 
 const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "http", hostname: "localhost", pathname: "/uploads/**" },
+  { protocol: "https", hostname: "localhost", pathname: "/uploads/**" },
   { protocol: "http", hostname: "127.0.0.1", pathname: "/uploads/**" },
+  { protocol: "https", hostname: "127.0.0.1", pathname: "/uploads/**" },
   { protocol: "https", hostname: apiHost, pathname: "/uploads/**" },
   { protocol: "http", hostname: apiHost, pathname: "/uploads/**" },
   { protocol: "https", hostname: "images.unsplash.com" },
@@ -94,6 +96,16 @@ for (const host of extraHosts) {
   remotePatterns.push(
     { protocol: "https", hostname: host, pathname: "/**" },
     { protocol: "http", hostname: host, pathname: "/**" },
+  );
+}
+
+for (const host of (process.env.NEXT_ALLOWED_DEV_ORIGINS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean)) {
+  remotePatterns.push(
+    { protocol: "https", hostname: host, pathname: "/uploads/**" },
+    { protocol: "http", hostname: host, pathname: "/uploads/**" },
   );
 }
 

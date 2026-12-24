@@ -322,6 +322,8 @@ export const extra2 = {
     deletingAccount: "Deleting…",
     adminDeleteAccountBody: "This removes {name}'s profile, posts, listings, messages, and uploaded files. This cannot be undone.",
     accountDeletedNamed: "Deleted {name}",
+    accountRemovedTitle: "Your account was removed",
+    accountRemovedBody: "You have been signed out. This account is no longer available.",
     couldNotDeleteAccount: "Could not delete account",
     showPassword: "Show password",
     hidePassword: "Hide password",

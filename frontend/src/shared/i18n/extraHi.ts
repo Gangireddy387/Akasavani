@@ -166,6 +166,7 @@ export const extraHi: Record<ExtraKeys, string> = {
   couldNotReportAlert: "अलर्ट रिपोर्ट नहीं हो सकी",
   alertTitlePlaceholder: "कल सुबह 6–10 पानी आपूर्ति",
   openedSharedListing: "साझा लिस्टिंग खोली गई",
+  sharedListingUnavailable: "यह साझा लिस्टिंग अब उपलब्ध नहीं है",
   couldNotLoadClassifieds: "क्लासिफ़ाइड लोड नहीं हो सके",
   couldNotLoadMoreClassifieds: "और क्लासिफ़ाइड लोड नहीं हो सके",
   listingUpdated: "लिस्टिंग अपडेट हुई",

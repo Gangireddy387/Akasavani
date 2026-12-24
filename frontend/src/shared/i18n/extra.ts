@@ -164,6 +164,7 @@ export const extra = {
     couldNotReportAlert: "Could not report alert",
     alertTitlePlaceholder: "Water supply tomorrow 6–10am",
     openedSharedListing: "Opened shared listing",
+    sharedListingUnavailable: "This shared listing is no longer available",
     couldNotLoadClassifieds: "Could not load classifieds",
     couldNotLoadMoreClassifieds: "Could not load more classifieds",
     listingUpdated: "Listing updated",

@@ -324,6 +324,8 @@ export const extra2Te: Record<Extra2Keys, string> = {
   deletingAccount: "తొలగిస్తోంది…",
   adminDeleteAccountBody: "ఇది {name} ప్రొఫైల్, పోస్టులు, లిస్టింగ్‌లు, సందేశాలు, అప్‌లోడ్ ఫైళ్లను తొలగిస్తుంది. దీన్ని తిరిగి మార్చలేరు.",
   accountDeletedNamed: "{name} ఖాతా తొలగించాం",
+  accountRemovedTitle: "మీ ఖాతా తొలగించబడింది",
+  accountRemovedBody: "మిమ్మల్ని సైన్ అవుట్ చేశాం. ఈ ఖాతా ఇక అందుబాటులో లేదు.",
   couldNotDeleteAccount: "ఖాతా తొలగించలేకపోయాం",
   showPassword: "పాస్‌వర్డ్ చూపించు",
   hidePassword: "పాస్‌వర్డ్ దాచు",

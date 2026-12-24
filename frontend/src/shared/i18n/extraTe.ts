@@ -166,6 +166,7 @@ export const extraTe: Record<ExtraKeys, string> = {
   couldNotReportAlert: "హెచ్చరిక నివేదించలేకపోయాం",
   alertTitlePlaceholder: "రేపు ఉదయం 6–10 నీటి సరఫరా",
   openedSharedListing: "షేర్ చేసిన లిస్టింగ్ తెరిచాం",
+  sharedListingUnavailable: "ఈ షేర్ చేసిన లిస్టింగ్ ఇప్పుడు అందుబాటులో లేదు",
   couldNotLoadClassifieds: "వర్గీకరణలు లోడ్ చేయలేకపోయాం",
   couldNotLoadMoreClassifieds: "మరిన్ని వర్గీకరణలు లోడ్ చేయలేకపోయాం",
   listingUpdated: "లిస్టింగ్ నవీకరించబడింది",

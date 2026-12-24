@@ -14,7 +14,7 @@ export function middleware(request: NextRequest) {
 
   if (pathname.startsWith("/app") && !hasSession) {
     const login = new URL("/login", request.url);
-    login.searchParams.set("next", pathname);
+    login.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
     return NextResponse.redirect(login);
   }
 

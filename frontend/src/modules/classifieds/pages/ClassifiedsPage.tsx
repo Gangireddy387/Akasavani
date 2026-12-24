@@ -208,6 +208,43 @@ export default function ClassifiedsPage() {
     openedMessage: t(locale, "openedSharedListing"),
   });
 
+  useEffect(() => {
+    if (loading || !user) return;
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (!id) return;
+    const pool = board === "mine" ? mine : items;
+    if (pool.some((item) => item.id === id)) return;
+
+    let cancelled = false;
+    void api
+      .classified(token, id)
+      .then(({ classified }) => {
+        if (cancelled) return;
+        const row = classified as Classified;
+        setItems((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+        if (row.postedBy && row.postedBy === user.id) {
+          setMine((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStatus(t(locale, "sharedListingUnavailable"));
+        const params = new URLSearchParams(window.location.search);
+        params.delete("id");
+        params.delete("d");
+        const next = params.toString();
+        window.history.replaceState(
+          null,
+          "",
+          next ? `${window.location.pathname}?${next}` : window.location.pathname,
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, user, token, items, mine, board, locale]);
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
@@ -486,7 +523,7 @@ export default function ClassifiedsPage() {
         </Panel>
       )}
 
-      {user && !user.location.district && board !== "mine" ? (
+      {user && !user.location.district && board !== "mine" && items.length === 0 ? (
         <MissingDistrictPrompt locale={locale} />
       ) : (
       <>

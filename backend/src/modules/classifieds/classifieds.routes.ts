@@ -119,6 +119,12 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
   });
 });
 
+async function actorRole(userId?: string | null) {
+  if (!userId) return "";
+  const actor = await query(`SELECT role FROM users WHERE id = $1`, [userId]);
+  return actor.rowCount ? String(actor.rows[0].role) : "";
+}
+
 router.get("/mine", requireAuth, async (req: AuthRequest, res) => {
   const rows = await query(
     `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
@@ -130,6 +136,32 @@ router.get("/mine", requireAuth, async (req: AuthRequest, res) => {
     [req.userId],
   );
   res.json({ classifieds: rows.rows.map((r) => mapClassified(r)) });
+});
+
+router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
+  const id = String(req.params.id || "").trim();
+  if (!id) return res.status(400).json({ error: "Listing id required" });
+
+  const rows = await query(
+    `SELECT c.*, u.name AS poster_name, NULL AS poster_phone
+     FROM classifieds c
+     LEFT JOIN users u ON u.id = c.posted_by
+     WHERE c.id = $1`,
+    [id],
+  );
+  if (!rows.rowCount) return res.status(404).json({ error: "Listing not found" });
+
+  const row = rows.rows[0];
+  const ownerId = String(row.posted_by || "");
+  const isOwner = Boolean(req.userId && ownerId === String(req.userId));
+  const isManager = MANAGER_ROLES.has(await actorRole(req.userId));
+  const sampleHidden = Boolean(row.is_sample) && !isOwner;
+  const status = String(row.status || "approved");
+  if (sampleHidden || (status !== "approved" && !isOwner && !isManager)) {
+    return res.status(404).json({ error: "Listing not found" });
+  }
+
+  res.json({ classified: mapClassified(row) });
 });
 
 const createSchema = z.object({

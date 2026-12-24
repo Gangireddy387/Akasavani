@@ -14,6 +14,7 @@ import {
 import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
 import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
 import { isBlockedEitherWay } from "../../shared/safety/blocks.js";
+import { directChatIsOpen, purgeAbandonedDirectChats } from "./abandonedChats.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import {
   emitChatMessage,
@@ -272,6 +273,7 @@ async function hydrateConversation(conversationId: string, viewerId: string) {
 
   const people = members.rows.map((r) => publicUserFromRow(r));
   const others = people.filter((p) => p.id !== viewerId);
+  if (String(c.type) !== "group" && others.length === 0) return null;
   const title =
     String(c.type) === "group"
       ? String(c.title || "Group")
@@ -369,6 +371,7 @@ router.get("/people", requireAuth, async (req: AuthRequest, res) => {
 
 /** Inbox */
 router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
+  await purgeAbandonedDirectChats();
   const limit = parseLimit(req.query.limit, 40, 80);
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const q = String(req.query.q || "").trim();
@@ -391,7 +394,14 @@ router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
     `SELECT c.id, c.updated_at
      FROM conversations c
      JOIN conversation_members m ON m.conversation_id = c.id
-     WHERE m.user_id = $1${extra}
+     WHERE m.user_id = $1
+       AND (
+         c.type <> 'direct'
+         OR EXISTS (
+           SELECT 1 FROM conversation_members peer
+           WHERE peer.conversation_id = c.id AND peer.user_id <> $1
+         )
+       )${extra}
      ORDER BY c.updated_at DESC, c.id DESC
      LIMIT $${params.length}`,
     params,
@@ -752,6 +762,9 @@ router.post("/conversations/group", requireAuth, async (req: AuthRequest, res) =
 
 router.get("/conversations/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
+  if (!(await directChatIsOpen(id, String(req.userId)))) {
+    return res.status(404).json({ error: "Chat not found" });
+  }
   if (!(await assertMember(id, String(req.userId)))) {
     return res.status(403).json({ error: "Not a member of this chat" });
   }
@@ -925,6 +938,9 @@ router.delete(
 router.get("/conversations/:id/messages", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const viewerId = String(req.userId);
+  if (!(await directChatIsOpen(id, viewerId))) {
+    return res.status(404).json({ error: "Chat not found" });
+  }
   if (!(await assertMember(id, viewerId))) {
     return res.status(403).json({ error: "Not a member of this chat" });
   }
@@ -1027,6 +1043,9 @@ router.post("/conversations/:id/read", requireAuth, async (req: AuthRequest, res
   if (!(await assertMember(id, viewerId))) {
     return res.status(403).json({ error: "Not a member of this chat" });
   }
+  if (!(await directChatIsOpen(id, viewerId))) {
+    return res.status(404).json({ error: "Chat not found" });
+  }
   await query(
     `UPDATE conversation_members SET last_read_at = NOW()
      WHERE conversation_id = $1 AND user_id = $2`,
@@ -1051,6 +1070,9 @@ router.post("/conversations/:id/clear", requireAuth, async (req: AuthRequest, re
   const viewerId = String(req.userId);
   if (!(await assertMember(id, viewerId))) {
     return res.status(403).json({ error: "Not a member of this chat" });
+  }
+  if (!(await directChatIsOpen(id, viewerId))) {
+    return res.status(404).json({ error: "Chat not found" });
   }
   await query(
     `UPDATE conversation_members
@@ -1078,6 +1100,9 @@ router.delete(
 
     if (!(await assertMember(conversationId, viewerId))) {
       return res.status(403).json({ error: "Not a member of this chat" });
+    }
+    if (!(await directChatIsOpen(conversationId, viewerId))) {
+      return res.status(404).json({ error: "Chat not found" });
     }
 
     const msg = await query<{
@@ -1154,6 +1179,9 @@ router.post(
     if (!(await assertMember(conversationId, viewerId))) {
       return res.status(403).json({ error: "Not a member of this chat" });
     }
+    if (!(await directChatIsOpen(conversationId, viewerId))) {
+      return res.status(404).json({ error: "Chat not found" });
+    }
     const msg = await query<{ id: string; sender_id: string }>(
       `SELECT id, sender_id FROM messages WHERE id = $1 AND conversation_id = $2`,
       [messageId, conversationId],
@@ -1207,6 +1235,9 @@ router.post("/conversations/:id/messages", requireAuth, async (req: AuthRequest,
   }
   if (viewOnce && attachmentKind !== "image" && attachmentKind !== "video") {
     return res.status(400).json({ error: "View once is only for photos and videos" });
+  }
+  if (!(await directChatIsOpen(id, viewerId))) {
+    return res.status(404).json({ error: "Chat not found" });
   }
   if (!(await assertMember(id, viewerId))) {
     return res.status(403).json({ error: "Not a member of this chat" });
@@ -1282,6 +1313,9 @@ router.post(
 
     if (!(await assertMember(conversationId, viewerId))) {
       return res.status(403).json({ error: "Not a member of this chat" });
+    }
+    if (!(await directChatIsOpen(conversationId, viewerId))) {
+      return res.status(404).json({ error: "Chat not found" });
     }
 
     const msg = await query<{

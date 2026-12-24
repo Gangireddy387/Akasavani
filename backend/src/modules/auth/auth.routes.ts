@@ -43,6 +43,13 @@ import {
   seedSampleDataForUser,
 } from "../../shared/sampleData/seedSampleData.js";
 import { assertAccountCanBeDeleted, deleteUserAccount } from "./deleteAccount.js";
+import {
+  accountRemovedBody,
+  clearRemovedAccount,
+  emailWasRemoved,
+  phoneWasRemoved,
+  userStillExists,
+} from "./removedAccounts.js";
 
 const router = Router();
 router.use(authRateLimit);
@@ -206,6 +213,7 @@ router.post("/register", async (req, res) => {
 
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
+  await clearRemovedAccount(email, phone);
   const tokens = await issueAuthTokens(id, res);
   return res.status(201).json({ ...tokens, user: safeUser(user) });
 });
@@ -222,7 +230,10 @@ router.post("/login", async (req, res) => {
   }
 
   const found = await query(`SELECT * FROM users WHERE lower(email) = $1`, [email]);
-  if (!found.rowCount) return res.status(401).json({ error: "Invalid email or password" });
+  if (!found.rowCount) {
+    if (await emailWasRemoved(email)) return res.status(403).json(accountRemovedBody());
+    return res.status(401).json({ error: "Invalid email or password" });
+  }
 
   const row = found.rows[0];
   const ok = await bcrypt.compare(password, String(row.password_hash));
@@ -300,6 +311,9 @@ router.post("/otp/request", async (req, res) => {
 
   if (purpose === "login") {
     const found = await query(`SELECT id FROM users WHERE lower(email) = $1`, [email]);
+    if (!found.rowCount && (await emailWasRemoved(email))) {
+      return res.status(403).json(accountRemovedBody());
+    }
     if (!found.rowCount) {
       // Same response shape to avoid email enumeration
       return res.json({
@@ -364,6 +378,7 @@ router.post("/otp/verify", async (req, res) => {
 
   const found = await query(`SELECT * FROM users WHERE lower(email) = $1`, [checked.email]);
   if (!found.rowCount) {
+    if (await emailWasRemoved(checked.email)) return res.status(403).json(accountRemovedBody());
     return res.status(404).json({ error: "No account for this email. Please register first." });
   }
 
@@ -494,6 +509,9 @@ router.post("/phone-otp/request", async (req, res) => {
        )`,
     [phone],
   );
+  if (!found.rowCount && (await phoneWasRemoved(phone))) {
+    return res.status(403).json(accountRemovedBody());
+  }
   if (!found.rowCount) {
     return res.json({
       ok: true,
@@ -546,6 +564,7 @@ router.post("/phone-otp/verify", async (req, res) => {
     [checked.phone],
   );
   if (!found.rowCount) {
+    if (await phoneWasRemoved(checked.phone)) return res.status(403).json(accountRemovedBody());
     return res.status(404).json({ error: "No account for this phone. Please register first." });
   }
 
@@ -583,6 +602,9 @@ router.post("/refresh", async (req, res) => {
   const claims = verifyRefreshToken(refreshToken);
   if (!claims) {
     return res.status(401).json({ error: "Invalid refresh token" });
+  }
+  if (!(await userStillExists(claims.sub))) {
+    return res.status(401).json(accountRemovedBody());
   }
   const row = await findValidRefreshToken(claims.jti);
   if (!row || row.userId !== claims.sub) {

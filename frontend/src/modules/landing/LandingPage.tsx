@@ -11,6 +11,7 @@ import { BrandSplash } from "@/shared/components/BrandSplash";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
 import { safeNextPath } from "@/shared/utils/safeNextPath";
+import { Banner } from "@/shared/components/ui";
 
 export default function LandingPage() {
   const { user, loading, locale, setLocale } = useAuth();
@@ -55,6 +56,14 @@ export default function LandingPage() {
             {t(locale, "login")}
           </Link>
         </header>
+
+        {searchParams.get("removed") === "1" && (
+          <div className="landing-removed" role="status">
+            <Banner tone="warning" title={t(locale, "accountRemovedTitle")}>
+              {t(locale, "accountRemovedBody")}
+            </Banner>
+          </div>
+        )}
 
         <div className="landing-hero-bottom">
           <div className="landing-hero-copy">

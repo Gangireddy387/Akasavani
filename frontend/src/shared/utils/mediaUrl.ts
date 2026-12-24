@@ -1,6 +1,6 @@
 /**
  * Resolve /uploads paths for <img>/<video>/next/image.
- * Prefers NEXT_PUBLIC_CDN_URL when set; otherwise API origin.
+ * Prefers NEXT_PUBLIC_CDN_URL when set; otherwise keeps /uploads on the page origin.
  * Absolute URLs must pass the hostname allowlist (XSS hardening).
  */
 
@@ -69,14 +69,35 @@ export function isAllowedMediaUrl(url: string): boolean {
   return false;
 }
 
+function localUploadPath(url: string): string | null {
+  if (!/^https?:\/\//i.test(url)) return null;
+  try {
+    const parsed = new URL(url);
+    if (!parsed.pathname.startsWith("/uploads/")) return null;
+    if (!hostAllowed(parsed.hostname)) return null;
+    const pageHost =
+      typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
+    const host = parsed.hostname.toLowerCase();
+    const localHost =
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === pageHost ||
+      host === new URL(apiOrigin()).hostname.toLowerCase();
+    if (!localHost || cdnOrigin()) return null;
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return null;
+  }
+}
+
 export function resolveMediaUrl(url?: string | null): string {
   if (!url) return "";
-  if (
-    /^https?:\/\//i.test(url) ||
-    url.startsWith("blob:") ||
-    url.startsWith("data:")
-  ) {
+  if (url.startsWith("blob:") || url.startsWith("data:")) {
     return isAllowedMediaUrl(url) ? url : "";
+  }
+  if (/^https?:\/\//i.test(url)) {
+    if (!isAllowedMediaUrl(url)) return "";
+    return localUploadPath(url) || url;
   }
 
   const path = url.startsWith("/") ? url : `/${url}`;
@@ -91,6 +112,6 @@ export function resolveMediaUrl(url?: string | null): string {
     return isAllowedMediaUrl(absolute) ? absolute : "";
   }
 
-  const absolute = `${apiOrigin()}${path}`;
-  return isAllowedMediaUrl(absolute) ? absolute : "";
+  // Keep uploads on the page origin. Local HTTPS serves them through /uploads.
+  return isAllowedMediaUrl(path) ? path : "";
 }

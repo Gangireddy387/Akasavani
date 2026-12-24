@@ -324,6 +324,8 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   deletingAccount: "हटाया जा रहा है…",
   adminDeleteAccountBody: "इससे {name} की प्रोफ़ाइल, पोस्ट, लिस्टिंग, संदेश और अपलोड फ़ाइलें हट जाएँगी। इसे वापस नहीं किया जा सकता।",
   accountDeletedNamed: "{name} का खाता हटाया",
+  accountRemovedTitle: "आपका खाता हटा दिया गया",
+  accountRemovedBody: "आपको साइन आउट कर दिया गया है। यह खाता अब उपलब्ध नहीं है।",
   couldNotDeleteAccount: "खाता नहीं हट सका",
   showPassword: "पासवर्ड दिखाएँ",
   hidePassword: "पासवर्ड छिपाएँ",

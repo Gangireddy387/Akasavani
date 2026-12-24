@@ -54,6 +54,10 @@ export default function LoginPage() {
       await new Promise((r) => setTimeout(r, wait));
       router.push(nextPath);
     } catch (err) {
+      if (err instanceof Error && (err as Error & { code?: string }).code === "ACCOUNT_REMOVED") {
+        router.replace("/?removed=1");
+        return;
+      }
       setError(err instanceof Error ? err.message : t(locale, "loginFailed"));
       setBusy(false);
       setShowSplash(false);
@@ -76,6 +80,10 @@ export default function LoginPage() {
       setOtpSent(true);
       setInfo(result.message || t(locale, "checkEmailForCode"));
     } catch (err) {
+      if (err instanceof Error && (err as Error & { code?: string }).code === "ACCOUNT_REMOVED") {
+        router.replace("/?removed=1");
+        return;
+      }
       setError(err instanceof Error ? err.message : t(locale, "couldNotSendCode"));
     } finally {
       setBusy(false);
@@ -96,6 +104,10 @@ export default function LoginPage() {
       setPhoneOtpSent(true);
       setInfo(result.message || t(locale, "checkPhoneForCode"));
     } catch (err) {
+      if (err instanceof Error && (err as Error & { code?: string }).code === "ACCOUNT_REMOVED") {
+        router.replace("/?removed=1");
+        return;
+      }
       setError(err instanceof Error ? err.message : t(locale, "couldNotSendCode"));
     } finally {
       setBusy(false);
@@ -330,7 +342,10 @@ export default function LoginPage() {
 
           <p className="mt-3 text-center text-xs text-[var(--text-muted)]">
             {t(locale, "newHere")}{" "}
-            <Link href="/register" className="font-semibold text-link">
+            <Link
+              href={nextPath === "/app" ? "/register" : `/register?next=${encodeURIComponent(nextPath)}`}
+              className="font-semibold text-link"
+            >
               {t(locale, "register")}
             </Link>
           </p>

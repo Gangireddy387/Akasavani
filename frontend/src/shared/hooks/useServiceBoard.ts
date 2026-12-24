@@ -39,15 +39,14 @@ export function useServiceBoardShareDeepLink<T extends { id: string }>(
     if (loading || !items.length) return;
     const id = new URLSearchParams(window.location.search).get("id");
     if (!id) return;
-    if (items.some((item) => item.id === id)) {
-      onOpenId(id);
-      setStatus?.(openedMessage);
-      window.requestAnimationFrame(() => {
-        document
-          .querySelector(`[data-item-id="${CSS.escape(id)}"]`)
-          ?.scrollIntoView({ block: "center", behavior: "smooth" });
-      });
-    }
+    if (!items.some((item) => item.id === id)) return;
+    onOpenId(id);
+    setStatus?.(openedMessage);
+    window.requestAnimationFrame(() => {
+      document
+        .querySelector(`[data-item-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
     const params = new URLSearchParams(window.location.search);
     params.delete("id");
     params.delete("d");

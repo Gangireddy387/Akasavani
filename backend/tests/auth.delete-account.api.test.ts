@@ -3,6 +3,7 @@ import request from "supertest";
 import { createApp } from "../src/app.js";
 import { query } from "../src/shared/database/postgres.js";
 import { isDbAvailable } from "./helpers/dbAvailable.js";
+import { signAccessToken } from "../src/shared/middleware/auth.middleware.js";
 import { bearer, registerTestUser } from "./helpers/testUser.js";
 
 const app = createApp();
@@ -40,9 +41,17 @@ describe.skipIf(!dbUp)("account deletion", () => {
       email,
       password: "testpass123",
     });
-    expect(login.status).toBe(401);
+    expect(login.status).toBe(403);
+    expect(login.body.code).toBe("ACCOUNT_REMOVED");
 
     const me = await request(app).get("/api/auth/me").set(bearer(session.token));
     expect(me.status).toBe(401);
+
+    const later = signAccessToken(userId);
+    const stale = await request(app).get("/api/auth/me").set(bearer(later.token));
+    expect(stale.status).toBe(401);
+    expect(stale.body.code).toBe("ACCOUNT_REMOVED");
+
+    await query(`DELETE FROM removed_accounts WHERE email = $1`, [email]);
   });
 });

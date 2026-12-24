@@ -38,6 +38,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS removed_accounts (
+  email TEXT PRIMARY KEY,
+  phone TEXT NOT NULL DEFAULT '',
+  removed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS email_otps (
   email       TEXT PRIMARY KEY,
   code_hash   TEXT NOT NULL,

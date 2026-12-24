@@ -4,7 +4,13 @@ import { isAllowedMediaUrl, resolveMediaUrl } from "./mediaUrl";
 describe("mediaUrl", () => {
   it("allows /uploads paths", () => {
     expect(isAllowedMediaUrl("/uploads/photo.jpg")).toBe(true);
-    expect(resolveMediaUrl("/uploads/photo.jpg")).toContain("/uploads/photo.jpg");
+    expect(resolveMediaUrl("/uploads/photo.jpg")).toBe("/uploads/photo.jpg");
+  });
+
+  it("keeps local https upload URLs on the page origin path", () => {
+    expect(resolveMediaUrl("https://localhost:3000/uploads/photo.jpg")).toBe(
+      "/uploads/photo.jpg",
+    );
   });
 
   it("allows blob and data image URLs", () => {

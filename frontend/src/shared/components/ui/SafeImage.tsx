@@ -31,7 +31,11 @@ export function SafeImage({
     return <span className={`safe-image-empty ${className}`} aria-hidden />;
   }
 
-  const isRemote = /^https?:\/\//i.test(resolved);
+  const sameOrigin =
+    typeof window !== "undefined" &&
+    /^https?:\/\//i.test(resolved) &&
+    resolved.startsWith(window.location.origin);
+  const isRemote = /^https?:\/\//i.test(resolved) && !sameOrigin;
   const hasQuery = resolved.includes("?");
   if (isRemote && (fill || (width && height))) {
     return (

@@ -145,6 +145,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         syncAccount(null);
       },
+      onAccountRemoved: () => {
+        clearLegacyTokenStorage();
+        clearSessionCookie();
+        setToken(null);
+        setRefreshToken(null);
+        setUser(null);
+        syncAccount(null);
+        if (
+          typeof window !== "undefined" &&
+          (window.location.pathname !== "/" ||
+            new URLSearchParams(window.location.search).get("removed") !== "1")
+        ) {
+          window.location.assign("/?removed=1");
+        }
+      },
     });
     return () => bindApiAuth(null);
   }, [token, refreshToken, syncAccount]);
