@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 0.0.0.0",
+    "predev:https": "node scripts/ensure-lan-certs.mjs",
     "dev:https": "next dev --hostname 0.0.0.0 --experimental-https --experimental-https-key ../certs/lan-key.pem --experimental-https-cert ../certs/lan-cert.pem",
     "build": "next build",
     "start": "next start",

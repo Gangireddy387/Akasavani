@@ -118,8 +118,6 @@ export default function ProfilePage() {
     changePassword,
     logout,
     setLocale,
-    loadSampleData,
-    clearSampleData,
   } = useAuth();
   const { appearance, scheme, setAppearance, setScheme } = useAppearance();
   const router = useRouter();
@@ -909,64 +907,6 @@ export default function ProfilePage() {
 
         <Panel>
           <AppearancePicker />
-        </Panel>
-
-        <Panel>
-          <div className="panel-head">
-            <h2 className="section-label">{t(locale, "sampleDataTour")}</h2>
-          </div>
-          <p className="meta !mt-0">
-            {t(locale, "sampleTourHint")}
-          </p>
-          <div className="action-row mt-3">
-            {user.sampleDataActive ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="tonal"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    await clearSampleData();
-                    setStatus(t(locale, "sampleRemoved"));
-                  } catch (err) {
-                    setError(
-                      err instanceof Error ? err.message : t(locale, "couldNotRemoveSample"),
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {t(locale, "removeSampleData")}
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                size="sm"
-                variant="primary"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setError("");
-                  try {
-                    await loadSampleData();
-                    setStatus(t(locale, "sampleLoaded"));
-                  } catch (err) {
-                    setError(
-                      err instanceof Error ? err.message : t(locale, "couldNotLoadSample"),
-                    );
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                {t(locale, "loadSampleData")}
-              </Button>
-            )}
-          </div>
         </Panel>
 
         <Panel>

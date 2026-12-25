@@ -14,7 +14,6 @@ import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import {
   Banner,
   Button,
-  Chip,
   LoadMoreBar,
   PageHeader,
   Panel,
@@ -35,7 +34,6 @@ type AlertItem = {
   authorId?: string | null;
   authorName?: string | null;
   createdAt: string;
-  isSample?: boolean;
 };
 
 export default function AlertsPage() {
@@ -349,11 +347,6 @@ export default function AlertsPage() {
                 </span>
               </div>
               <h3>
-                {a.isSample ? (
-                  <Chip tone="neutral" className="mr-2">
-                    {t(locale, "sample")}
-                  </Chip>
-                ) : null}
                 {a.title}
               </h3>
               <p>{a.body}</p>

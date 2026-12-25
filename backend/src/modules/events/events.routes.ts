@@ -18,7 +18,6 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
 
@@ -90,7 +89,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     clauses.push(`LOWER(district) = LOWER($${params.length})`);
   }
   clauses.push(`COALESCE(hidden, false) = false`);
-  appendSampleVisibility(clauses, params, "organizer_id", req.userId);
   const keyset = appendKeysetAsc("starts_at", "id", cursorKey, params);
   const where = clauses.length
     ? `WHERE ${clauses.join(" AND ")}${keyset}`

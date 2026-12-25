@@ -16,7 +16,6 @@ import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt
 import type { Locale } from "@/shared/types/models";
 import {
   Button,
-  Chip,
   ImageUploadField,
   LoadMoreBar,
   MediaGallery,
@@ -41,7 +40,6 @@ type Classified = {
   postedBy?: string | null;
   posterName?: string | null;
   createdAt: string;
-  isSample?: boolean;
 };
 
 const CATEGORY_VALUES = [
@@ -574,11 +572,6 @@ export default function ClassifiedsPage() {
                   </p>
                   <div className="classified-card-head">
                     <h3 className="card-title">
-                      {item.isSample ? (
-                        <Chip tone="neutral" className="mr-2">
-                          {t(locale, "sample")}
-                        </Chip>
-                      ) : null}
                       {item.title}
                     </h3>
                     {item.price && <p className="classified-price">₹ {item.price}</p>}

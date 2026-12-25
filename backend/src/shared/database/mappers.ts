@@ -74,8 +74,6 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
       ? String(row.role_status)
       : "none") as User["roleStatus"],
     onboardingDone: Boolean(row.onboarding_done),
-    sampleDataActive: Boolean(row.sample_data_active),
-    sampleDataCleared: Boolean(row.sample_data_cleared),
     appearance: row.appearance ? String(row.appearance) : "coastal",
     colorScheme: row.color_scheme ? String(row.color_scheme) : "light",
     joinedCircleIds: Array.isArray(row.joined_circle_ids)
@@ -168,7 +166,6 @@ export function mapJob(row: Record<string, unknown>): Job {
       row.application_count === undefined
         ? undefined
         : Number(row.application_count),
-    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -214,7 +211,6 @@ export function mapEvent(row: Record<string, unknown>): EventItem {
       row.my_rsvp === "going" || row.my_rsvp === "maybe"
         ? row.my_rsvp
         : null,
-    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -237,7 +233,6 @@ export function mapCivic(row: Record<string, unknown>): CivicReport {
     status: row.status as CivicReport["status"],
     createdAt: toIsoTimestamp(row.created_at),
     reporterName: row.reporter_name ? String(row.reporter_name) : undefined,
-    isSample: Boolean(row.is_sample),
   };
 }
 

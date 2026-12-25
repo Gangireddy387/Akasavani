@@ -17,7 +17,6 @@ import type { Locale } from "@/shared/types/models";
 import {
   Button,
   Card,
-  Chip,
   ImageUploadField,
   MediaGallery,
   LoadMoreBar,
@@ -70,7 +69,6 @@ function JobCardBody({
   mediaUrls,
   expanded,
   locale,
-  isSample,
 }: {
   title: string;
   company: string;
@@ -80,18 +78,12 @@ function JobCardBody({
   mediaUrls?: string[];
   expanded?: boolean;
   locale: Locale;
-  isSample?: boolean;
 }) {
   return (
     <>
       <MediaGallery urls={mediaUrls} className="story-media-bleed" />
       <div className="story-body">
         <h2 className="card-title">
-          {isSample ? (
-            <Chip tone="neutral" className="mr-2">
-              {t(locale, "sample")}
-            </Chip>
-          ) : null}
           {title || t(locale, "untitledRole")}
         </h2>
         <p className="meta">
@@ -392,11 +384,6 @@ export default function JobsPage() {
                   : ""}
               </p>
               <h2 className="card-title">
-                {job.isSample ? (
-                  <Chip tone="neutral" className="mr-2">
-                    {t(locale, "sample")}
-                  </Chip>
-                ) : null}
                 {job.title}
               </h2>
               <Button
@@ -458,7 +445,6 @@ export default function JobsPage() {
                   mediaUrls={jobMedia(job)}
                   expanded={open}
                   locale={locale}
-                  isSample={job.isSample}
                 />
                 {job.posterName ? (
                   <p className="meta">{tf(locale, "postedBy", { name: job.posterName })}</p>

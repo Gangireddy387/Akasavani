@@ -26,10 +26,8 @@ import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
 import { recordPostView, togglePostLike } from "./engagementWrites.js";
-import { appendPublicOnlySampleFilter } from "../../shared/sampleData/sampleVisibility.js";
 import { canAccessPost, isCircleMember } from "../../shared/circles/membership.js";
 import { blockedUserIds, isBlockedEitherWay } from "../../shared/safety/blocks.js";
-import { loadViewerSampleFeedCards } from "../../shared/sampleData/viewerSampleFeed.js";
 import {
   encodeFeedCursor,
   decodeFeedCursor,
@@ -408,15 +406,6 @@ function mixInHref(module: "job" | "event" | "civic" | "alert" | "classified", i
   return `${path[module]}?id=${encodeURIComponent(id)}`;
 }
 
-function feedCardMatchesQuery(
-  card: { title?: unknown; body?: unknown },
-  q: unknown,
-) {
-  if (typeof q !== "string" || !q.trim()) return true;
-  const hay = `${String(card.title || "")} ${String(card.body || "")}`.toLowerCase();
-  return hay.includes(q.trim().toLowerCase());
-}
-
 type MixOffsets = {
   j: number;
   e: number;
@@ -658,18 +647,6 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         posts = posts.filter((p) => !blocked.has(String((p as { authorId?: string }).authorId || "")));
       }
     }
-    if (req.userId && !cursor) {
-      const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
-      if (samples.length) {
-        const seen = new Set(posts.map((p) => String(p.id)));
-        posts = [
-          ...samples.filter(
-            (s) => !seen.has(String(s.id)) && feedCardMatchesQuery(s, q),
-          ),
-          ...posts,
-        ];
-      }
-    }
     res.setHeader("X-Feed-Cache", "HIT");
     res.json({
       posts,
@@ -727,7 +704,6 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   }
 
   clauses.push(`COALESCE(hidden, false) = false`);
-  appendPublicOnlySampleFilter(clauses);
 
   if (cursorKey && !rankedPath) {
     params.push(cursorKey.t, cursorKey.i);
@@ -814,8 +790,8 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     try {
       const jobParams = [...loc.params];
       let jobWhere = loc.sql
-        ? `${loc.sql} AND jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`
-        : `WHERE jobs.status = 'approved' AND COALESCE(jobs.is_sample, false) = false`;
+        ? `${loc.sql} AND jobs.status = 'approved'`
+        : `WHERE jobs.status = 'approved'`;
       if (typeof q === "string" && q.trim()) {
         jobParams.push(`%${q.trim()}%`);
         jobWhere += ` AND (jobs.title ILIKE $${jobParams.length} OR jobs.company ILIKE $${jobParams.length} OR jobs.description ILIKE $${jobParams.length})`;
@@ -867,8 +843,8 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
   if (wantEvents && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.e < 500))) {
     const eventParams = [...loc.params];
     let eventWhere = loc.sql
-      ? `${loc.sql} AND COALESCE(is_sample, false) = false AND COALESCE(hidden, false) = false`
-      : `WHERE COALESCE(is_sample, false) = false AND COALESCE(hidden, false) = false`;
+      ? `${loc.sql} AND COALESCE(hidden, false) = false`
+      : `WHERE COALESCE(hidden, false) = false`;
     if (typeof q === "string" && q.trim()) {
       eventParams.push(`%${q.trim()}%`);
       eventWhere += ` AND (events.title ILIKE $${eventParams.length} OR events.venue ILIKE $${eventParams.length} OR events.description ILIKE $${eventParams.length})`;
@@ -925,7 +901,6 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
         alertParams.push(mandal);
         alertClauses.push(`LOWER(a.mandal) = LOWER($${alertParams.length})`);
       }
-      alertClauses.push(`COALESCE(a.is_sample, false) = false`);
       alertClauses.push(`COALESCE(a.hidden, false) = false`);
       if (typeof q === "string" && q.trim()) {
         alertParams.push(`%${q.trim()}%`);
@@ -993,10 +968,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   if (wantClassifieds && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.l < 500))) {
     try {
-      const cClauses: string[] = [
-        `c.status = 'approved'`,
-        `COALESCE(c.is_sample, false) = false`,
-      ];
+      const cClauses: string[] = [`c.status = 'approved'`];
       const cParams: unknown[] = [];
       if (typeof district === "string" && district) {
         cParams.push(district);
@@ -1080,9 +1052,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
 
   if (wantCivic && !circleId && (rankedMixIns || (!rankedPath && mixOffsets.c < 500))) {
     const civicParams = [...loc.params];
-    let civicWhere = loc.sql
-      ? `${loc.sql} AND COALESCE(is_sample, false) = false`
-      : `WHERE COALESCE(is_sample, false) = false`;
+    let civicWhere = loc.sql || "WHERE TRUE";
     if (typeof q === "string" && q.trim()) {
       civicParams.push(`%${q.trim()}%`);
       civicWhere += ` AND (civic_reports.title ILIKE $${civicParams.length} OR civic_reports.category ILIKE $${civicParams.length} OR civic_reports.description ILIKE $${civicParams.length})`;
@@ -1321,19 +1291,6 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     }
   }
 
-  if (req.userId && isFirstPage) {
-    const samples = await loadViewerSampleFeedCards(req.userId).catch(() => []);
-    if (samples.length) {
-      const seen = new Set(outPosts.map((p) => String(p.id)));
-      outPosts = [
-        ...samples.filter(
-          (s) => !seen.has(String(s.id)) && feedCardMatchesQuery(s, q),
-        ),
-        ...outPosts,
-      ];
-    }
-  }
-
   res.setHeader("X-Feed-Cache", cacheable ? "MISS" : "BYPASS");
   res.json({
     posts: outPosts,
@@ -1350,16 +1307,10 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
     return res.status(404).json({ error: "Post not found" });
   }
   const row = await query(
-    `SELECT id, hidden, is_sample, author_id, circle_id FROM posts WHERE id = $1`,
+    `SELECT id, hidden, author_id, circle_id FROM posts WHERE id = $1`,
     [postId],
   );
   if (!row.rowCount || Boolean(row.rows[0].hidden)) {
-    return res.status(404).json({ error: "Post not found" });
-  }
-  if (
-    Boolean(row.rows[0].is_sample) &&
-    String(row.rows[0].author_id) !== String(req.userId || "")
-  ) {
     return res.status(404).json({ error: "Post not found" });
   }
   const circleId = row.rows[0].circle_id ? String(row.rows[0].circle_id) : "";

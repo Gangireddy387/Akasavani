@@ -18,7 +18,6 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -66,12 +65,6 @@ async function loadReportRow(id: string) {
   return rows.rowCount ? rows.rows[0] : null;
 }
 
-function hideSample(row: Record<string, unknown>, viewerId?: string | null) {
-  return (
-    Boolean(row.is_sample) && String(row.user_id || "") !== String(viewerId || "")
-  );
-}
-
 async function listUpdates(reportId: string) {
   const rows = await query(
     `SELECT u.*, usr.name AS author_name
@@ -99,7 +92,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     params.push(status);
     clauses.push(`r.status = $${params.length}`);
   }
-  appendSampleVisibility(clauses, params, "r.user_id", req.userId, "r.is_sample");
 
   const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
   const where = clauses.length
@@ -187,7 +179,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id || "").trim();
   const row = await loadReportRow(id);
-  if (!row || hideSample(row, req.userId)) {
+  if (!row) {
     return res.status(404).json({ error: "Report not found" });
   }
   const updates = await listUpdates(id);
@@ -206,7 +198,7 @@ router.post("/:id/updates", requireAuth, async (req: AuthRequest, res) => {
 
   const id = String(req.params.id || "").trim();
   const row = await loadReportRow(id);
-  if (!row || hideSample(row, req.userId)) {
+  if (!row) {
     return res.status(404).json({ error: "Report not found" });
   }
 

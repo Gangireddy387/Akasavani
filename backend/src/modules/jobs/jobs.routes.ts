@@ -19,7 +19,6 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitJobPending } from "../../shared/realtime/socket.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -43,7 +42,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
       `(jobs.title ILIKE $${params.length} OR jobs.company ILIKE $${params.length} OR jobs.description ILIKE $${params.length})`,
     );
   }
-  appendSampleVisibility(clauses, params, "jobs.posted_by", req.userId, "jobs.is_sample");
 
   const keyset = appendKeysetDesc("jobs.created_at", "jobs.id", cursorKey, params);
   const where = `WHERE ${clauses.join(" AND ")}${keyset}`;

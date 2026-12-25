@@ -392,18 +392,6 @@ export const api = {
       headers: authHeaders(token),
     }),
 
-  loadSampleData: (token: string) =>
-    request<{ user: User; ok: boolean }>("/auth/me/sample-data", {
-      method: "POST",
-      headers: authHeaders(token),
-    }),
-
-  clearSampleData: (token: string) =>
-    request<{ user: User; ok: boolean }>("/auth/me/sample-data", {
-      method: "DELETE",
-      headers: authHeaders(token),
-    }),
-
   updateProfile: (
     token: string,
     payload: {
@@ -1433,7 +1421,6 @@ export const api = {
         hidden: boolean;
         region: string;
         ownerName?: string;
-        isSample?: boolean;
       }>;
       nextCursor?: string | null;
       hasMore?: boolean;

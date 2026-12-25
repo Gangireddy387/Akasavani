@@ -17,7 +17,6 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socket.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
@@ -68,7 +67,6 @@ function mapAlert(row: Record<string, unknown>) {
     authorId: row.author_id ? String(row.author_id) : null,
     authorName: row.author_name ? String(row.author_name) : null,
     createdAt: toIsoTimestamp(row.created_at),
-    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -94,7 +92,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     clauses.push(`LOWER(a.village) = LOWER($${params.length})`);
   }
   clauses.push(`COALESCE(a.hidden, false) = false`);
-  appendSampleVisibility(clauses, params, "a.author_id", req.userId, "a.is_sample");
 
   const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
   const where = clauses.length

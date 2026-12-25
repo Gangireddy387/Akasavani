@@ -12,7 +12,6 @@ export type AdminCircle = {
   hidden: boolean;
   region: string;
   ownerName?: string;
-  isSample?: boolean;
 };
 
 type Props = {
@@ -49,7 +48,6 @@ export function AdminCirclesTab({ locale, circles, busyId, onPatch, onRefresh }:
                 </Chip>
                 {circle.verified ? <Chip tone="success">{t(locale, "officialCircle")}</Chip> : null}
                 {circle.hidden ? <Chip tone="error">{t(locale, "hidden")}</Chip> : null}
-                {circle.isSample ? <Chip>{t(locale, "sample")}</Chip> : null}
               </div>
               <h3 className="card-title mt-2">{circle.name}</h3>
               <p className="body-text line-clamp-3">{circle.description}</p>

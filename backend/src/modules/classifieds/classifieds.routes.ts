@@ -17,7 +17,6 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 
 const router = Router();
@@ -65,7 +64,6 @@ function mapClassified(row: Record<string, unknown>) {
     posterName: row.poster_name ? String(row.poster_name) : null,
     posterPhone: row.poster_phone ? String(row.poster_phone) : null,
     createdAt: toIsoTimestamp(row.created_at),
-    isSample: Boolean(row.is_sample),
   };
 }
 
@@ -86,7 +84,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     params.push(category);
     clauses.push(`LOWER(c.category) = LOWER($${params.length})`);
   }
-  appendSampleVisibility(clauses, params, "c.posted_by", req.userId, "c.is_sample");
   if (q) {
     params.push(`%${q}%`);
     clauses.push(
@@ -155,9 +152,8 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   const ownerId = String(row.posted_by || "");
   const isOwner = Boolean(req.userId && ownerId === String(req.userId));
   const isManager = MANAGER_ROLES.has(await actorRole(req.userId));
-  const sampleHidden = Boolean(row.is_sample) && !isOwner;
   const status = String(row.status || "approved");
-  if (sampleHidden || (status !== "approved" && !isOwner && !isManager)) {
+  if (status !== "approved" && !isOwner && !isManager) {
     return res.status(404).json({ error: "Listing not found" });
   }
 

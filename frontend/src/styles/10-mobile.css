@@ -286,10 +286,6 @@
     padding: 0.75rem 1rem;
   }
 
-  .app-shell .sample-data-banner {
-    padding: 0.5rem 0.75rem 0;
-  }
-
   /* The app bar already names the page */
   .app-shell .page-header .page-title,
   .app-shell .chat-inbox-title-row h1 {
@@ -481,6 +477,18 @@
   .app-shell .feed-shell .w2-card {
     grid-template-rows: minmax(7rem, 36%) minmax(0, 1fr) auto;
     box-shadow: var(--elevation-1);
+  }
+
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-photo),
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-mosaic),
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-video) {
+    grid-template-rows: minmax(12rem, 46%) minmax(0, 1fr) auto;
+  }
+
+  .app-shell .feed-shell .w2-cover.has-photo,
+  .app-shell .feed-shell .w2-cover.has-mosaic,
+  .app-shell .feed-shell .w2-cover.has-video {
+    width: 100%;
   }
 
   .app-shell .feed-shell .w2-card.is-commenting {
@@ -1356,6 +1364,12 @@
 
   .app-shell .feed-shell .w2-card {
     grid-template-rows: minmax(6rem, 28%) minmax(0, 1fr) auto;
+  }
+
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-photo),
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-mosaic),
+  .app-shell .feed-shell .w2-card:has(.w2-cover.has-video) {
+    grid-template-rows: minmax(9.5rem, 40%) minmax(0, 1fr) auto;
   }
 }
 

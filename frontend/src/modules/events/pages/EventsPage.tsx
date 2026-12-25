@@ -20,7 +20,6 @@ import {
   Banner,
   Button,
   Card,
-  Chip,
   DateField,
   ImageUploadField,
   LoadMoreBar,
@@ -73,7 +72,6 @@ function EventCardBody({
   mediaUrls,
   expanded,
   locale,
-  isSample,
 }: {
   title: string;
   description: string;
@@ -83,7 +81,6 @@ function EventCardBody({
   mediaUrls?: string[];
   expanded?: boolean;
   locale: Locale;
-  isSample?: boolean;
 }) {
   return (
     <>
@@ -97,11 +94,6 @@ function EventCardBody({
           </p>
         )}
         <h2 className="card-title mt-1.5">
-          {isSample ? (
-            <Chip tone="neutral" className="mr-2">
-              {t(locale, "sample")}
-            </Chip>
-          ) : null}
           {title || t(locale, "untitledEvent")}
         </h2>
         {(venue || place) && (
@@ -410,7 +402,6 @@ export default function EventsPage() {
                   mediaUrls={eventMedia(event)}
                   expanded={open}
                   locale={locale}
-                  isSample={event.isSample}
                 />
                 <p className="meta">
                   {event.goingCount || 0} {t(locale, "goingCount")}

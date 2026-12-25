@@ -69,7 +69,6 @@ function CivicCardBody({
   expanded,
   reporterName,
   locale,
-  isSample,
 }: {
   title: string;
   description: string;
@@ -80,14 +79,12 @@ function CivicCardBody({
   expanded?: boolean;
   reporterName?: string;
   locale: Locale;
-  isSample?: boolean;
 }) {
   return (
     <>
       <MediaGallery urls={mediaUrls} className="story-media-bleed" />
       <div className="story-body">
         <div className="flex flex-wrap items-center gap-2">
-          {isSample ? <Chip tone="neutral">{t(locale, "sample")}</Chip> : null}
           <Chip tone="primary" className="uppercase">
             {civicCategoryLabel(locale, category)}
           </Chip>
@@ -508,7 +505,6 @@ export default function CivicPage() {
                   expanded={open}
                   reporterName={report.reporterName}
                   locale={locale}
-                  isSample={report.isSample}
                 />
                 <div className="service-board-actions">
                   <Button

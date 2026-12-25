@@ -24,8 +24,6 @@ CREATE TABLE IF NOT EXISTS users (
   requested_role       TEXT,
   role_status          TEXT NOT NULL DEFAULT 'none',
   onboarding_done      BOOLEAN NOT NULL DEFAULT FALSE,
-  sample_data_active   BOOLEAN NOT NULL DEFAULT FALSE,
-  sample_data_cleared  BOOLEAN NOT NULL DEFAULT FALSE,
   appearance           TEXT NOT NULL DEFAULT 'coastal',
   color_scheme         TEXT NOT NULL DEFAULT 'light',
   chat_theme           TEXT NOT NULL DEFAULT 'leaf',

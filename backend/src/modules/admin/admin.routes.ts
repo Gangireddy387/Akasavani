@@ -1127,7 +1127,6 @@ router.get("/circles", requireAuth, async (req: AuthRequest, res) => {
     hidden: Boolean(r.hidden),
     region: String(r.region || ""),
     ownerName: r.owner_name ? String(r.owner_name) : "",
-    isSample: Boolean(r.is_sample),
   }));
   const page = pageOpaqueResult(mapped, limit, (row) => ({
     m: row.memberCount,

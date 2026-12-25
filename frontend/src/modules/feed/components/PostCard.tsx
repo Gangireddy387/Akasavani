@@ -12,6 +12,7 @@ import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { Banner, Button, Chip, ConfirmDialog, MediaGallery, Select } from "@/shared/components/ui";
+import { SafeImage } from "@/shared/components/ui/SafeImage";
 import {
   IconComment,
   IconLike,
@@ -157,15 +158,14 @@ export function PostCard({
     post.id.startsWith("alert:") ||
     post.id.startsWith("classified:") ||
     post.id.startsWith("live:");
-  const mediaList = useMemo(
-    () =>
-      post.mediaUrls?.length
-        ? post.mediaUrls
-        : post.mediaUrl
-          ? [post.mediaUrl]
-          : [],
-    [post.mediaUrls, post.mediaUrl],
-  );
+  const mediaList = useMemo(() => {
+    const raw = post.mediaUrls?.length
+      ? post.mediaUrls
+      : post.mediaUrl
+        ? [post.mediaUrl]
+        : [];
+    return raw.map((url) => resolveMediaUrl(url)).filter(Boolean);
+  }, [post.mediaUrls, post.mediaUrl]);
   const isLive = post.type === "live" || post.type === "press_meet";
   const isVideoPost =
     post.type === "video" ||
@@ -183,7 +183,7 @@ export function PostCard({
   // Author or admin can delete from the feed (including live)
   const canDelete = Boolean(token && isRealPost && (isHost || isAdmin));
   const canFollow = Boolean(
-    token && post.authorId && !isHost && !post.isSample && post.authorId !== user?.id,
+    token && post.authorId && !isHost && post.authorId !== user?.id,
   );
   const joiners = post.approvedJoiners || [];
   const myJoin = post.myJoinStatus;
@@ -229,24 +229,15 @@ export function PostCard({
   }
   const typeLabel = localizedTypeLabel(locale, post, isOnAirLive, videoSrc);
 
+  const singlePhoto = !videoSrc && mediaList.length === 1 ? mediaList[0] : "";
   const coverStyle = useMemo(() => {
-    if (videoSrc) {
-      return { background: "var(--inverse-surface)" } as const;
-    }
-    if (mediaList.length === 1) {
-      return {
-        backgroundImage: `linear-gradient(180deg, rgba(8,20,24,0.15), rgba(8,20,24,0.72)), url(${mediaList[0]})`,
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      } as const;
-    }
-    if (mediaList.length > 1) {
+    if (videoSrc || mediaList.length > 0) {
       return { background: "var(--inverse-surface)" } as const;
     }
     return {
       background: `linear-gradient(145deg, ${accent} 0%, var(--cover-mid, var(--on-primary-container)) 55%, var(--cover-end, var(--inverse-surface)) 100%)`,
     } as const;
-  }, [accent, mediaList, videoSrc]);
+  }, [accent, mediaList.length, videoSrc]);
 
   const place = [post.location.village || post.location.mandal, post.location.district]
     .filter(Boolean)
@@ -827,9 +818,18 @@ export function PostCard({
     return (
       <article className={`w2-card w2-post-card ${commentOpen ? "is-commenting" : ""}`}>
         <div
-          className={`w2-cover ${mediaList.length > 1 && !videoSrc ? "has-mosaic" : ""} ${videoSrc ? "has-video" : ""}`}
+          className={`w2-cover ${singlePhoto ? "has-photo" : ""} ${mediaList.length > 1 && !videoSrc ? "has-mosaic" : ""} ${videoSrc ? "has-video" : ""}`}
           style={coverStyle}
         >
+          {singlePhoto ? (
+            <SafeImage
+              src={singlePhoto}
+              alt=""
+              fill
+              className="w2-cover-photo"
+              sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
+            />
+          ) : null}
           {videoSrc && (
             <video
               className="w2-cover-video"
@@ -937,11 +937,6 @@ export function PostCard({
           {!commentOpen ? (
             <>
               <h3 className="w2-title">
-                {post.isSample ? (
-                  <Chip tone="neutral" className="mr-2">
-                    {t(locale, "sample")}
-                  </Chip>
-                ) : null}
                 {post.title}
               </h3>
               <div className="w2-copy">
@@ -1059,17 +1054,12 @@ export function PostCard({
         {place} · {new Date(post.createdAt).toLocaleString()}
       </p>
       <h3 className="card-title mt-2.5">
-        {post.isSample ? (
-          <Chip tone="neutral" className="mr-2">
-            {t(locale, "sample")}
-          </Chip>
-        ) : null}
         {post.title}
       </h3>
       <p className="body-text !mt-2 whitespace-pre-wrap">{post.body}</p>
       {videoSrc && (
         <video
-          className="mt-3 w-full rounded-[var(--radius-md)]"
+          className="w2-card-video mt-3 w-full rounded-[var(--radius-md)]"
           src={videoSrc}
           controls
           playsInline

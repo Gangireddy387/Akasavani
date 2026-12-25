@@ -29,7 +29,6 @@ function stepsForRole(locale: Locale, role?: string, pendingRole?: string | null
       { title: t(locale, "onboardChatTitle"), body: t(locale, "onboardChatBody") },
       { title: t(locale, "onboardServicesTitle"), body: t(locale, "onboardServicesBody") },
       { title: t(locale, "onboardRadioTitle"), body: t(locale, "onboardRadioBody") },
-      { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleBody") },
     ];
   }
 
@@ -40,7 +39,6 @@ function stepsForRole(locale: Locale, role?: string, pendingRole?: string | null
       { title: t(locale, "onboardScheduleTitle"), body: t(locale, "onboardScheduleBody") },
       { title: t(locale, "onboardCirclesTitle"), body: t(locale, "onboardCirclesBody") },
       { title: t(locale, "onboardReachTitle"), body: t(locale, "onboardReachBody") },
-      { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleBody") },
     ];
   }
 
@@ -50,7 +48,6 @@ function stepsForRole(locale: Locale, role?: string, pendingRole?: string | null
     { title: t(locale, "onboardFeedFirstTitle"), body: t(locale, "onboardFeedFirstBody") },
     { title: t(locale, "onboardTalkTitle"), body: t(locale, "onboardTalkBody") },
     { title: t(locale, "onboardLocalServicesTitle"), body: t(locale, "onboardLocalServicesBody") },
-    { title: t(locale, "onboardSampleTitle"), body: t(locale, "onboardSampleCitizenBody") },
   ];
 }
 

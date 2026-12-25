@@ -9,7 +9,6 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { requireDistrictQuery } from "../../shared/middleware/publicAccess.js";
 import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
-import { appendSampleVisibility } from "../../shared/sampleData/sampleVisibility.js";
 import { isCircleMember } from "../../shared/circles/membership.js";
 import {
   appendKeysetDesc,
@@ -96,9 +95,8 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     if (req.userId) {
       params.push(req.userId);
       const userIdx = params.length;
-      // Include your own sample circles and memberships even if region text differs.
       clauses.push(
-        `(region ILIKE $${districtIdx} OR sample_owner_id = $${userIdx} OR id IN (SELECT circle_id FROM user_circles WHERE user_id = $${userIdx}))`,
+        `(region ILIKE $${districtIdx} OR id IN (SELECT circle_id FROM user_circles WHERE user_id = $${userIdx}))`,
       );
     } else {
       clauses.push(`region ILIKE $${districtIdx}`);
@@ -120,7 +118,6 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
     );
   }
   clauses.push(`COALESCE(hidden, false) = false`);
-  appendSampleVisibility(clauses, params, "sample_owner_id", req.userId);
 
   if (
     cursor &&
@@ -163,12 +160,6 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   const rows = await query(`SELECT * FROM circles WHERE id = $1`, [req.params.id]);
   if (!rows.rowCount) return res.status(404).json({ error: "Circle not found" });
   const circle = rows.rows[0];
-  if (
-    Boolean(circle.is_sample) &&
-    String(circle.sample_owner_id || "") !== String(req.userId || "")
-  ) {
-    return res.status(404).json({ error: "Circle not found" });
-  }
   if (Boolean(circle.hidden)) {
     return res.status(404).json({ error: "Circle not found" });
   }

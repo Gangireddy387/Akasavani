@@ -35,18 +35,23 @@ if (gradle.status) process.exit(gradle.status ?? 1);
 
 const artifact =
   task === "bundleRelease"
-    ? ["app", "outputs", "bundle", "release", "app-release.aab"]
-    : ["app", "outputs", "apk", "debug", "app-debug.apk"];
-const built = buildDir
-  ? path.join(buildDir, ...artifact)
-  : path.join(root, "android", ...artifact);
+    ? ["outputs", "bundle", "release", "app-release.aab"]
+    : ["outputs", "apk", "debug", "app-debug.apk"];
+const published = path.join(root, "android", "app", "build", ...artifact);
+const candidates = [
+  published,
+  path.join(root, "android", "app", ...artifact),
+  ...(buildDir
+    ? [path.join(buildDir, "app", ...artifact), path.join(buildDir, "app", "build", ...artifact)]
+    : []),
+];
+const built = candidates.find((candidate) => existsSync(candidate));
 
-if (!existsSync(built)) {
-  console.error(`Build finished, but the file was not found: ${built}`);
+if (!built) {
+  console.error(`Build finished, but the file was not found: ${published}`);
   process.exit(1);
 }
 
-const published = path.join(root, "android", artifact[0], "build", ...artifact.slice(1));
 if (path.resolve(built) !== path.resolve(published)) {
   mkdirSync(path.dirname(published), { recursive: true });
   copyFileSync(built, published);

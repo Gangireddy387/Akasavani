@@ -81,8 +81,6 @@ interface AuthState {
   register: (payload: Record<string, string>) => Promise<string>;
   updateProfile: (payload: ProfileUpdatePayload) => Promise<User>;
   completeOnboarding: () => Promise<void>;
-  loadSampleData: () => Promise<void>;
-  clearSampleData: () => Promise<void>;
   logout: () => void;
   deleteAccount: (password: string) => Promise<void>;
   setLocale: (locale: Locale) => void;
@@ -368,20 +366,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyUserSession(user);
   }, [token, applyUserSession]);
 
-  const loadSampleData = useCallback(async () => {
-    if (!token) return;
-    const { user } = await api.loadSampleData(token);
-    applyUserSession(user);
-    window.dispatchEvent(new Event("akasavani-feed-scope"));
-  }, [token, applyUserSession]);
-
-  const clearSampleData = useCallback(async () => {
-    if (!token) return;
-    const { user } = await api.clearSampleData(token);
-    applyUserSession(user);
-    window.dispatchEvent(new Event("akasavani-feed-scope"));
-  }, [token, applyUserSession]);
-
   const value = useMemo(
     () => ({
       user,
@@ -399,8 +383,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       updateProfile,
       completeOnboarding,
-      loadSampleData,
-      clearSampleData,
       logout,
       deleteAccount,
       setLocale,
@@ -422,8 +404,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       updateProfile,
       completeOnboarding,
-      loadSampleData,
-      clearSampleData,
       logout,
       deleteAccount,
       setLocale,

@@ -44,10 +44,6 @@ export interface User {
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
   onboardingDone?: boolean;
-  /** Private tour / sample pack is loaded for this user */
-  sampleDataActive?: boolean;
-  /** User removed sample pack; auto-seed will not run again */
-  sampleDataCleared?: boolean;
   /** App chrome look — stored per account */
   appearance?: string;
   colorScheme?: "light" | "dark" | string;
@@ -113,8 +109,6 @@ export interface Post {
   category?: string;
   /** Live post is currently on air (no media yet) */
   isOnAir?: boolean;
-  /** Private sample card visible only to this signed-in user */
-  isSample?: boolean;
   myJoinStatus?: "pending" | "approved" | "rejected" | "cancelled" | null;
   joinPendingCount?: number;
   approvedJoiners?: { id: string; name: string }[];
@@ -181,8 +175,6 @@ export interface Job {
   posterPhone?: string;
   appliedByMe?: boolean;
   applicationCount?: number;
-  /** Private sample card visible only to this signed-in user */
-  isSample?: boolean;
 }
 
 export interface EventItem {
@@ -199,8 +191,6 @@ export interface EventItem {
   goingCount?: number;
   maybeCount?: number;
   myRsvp?: "going" | "maybe" | null;
-  /** Private sample card visible only to this signed-in user */
-  isSample?: boolean;
 }
 
 export interface CivicReport {
@@ -215,8 +205,6 @@ export interface CivicReport {
   status: string;
   createdAt: string;
   reporterName?: string;
-  /** Private sample card visible only to this signed-in user */
-  isSample?: boolean;
 }
 
 export interface CivicReportUpdate {

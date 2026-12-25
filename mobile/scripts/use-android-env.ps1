@@ -1,7 +1,29 @@
 # Sets JAVA_HOME / ANDROID_HOME for this session when the local toolchain is present.
+function Test-JavaHome([string]$javaHomePath) {
+  if (-not $javaHomePath) { return $false }
+  $root = $javaHomePath.TrimEnd('\', '/')
+  if ($root.ToLower().EndsWith('\bin')) { $root = Split-Path -Parent $root }
+  return Test-Path (Join-Path $root "bin\java.exe")
+}
+
+function Resolve-JavaHome([string]$javaHomePath) {
+  if (-not $javaHomePath) { return $null }
+  $root = $javaHomePath.TrimEnd('\', '/')
+  if ($root.ToLower().EndsWith('\bin')) { $root = Split-Path -Parent $root }
+  if (Test-Path (Join-Path $root "bin\java.exe")) { return $root }
+  return $null
+}
+
 $jdk = Join-Path $env:LOCALAPPDATA "akasavani-jdk-21"
 $sdk = Join-Path $env:LOCALAPPDATA "Android\Sdk"
-if (Test-Path (Join-Path $jdk "bin\java.exe")) { $env:JAVA_HOME = $jdk }
+$resolved = $null
+if (Test-JavaHome $jdk) { $resolved = $jdk }
+elseif (Test-JavaHome $env:JAVA_HOME) { $resolved = Resolve-JavaHome $env:JAVA_HOME }
+if ($resolved) { $env:JAVA_HOME = $resolved }
+elseif ($env:JAVA_HOME) {
+  Write-Warning "JAVA_HOME is set to an invalid directory: $env:JAVA_HOME"
+}
+
 if (Test-Path $sdk) {
   $env:ANDROID_HOME = $sdk
   $env:ANDROID_SDK_ROOT = $sdk
