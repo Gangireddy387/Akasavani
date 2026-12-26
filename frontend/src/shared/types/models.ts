@@ -43,6 +43,7 @@ export interface User {
   role: "citizen" | "reporter" | "admin" | "super_admin" | "politician" | string;
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected" | string;
+  accountStatus?: "pending" | "approved" | "rejected" | string;
   onboardingDone?: boolean;
   /** App chrome look — stored per account */
   appearance?: string;

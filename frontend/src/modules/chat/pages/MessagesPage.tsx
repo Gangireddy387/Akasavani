@@ -60,6 +60,7 @@ export default function MessagesPage() {
   const [groupTitle, setGroupTitle] = useState("");
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [incomingRequests, setIncomingRequests] = useState<ChatRequest[]>([]);
+  const [outgoingRequests, setOutgoingRequests] = useState<ChatRequest[]>([]);
   const [requestBusyId, setRequestBusyId] = useState<string | null>(null);
   const [infoBanner, setInfoBanner] = useState("");
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -230,8 +231,12 @@ export default function MessagesPage() {
   async function loadRequests() {
     if (!token) return;
     try {
-      const data = await api.chatRequests(token);
-      setIncomingRequests(data.requests);
+      const [incoming, outgoing] = await Promise.all([
+        api.chatRequests(token),
+        api.chatOutgoingRequests(token),
+      ]);
+      setIncomingRequests(incoming.requests);
+      setOutgoingRequests(outgoing.requests);
     } catch {
       /* keep prior list */
     }
@@ -435,6 +440,7 @@ export default function MessagesPage() {
       const requestId = String(payload?.requestId || "");
       if (requestId) {
         setIncomingRequests((prev) => prev.filter((r) => r.id !== requestId));
+        setOutgoingRequests((prev) => prev.filter((r) => r.id !== requestId));
       }
       if (payload?.status === "accepted" && payload.conversation?.id) {
         const c = payload.conversation;
@@ -661,13 +667,12 @@ export default function MessagesPage() {
       if (result.status === "incoming") {
         setSideTab("requests");
         void loadRequests();
-        setInfoBanner(result.message || t(locale, "acceptChatRequestFirst"));
+        setInfoBanner(t(locale, "acceptChatRequestFirst"));
         return;
       }
-      setInfoBanner(
-        result.message || t(locale, "chatRequestSentWait"),
-      );
-      setSideTab("people");
+      setInfoBanner(t(locale, "chatRequestSentWait"));
+      setSideTab("requests");
+      void loadRequests();
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "couldNotOpenChat"));
     } finally {
@@ -688,6 +693,7 @@ export default function MessagesPage() {
       ]);
       setActiveId(conversation.id);
       setSideTab("chats");
+      setInfoBanner(t(locale, "chatRequestAccepted"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "couldNotAccept"));
     } finally {
@@ -1091,6 +1097,7 @@ export default function MessagesPage() {
           hasMorePeople={hasMorePeople}
           loadingMorePeople={loadingMorePeople}
           incomingRequests={incomingRequests}
+          outgoingRequests={outgoingRequests}
           activeId={activeId}
           openingId={openingId}
           requestBusyId={requestBusyId}

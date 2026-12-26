@@ -633,9 +633,11 @@ router.post("/requests/:id/accept", requireAuth, async (req: AuthRequest, res) =
     [id],
   );
 
+  const conversationForSender = conversation
+    ? await hydrateConversation(conversation.id, fromId)
+    : null;
   if (conversation) {
-    const members = await memberIds(conversation.id);
-    emitChatConversation({ conversation, memberIds: members });
+    await emitHydratedToMembers(conversation.id, [fromId, toId]);
   }
   emitChatRequestResolved({
     requestId: id,
@@ -643,6 +645,8 @@ router.post("/requests/:id/accept", requireAuth, async (req: AuthRequest, res) =
     fromUserId: fromId,
     toUserId: toId,
     conversation,
+    conversationForFrom: conversationForSender,
+    conversationForTo: conversation,
   });
 
   res.json({ conversation, status: "accepted" as const });

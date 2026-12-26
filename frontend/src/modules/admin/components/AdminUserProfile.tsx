@@ -81,6 +81,9 @@ export function PersonBadges({ user, locale }: { user: User; locale: Locale }) {
       {user.banned ? (
         <span className="role-pill role-super_admin">{t(locale, "banned")}</span>
       ) : null}
+      {user.accountStatus === "pending" ? (
+        <span className="role-pill">{t(locale, "pendingAccounts")}</span>
+      ) : null}
     </span>
   );
 }
@@ -93,6 +96,7 @@ type Props = {
   error: string;
   onClose: () => void;
   onReviewRoleRequest: (id: string, action: "approve" | "reject") => void;
+  onReviewAccountApproval: (id: string, action: "approve" | "reject") => void;
   onRecomputeTrust: (id: string) => void;
   onToggleVerified: (target: User) => void;
   onToggleBan: (target: User) => void;
@@ -108,6 +112,7 @@ export function AdminUserProfile({
   error,
   onClose,
   onReviewRoleRequest,
+  onReviewAccountApproval,
   onRecomputeTrust,
   onToggleVerified,
   onToggleBan,
@@ -149,6 +154,8 @@ export function AdminUserProfile({
   }
 
   const requestedRole = user.roleStatus === "pending" ? user.requestedRole : null;
+  const accountPending = user.accountStatus === "pending";
+  const canApproveAccounts = currentUser?.role === "super_admin";
   const canManage = user.role !== "super_admin" && user.id !== currentUser?.id;
   const filled = detailsFilled(user);
   const showPress = reviewRole(user) === "reporter" || Boolean(user.press);
@@ -263,7 +270,28 @@ export function AdminUserProfile({
           </Banner>
         ) : null}
 
-        {requestedRole ? (
+        {accountPending ? (
+          <section className="admin-profile-request">
+            <p>{t(locale, "accountAwaitingApproval")}</p>
+            {canApproveAccounts ? (
+              <div className="admin-role-actions">
+                <Button size="sm" disabled={busy} onClick={() => onReviewAccountApproval(user.id, "approve")}>
+                  {t(locale, "approve")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => onReviewAccountApproval(user.id, "reject")}
+                >
+                  {t(locale, "reject")}
+                </Button>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {requestedRole && !accountPending ? (
           <section className="admin-profile-request">
             <p>
               {tf(locale, "requestedAwaiting", { role: roleLabel(requestedRole, locale) })}

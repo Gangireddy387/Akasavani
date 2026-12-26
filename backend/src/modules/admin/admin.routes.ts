@@ -102,10 +102,12 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
     clauses.push(`village ILIKE $${params.length}`);
   }
   if (pendingRole) {
-    clauses.push(`role_status = 'pending' AND requested_role IS NOT NULL`);
+    clauses.push(
+      `((role_status = 'pending' AND requested_role IS NOT NULL) OR account_status = 'pending')`,
+    );
   }
 
-  const pendingKey = `CASE WHEN role_status = 'pending' THEN 0 ELSE 1 END`;
+  const pendingKey = `CASE WHEN account_status = 'pending' OR role_status = 'pending' THEN 0 ELSE 1 END`;
   const roleRank = `CASE role
          WHEN 'super_admin' THEN 0
          WHEN 'admin' THEN 1
@@ -195,6 +197,9 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
   if (!targetRes.rowCount) return res.status(404).json({ error: "User not found" });
 
   const target = targetRes.rows[0];
+  if (String(target.account_status || "approved") !== "approved") {
+    return res.status(400).json({ error: "Approve the account before reviewing the role request" });
+  }
   if (String(target.role_status) !== "pending" || !target.requested_role) {
     return res.status(400).json({ error: "No pending role request for this user" });
   }
@@ -251,6 +256,67 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
       roleStatus: parsed.data.action === "approve" ? "approved" : "rejected",
       verified: user.verified,
     },
+    req,
+  });
+  return res.json({ user });
+});
+
+router.patch("/users/:id/account-approval", requireAuth, async (req: AuthRequest, res) => {
+  const actor = await requireManager(req, res);
+  if (!actor) return;
+  if (actor.role !== "super_admin") {
+    return res.status(403).json({ error: "Only a super admin can approve new accounts" });
+  }
+
+  const parsed = z
+    .object({ action: z.enum(["approve", "reject"]) })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "action must be approve or reject" });
+  }
+
+  const targetId = String(req.params.id);
+  const targetRes = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  if (!targetRes.rowCount) return res.status(404).json({ error: "User not found" });
+
+  const target = targetRes.rows[0];
+  if (String(target.account_status || "approved") !== "pending") {
+    return res.status(400).json({ error: "No pending account approval for this user" });
+  }
+  if (String(target.role) === "super_admin") {
+    return res.status(400).json({ error: "Super admin accounts do not need approval" });
+  }
+
+  const nextStatus = parsed.data.action === "approve" ? "approved" : "rejected";
+  await query(`UPDATE users SET account_status = $2 WHERE id = $1`, [targetId, nextStatus]);
+  if (parsed.data.action === "reject") {
+    await revokeAllRefreshTokensForUser(targetId);
+  }
+
+  const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
+  const user = publicUser(updated.rows[0]);
+  await query(
+    `INSERT INTO notifications (id, user_id, title, body, href, kind)
+     VALUES ($1,$2,$3,$4,$5,$6)`,
+    [
+      nanoid(),
+      targetId,
+      parsed.data.action === "approve" ? "Account approved" : "Account not approved",
+      parsed.data.action === "approve"
+        ? "A super admin approved your Akasavani account. You can sign in and use the app."
+        : "A super admin did not approve your Akasavani account.",
+      parsed.data.action === "approve" ? "/app" : "/login",
+      "account",
+    ],
+  ).catch(() => undefined);
+  await writeAuditEvent({
+    actorId: actor.id,
+    action:
+      parsed.data.action === "approve" ? "user.account.approve" : "user.account.reject",
+    entityType: "user",
+    entityId: targetId,
+    before: { accountStatus: "pending" },
+    after: { accountStatus: nextStatus },
     req,
   });
   return res.json({ user });

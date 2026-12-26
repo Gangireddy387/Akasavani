@@ -178,10 +178,14 @@ export function initSocket(httpServer: HttpServer) {
       if (await isAccessJtiRevoked(claims.jti)) return next(new Error("Unauthorized"));
 
       const userRes = await query(
-        `SELECT id, role, district, state FROM users WHERE id = $1`,
+        `SELECT id, role, district, state, COALESCE(account_status, 'approved') AS account_status
+         FROM users WHERE id = $1`,
         [claims.sub],
       );
       if (!userRes.rowCount) return next(new Error("Unauthorized"));
+      if (String(userRes.rows[0].account_status || "approved") !== "approved") {
+        return next(new Error("Unauthorized"));
+      }
 
       const user = userRes.rows[0];
       socket.data.userId = String(user.id);
@@ -832,14 +836,19 @@ export function emitChatRequestResolved(payload: {
   fromUserId: string;
   toUserId: string;
   conversation?: unknown;
+  conversationForFrom?: unknown;
+  conversationForTo?: unknown;
 }) {
   const ioServer = getIO();
   if (!ioServer) return;
-  const body = {
+  ioServer.to(`user:${payload.fromUserId}`).emit("chat:request-resolved", {
     requestId: payload.requestId,
     status: payload.status,
-    conversation: payload.conversation,
-  };
-  ioServer.to(`user:${payload.fromUserId}`).emit("chat:request-resolved", body);
-  ioServer.to(`user:${payload.toUserId}`).emit("chat:request-resolved", body);
+    conversation: payload.conversationForFrom ?? payload.conversation,
+  });
+  ioServer.to(`user:${payload.toUserId}`).emit("chat:request-resolved", {
+    requestId: payload.requestId,
+    status: payload.status,
+    conversation: payload.conversationForTo ?? payload.conversation,
+  });
 }

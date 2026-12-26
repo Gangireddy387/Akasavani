@@ -319,6 +319,13 @@ export const api = {
       }),
     }),
 
+  checkRegisterOtp: (email: string, code: string) =>
+    request<{ ok: boolean; email: string }>("/auth/otp/check", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({ email, code, purpose: "register" }),
+    }),
+
   requestRegisterOtp: (email: string) =>
     request<{
       ok: boolean;
@@ -677,6 +684,11 @@ export const api = {
 
   chatRequests: (token: string) =>
     request<{ requests: ChatRequest[] }>("/chat/requests", {
+      headers: authHeaders(token),
+    }),
+
+  chatOutgoingRequests: (token: string) =>
+    request<{ requests: ChatRequest[] }>("/chat/requests/outgoing", {
       headers: authHeaders(token),
     }),
 
@@ -1193,6 +1205,17 @@ export const api = {
     action: "approve" | "reject",
   ) =>
     request<{ user: User }>(`/admin/users/${id}/role-request`, {
+      method: "PATCH",
+      headers: authHeaders(token),
+      body: JSON.stringify({ action }),
+    }),
+
+  reviewAccountApproval: (
+    token: string,
+    id: string,
+    action: "approve" | "reject",
+  ) =>
+    request<{ user: User }>(`/admin/users/${id}/account-approval`, {
       method: "PATCH",
       headers: authHeaders(token),
       body: JSON.stringify({ action }),

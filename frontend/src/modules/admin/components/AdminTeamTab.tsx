@@ -49,6 +49,7 @@ type Props = {
   onClearFilters: () => void;
   onToggleSelected: (id: string) => void;
   onReviewRoleRequest: (id: string, action: "approve" | "reject") => void;
+  onReviewAccountApproval: (id: string, action: "approve" | "reject") => void;
   onRecomputeTrust: (id: string) => void;
   onToggleVerified: (target: User) => void;
   onToggleBan: (target: User) => void;
@@ -81,6 +82,7 @@ export function AdminTeamTab({
   error,
   onToggleSelected,
   onReviewRoleRequest,
+  onReviewAccountApproval,
   onRecomputeTrust,
   onToggleVerified,
   onToggleBan,
@@ -120,6 +122,9 @@ export function AdminTeamTab({
   }
 
   function requestNote(u: User) {
+    if (u.accountStatus === "pending") {
+      return <p className="admin-role-request">{t(locale, "accountAwaitingApproval")}</p>;
+    }
     if (u.roleStatus !== "pending" || !u.requestedRole) return null;
     return (
       <p className="admin-role-request">
@@ -129,7 +134,9 @@ export function AdminTeamTab({
   }
 
   function selectBox(u: User) {
-    if (u.roleStatus !== "pending" || !u.requestedRole) return null;
+    const accountWaiting = u.accountStatus === "pending" && currentUser?.role === "super_admin";
+    const roleWaiting = u.accountStatus !== "pending" && u.roleStatus === "pending" && u.requestedRole;
+    if (!accountWaiting && !roleWaiting) return null;
     return (
       <input
         type="checkbox"
@@ -392,6 +399,7 @@ export function AdminTeamTab({
           error={error}
           onClose={() => setOpenId(null)}
           onReviewRoleRequest={onReviewRoleRequest}
+          onReviewAccountApproval={onReviewAccountApproval}
           onRecomputeTrust={onRecomputeTrust}
           onToggleVerified={onToggleVerified}
           onToggleBan={onToggleBan}

@@ -4,6 +4,11 @@ import { nanoid } from "nanoid";
 import { env } from "../../config/env.js";
 import { isAccessJtiRevoked } from "../security/accessDenylist.js";
 import { isUserBanned } from "../auth/banned.js";
+import {
+  accountApprovalBody,
+  getAccountStatus,
+  isAccountApproved,
+} from "../auth/accountApproval.js";
 import { accountRemovedBody, userStillExists } from "../../modules/auth/removedAccounts.js";
 import { parseExpiresInToSec } from "../security/tokenTtl.js";
 
@@ -79,32 +84,62 @@ export function accessTokenRemainingSec(token: string): number {
   }
 }
 
-export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
+async function attachAuthenticatedUser(
+  req: AuthRequest,
+  res: Response,
+  opts?: { allowPending?: boolean },
+) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
-    return res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "Unauthorized" });
+    return false;
   }
   const raw = header.slice(7);
   const claims = verifyAccessToken(raw);
   if (!claims) {
-    return res.status(401).json({ error: "Invalid token" });
+    res.status(401).json({ error: "Invalid token" });
+    return false;
   }
   try {
     if (await isAccessJtiRevoked(claims.jti)) {
-      return res.status(401).json({ error: "Token revoked" });
+      res.status(401).json({ error: "Token revoked" });
+      return false;
     }
     if (!(await userStillExists(claims.sub))) {
-      return res.status(401).json(accountRemovedBody());
+      res.status(401).json(accountRemovedBody());
+      return false;
     }
     if (await isUserBanned(claims.sub)) {
-      return res.status(403).json({ error: "This account is banned" });
+      res.status(403).json({ error: "This account is banned" });
+      return false;
+    }
+    if (!opts?.allowPending) {
+      const accountStatus = await getAccountStatus(claims.sub);
+      if (!isAccountApproved(accountStatus)) {
+        res.status(403).json(accountApprovalBody(accountStatus));
+        return false;
+      }
     }
     req.userId = claims.sub;
     req.accessJti = claims.jti;
-    next();
+    return true;
   } catch {
-    return res.status(401).json({ error: "Invalid token" });
+    res.status(401).json({ error: "Invalid token" });
+    return false;
   }
+}
+
+export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction) {
+  if (await attachAuthenticatedUser(req, res)) next();
+}
+
+/** Signed-in pending/rejected accounts may only use a few self-service routes. */
+export async function requireAuthAllowPending(
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) {
+  if (await attachAuthenticatedUser(req, res, { allowPending: true })) next();
 }
 
 export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction) {
@@ -115,7 +150,8 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
       claims &&
       !(await isAccessJtiRevoked(claims.jti)) &&
       (await userStillExists(claims.sub)) &&
-      !(await isUserBanned(claims.sub))
+      !(await isUserBanned(claims.sub)) &&
+      isAccountApproved(await getAccountStatus(claims.sub))
     ) {
       req.userId = claims.sub;
       req.accessJti = claims.jti;

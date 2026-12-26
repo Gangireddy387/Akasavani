@@ -73,6 +73,9 @@ export function mapUser(row: Record<string, unknown>): Omit<User, "passwordHash"
     roleStatus: (row.role_status
       ? String(row.role_status)
       : "none") as User["roleStatus"],
+    accountStatus: (row.account_status
+      ? String(row.account_status)
+      : "approved") as User["accountStatus"],
     onboardingDone: Boolean(row.onboarding_done),
     appearance: row.appearance ? String(row.appearance) : "coastal",
     colorScheme: row.color_scheme ? String(row.color_scheme) : "light",

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { AccountApprovalWait } from "@/shared/components/AccountApprovalWait";
 import { AppShell } from "@/shared/components/AppShell";
 import { BrandSplash } from "@/shared/components/BrandSplash";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -22,6 +23,10 @@ export default function ProtectedLayout({ children }: { children: React.ReactNod
 
   if (!user) {
     return <BrandSplash locale={locale} caption={t(locale, "redirecting")} />;
+  }
+
+  if (user.accountStatus === "pending" || user.accountStatus === "rejected") {
+    return <AccountApprovalWait />;
   }
 
   return (

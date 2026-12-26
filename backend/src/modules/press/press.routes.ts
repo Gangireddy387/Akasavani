@@ -2,7 +2,10 @@ import { Router, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  requireAuthAllowPending,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
 import { sniffUpload } from "../../shared/security/fileMagic.js";
 import { deleteIdPhoto, getPress, saveIdPhoto, savePress } from "./press.service.js";
 
@@ -36,18 +39,18 @@ async function requireReporter(req: AuthRequest, res: Response) {
   return Boolean(allowed);
 }
 
-router.get("/me", requireAuth, async (req: AuthRequest, res) => {
+router.get("/me", requireAuthAllowPending, async (req: AuthRequest, res) => {
   return res.json({ press: await getPress(String(req.userId)) });
 });
 
-router.put("/me", requireAuth, async (req: AuthRequest, res) => {
+router.put("/me", requireAuthAllowPending, async (req: AuthRequest, res) => {
   if (!(await requireReporter(req, res))) return;
   const parsed = pressSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid press details" });
   return res.json({ press: await savePress(String(req.userId), parsed.data) });
 });
 
-router.put("/me/id-photo", requireAuth, async (req: AuthRequest, res) => {
+router.put("/me/id-photo", requireAuthAllowPending, async (req: AuthRequest, res) => {
   if (!(await requireReporter(req, res))) return;
   const uploadError = await new Promise<unknown>((resolve) => {
     idPhotoUpload.single("file")(req, res, resolve);
@@ -68,7 +71,7 @@ router.put("/me/id-photo", requireAuth, async (req: AuthRequest, res) => {
   });
 });
 
-router.delete("/me/id-photo", requireAuth, async (req: AuthRequest, res) => {
+router.delete("/me/id-photo", requireAuthAllowPending, async (req: AuthRequest, res) => {
   return res.json({ press: await deleteIdPhoto(String(req.userId)) });
 });
 

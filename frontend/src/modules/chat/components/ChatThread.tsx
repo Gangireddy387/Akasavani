@@ -5,7 +5,7 @@ import {
   IconMoreVert,
   IconVideoCall,
 } from "@/shared/components/NavIcons";
-import { placeLine, peerRole } from "../utils/chatDisplay";
+import { chatTitle, placeLine, peerRole } from "../utils/chatDisplay";
 import { ChatMessageList } from "./ChatMessageList";
 import { ChatComposeBar } from "./ChatComposeBar";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
@@ -98,6 +98,11 @@ export function ChatThread({
             </span>
             <h2>{t(locale, "pickSomeone")}</h2>
             <p>{t(locale, "pickSomeoneHint")}</p>
+            <ol className="chat-how-steps">
+              <li>{t(locale, "chatHowStep1")}</li>
+              <li>{t(locale, "chatHowStep2")}</li>
+              <li>{t(locale, "chatHowStep3")}</li>
+            </ol>
           </div>
         </div>
       ) : (
@@ -113,11 +118,11 @@ export function ChatThread({
               <IconChevronLeft size={22} />
             </button>
             <span className="chat-avatar" aria-hidden>
-              {active.title.charAt(0).toUpperCase()}
+              {chatTitle(active, user?.id).charAt(0).toUpperCase()}
             </span>
             <div className="chat-thread-head-text">
               <h2>
-                <span className="chat-name">{active.title}</span>
+                <span className="chat-name">{chatTitle(active, user?.id)}</span>
                 <span
                   className={`chat-role-tag ${
                     active.type === "group"

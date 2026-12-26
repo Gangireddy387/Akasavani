@@ -35,6 +35,8 @@ export interface User {
   /** Role asked at registration; awaits super admin approval when pending */
   requestedRole?: "citizen" | "reporter" | "politician" | null;
   roleStatus?: "none" | "pending" | "approved" | "rejected";
+  /** Self-registered accounts stay pending until a super admin approves them */
+  accountStatus?: "pending" | "approved" | "rejected";
   onboardingDone?: boolean;
   /** App chrome look (coastal, monsoon, warm, night, …) — per account */
   appearance?: string;

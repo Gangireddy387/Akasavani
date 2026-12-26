@@ -182,7 +182,11 @@ export default function AdminPage() {
     if (tab === "team") {
       setSelectedIds(
         users
-          .filter((u) => u.roleStatus === "pending" && u.requestedRole)
+          .filter(
+            (u) =>
+              (user?.role === "super_admin" && u.accountStatus === "pending") ||
+              (u.accountStatus !== "pending" && u.roleStatus === "pending" && u.requestedRole),
+          )
           .map((u) => u.id),
       );
     }
@@ -191,7 +195,12 @@ export default function AdminPage() {
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
   const canBulkModerate = tab === "jobs" || tab === "broadcasts" || tab === "team";
   const pendingRoleUsers = useMemo(
-    () => users.filter((u) => u.roleStatus === "pending" && u.requestedRole),
+    () =>
+      users.filter(
+        (u) =>
+          u.accountStatus === "pending" ||
+          (u.roleStatus === "pending" && u.requestedRole),
+      ),
     [users],
   );
 
@@ -612,6 +621,26 @@ export default function AdminPage() {
     }
   }
 
+  async function reviewAccountApproval(id: string, action: "approve" | "reject") {
+    if (!token || roleBusyId || bulkBusy) return;
+    setRoleBusyId(id);
+    setError("");
+    try {
+      const { user: updated } = await api.reviewAccountApproval(token, id, action);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
+      setStatus(
+        action === "approve"
+          ? tf(locale, "accountApprovedNamed", { name: updated.name })
+          : tf(locale, "accountRejectedNamed", { name: updated.name }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t(locale, "couldNotReviewAccount"));
+    } finally {
+      setRoleBusyId(null);
+    }
+  }
+
   async function reviewRoleRequest(id: string, action: "approve" | "reject") {
     if (!token || roleBusyId || bulkBusy) return;
     setRoleBusyId(id);
@@ -829,7 +858,10 @@ export default function AdminPage() {
     }
     if (tab === "team" && action === "approve" && !confirmed) {
       const incomplete = users.filter(
-        (u) => ids.includes(u.id) && detailsFilled(u).missing.length,
+        (u) =>
+          ids.includes(u.id) &&
+          u.accountStatus !== "pending" &&
+          detailsFilled(u).missing.length,
       ).length;
       if (incomplete) {
         setBulkMissing({ n: incomplete, total: ids.length });
@@ -853,8 +885,15 @@ export default function AdminPage() {
           setPendingBroadcasts((prev) => prev.filter((s) => s.id !== session.id));
           ok += 1;
         } else {
-          const { user: updated } = await api.reviewRoleRequest(token, id, action);
-          setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
+          const target = users.find((u) => u.id === id);
+          if (target?.accountStatus === "pending") {
+            if (user?.role !== "super_admin") throw new Error("super admin required");
+            const { user: updated } = await api.reviewAccountApproval(token, id, action);
+            setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
+          } else {
+            const { user: updated } = await api.reviewRoleRequest(token, id, action);
+            setUsers((prev) => prev.map((u) => (u.id === updated.id ? { ...u, ...updated } : u)));
+          }
           ok += 1;
         }
       } catch {
@@ -1425,6 +1464,7 @@ export default function AdminPage() {
               onClearFilters={onTeamClearFilters}
               onToggleSelected={toggleSelected}
               onReviewRoleRequest={(id, action) => void reviewRoleRequest(id, action)}
+              onReviewAccountApproval={(id, action) => void reviewAccountApproval(id, action)}
               onRecomputeTrust={(id) => void recomputeTrust(id)}
               onToggleVerified={(target) => void toggleVerified(target)}
               onToggleBan={(target) => void toggleBan(target)}

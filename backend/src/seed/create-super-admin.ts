@@ -42,6 +42,7 @@ async function main() {
            onboarding_done = true,
            requested_role = NULL,
            role_status = 'none',
+           account_status = 'approved',
            name = COALESCE(NULLIF($3, ''), name)
        WHERE lower(email) = $1`,
       [email, passwordHash, name],

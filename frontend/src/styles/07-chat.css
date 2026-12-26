@@ -11,7 +11,7 @@
   --chat-send-bar: color-mix(in srgb, var(--primary) 8%, var(--surface-variant));
   --chat-head: color-mix(in srgb, var(--primary) 14%, var(--surface));
   display: grid;
-  grid-template-columns: minmax(16rem, 22rem) 1fr;
+  grid-template-columns: minmax(20rem, 24rem) 1fr;
   flex: 1;
   min-height: min(82vh, 44rem);
   overflow: hidden;
@@ -109,6 +109,111 @@
   flex-direction: column;
   gap: 0.3rem;
   flex-shrink: 0;
+}
+
+.chat-how {
+  margin: 0;
+  padding: 0.7rem 0.9rem 0.55rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--outline) 45%, transparent);
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+}
+
+.chat-how strong {
+  display: block;
+  margin-bottom: 0.28rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.chat-how ol,
+.chat-how-steps {
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--on-surface);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.chat-request-lead {
+  padding-top: 0.65rem;
+  padding-bottom: 0.2rem;
+}
+
+.chat-request-section-title {
+  margin: 0.35rem 0 0;
+  padding: 0.55rem 0.9rem 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--sky-deep);
+}
+
+.chat-request-section-hint {
+  margin: 0;
+  padding: 0 0.9rem 0.35rem;
+  font-size: 0.74rem;
+  color: var(--text-soft);
+}
+
+.chat-person-row {
+  cursor: default;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.chat-person-main {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  flex: 1 1 12rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-person-action,
+.chat-person-row .chat-wait-pill {
+  margin-left: auto;
+}
+
+.chat-person-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.chat-wait-pill {
+  flex-shrink: 0;
+  max-width: 11rem;
+  border: 0;
+  border-radius: 999px !important;
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  color: var(--sky-deep);
+  padding: 0.38rem 0.65rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.chat-request-item {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.chat-request-item .chat-inbox-text {
+  flex: 1 1 9rem;
+}
+
+.chat-request-actions {
+  margin-left: auto;
 }
 
 .chat-side-tabs button {
@@ -676,6 +781,12 @@
   margin: 0;
   color: var(--text-soft);
   font-size: var(--fs-sm);
+}
+
+.chat-thread-empty-card .chat-how-steps {
+  margin-top: 0.35rem;
+  text-align: left;
+  width: 100%;
 }
 
 .chat-load-older {

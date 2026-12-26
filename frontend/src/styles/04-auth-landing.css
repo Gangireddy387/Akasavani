@@ -682,16 +682,78 @@
   grid-template-columns: 1fr;
 }
 
+.auth-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.auth-steps li span {
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--surface-variant);
+  color: var(--text-muted);
+}
+
+.auth-steps li.is-on,
+.auth-steps li.is-done {
+  color: var(--text);
+}
+
+.auth-steps li.is-on span,
+.auth-steps li.is-done span {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.auth-step-copy {
+  margin: 0.7rem 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.auth-code-field .control {
+  letter-spacing: 0.28em;
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+.auth-otp-block {
+  min-width: 0;
+}
+
 .auth-otp-row {
   display: grid;
   gap: var(--space-2);
   align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-@media (min-width: 540px) {
-  .auth-otp-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
+.auth-otp-row > button {
+  min-height: 2.25rem;
+  white-space: nowrap;
+}
+
+.auth-otp-block .field-hint {
+  margin-top: 0.3rem;
 }
 
 @media (min-width: 540px) {

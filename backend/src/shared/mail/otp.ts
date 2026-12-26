@@ -55,6 +55,7 @@ export async function verifyEmailOtp(
   emailRaw: string,
   codeRaw: string,
   purpose?: "login" | "register" | "reset",
+  opts?: { consume?: boolean },
 ) {
   const email = normalizeEmail(emailRaw);
   const code = String(codeRaw || "").trim();
@@ -94,6 +95,8 @@ export async function verifyEmailOtp(
     return { ok: false as const, error: "Invalid code" };
   }
 
-  await query(`DELETE FROM email_otps WHERE email = $1`, [email]);
+  if (opts?.consume !== false) {
+    await query(`DELETE FROM email_otps WHERE email = $1`, [email]);
+  }
   return { ok: true as const, email };
 }

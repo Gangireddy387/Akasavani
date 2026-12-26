@@ -27,3 +27,8 @@ export function chatPeer(c: ChatConversation, userId?: string | null) {
   if (c.type !== "direct" || !userId) return null;
   return c.members.find((m) => m.id !== userId) || null;
 }
+
+export function chatTitle(c: ChatConversation, userId?: string | null) {
+  if (c.type !== "direct") return c.title;
+  return chatPeer(c, userId)?.name || c.title;
+}

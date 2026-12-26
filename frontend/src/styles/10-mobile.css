@@ -731,6 +731,11 @@
     border-bottom: 0;
   }
 
+  .app-shell .chat-person-action,
+  .app-shell .chat-wait-pill {
+    min-height: 2.25rem;
+  }
+
   .app-shell .chat-avatar {
     width: 3rem;
     height: 3rem;
@@ -928,6 +933,7 @@
 
   body .auth-card .control,
   body .auth-card .place-search .action-row > button,
+  body .auth-card .auth-otp-row > button,
   body .auth-card button.w-full {
     min-height: 3rem;
   }

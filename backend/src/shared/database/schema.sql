@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS users (
   role          TEXT NOT NULL DEFAULT 'citizen',
   requested_role       TEXT,
   role_status          TEXT NOT NULL DEFAULT 'none',
+  account_status       TEXT NOT NULL DEFAULT 'approved',
   onboarding_done      BOOLEAN NOT NULL DEFAULT FALSE,
   appearance           TEXT NOT NULL DEFAULT 'coastal',
   color_scheme         TEXT NOT NULL DEFAULT 'light',

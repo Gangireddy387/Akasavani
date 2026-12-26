@@ -46,11 +46,18 @@ describe.skipIf(!dbUp)("register email proof", () => {
     expect(wrong.status).toBe(401);
 
     await seedRegisterOtp(email, "135790");
+    const checked = await request(app)
+      .post("/api/auth/otp/check")
+      .send({ email, code: "135790", purpose: "register" });
+    expect(checked.status).toBe(200);
+    expect(checked.body.ok).toBe(true);
+
     const ok = await request(app)
       .post("/api/auth/register")
       .send({ ...body, code: "135790" });
     expect(ok.status).toBe(201);
     expect(ok.body.user?.email).toBe(email);
+    expect(ok.body.user?.accountStatus).toBe("pending");
 
     await query(`DELETE FROM users WHERE lower(email) = $1`, [email]);
   });

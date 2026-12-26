@@ -8,6 +8,7 @@ import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
 import {
   accessTokenRemainingSec,
   requireAuth,
+  requireAuthAllowPending,
   signAccessToken,
   signRefreshToken,
   verifyRefreshToken,
@@ -172,9 +173,9 @@ router.post("/register", async (req, res) => {
   await query(
     `INSERT INTO users
       (id, name, email, phone, password_hash, state, district, mandal, village, language, verified, role,
-       requested_role, role_status, onboarding_done,
+       requested_role, role_status, account_status, onboarding_done,
        last_lat, last_lng, last_location_label, last_login_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'citizen',$11,$12,false,$13,$14,$15,NOW())`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false,'citizen',$11,$12,'pending',false,$13,$14,$15,NOW())`,
     [
       id,
       data.name,
@@ -197,6 +198,25 @@ router.post("/register", async (req, res) => {
   void sendWelcomeEmail(email, data.name).catch((err) => {
     console.warn("[mail] welcome email failed", err);
   });
+
+  const supers = await query<{ id: string }>(
+    `SELECT id FROM users
+     WHERE role = 'super_admin' AND COALESCE(banned, false) = false`,
+  );
+  for (const admin of supers.rows) {
+    await query(
+      `INSERT INTO notifications (id, user_id, title, body, href, kind)
+       VALUES ($1,$2,$3,$4,$5,$6)`,
+      [
+        nanoid(),
+        admin.id,
+        "New account waiting for approval",
+        `${data.name} registered and needs super admin approval.`,
+        "/app/admin#team",
+        "account",
+      ],
+    ).catch(() => undefined);
+  }
 
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });
@@ -330,6 +350,30 @@ router.post("/otp/request", async (req, res) => {
     console.error("[otp] send failed", err);
     return res.status(502).json({ error: "Could not send email code. Try again." });
   }
+});
+
+router.post("/otp/check", async (req, res) => {
+  const parsed = z
+    .object({
+      email: emailSchema,
+      code: z.string().min(4).max(8),
+      purpose: z.literal("register").optional().default("register"),
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Email and 6-digit code are required" });
+  }
+
+  const checked = await verifyEmailOtp(
+    parsed.data.email,
+    parsed.data.code,
+    "register",
+    { consume: false },
+  );
+  if (!checked.ok) {
+    return res.status(401).json({ error: checked.error });
+  }
+  return res.json({ ok: true, email: checked.email });
 });
 
 router.post("/otp/verify", async (req, res) => {
@@ -581,7 +625,7 @@ router.post("/refresh", async (req, res) => {
   return res.json(tokens);
 });
 
-router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
+router.post("/logout", requireAuthAllowPending, async (req: AuthRequest, res) => {
   const userId = String(req.userId);
   const optionalRefresh =
     String(req.body?.refreshToken || "").trim() || readRefreshCookie(req);
@@ -606,7 +650,7 @@ router.post("/logout", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ ok: true });
 });
 
-router.delete("/me", requireAuth, async (req: AuthRequest, res) => {
+router.delete("/me", requireAuthAllowPending, async (req: AuthRequest, res) => {
   const parsed = z
     .object({
       password: z.string().min(1).max(PASSWORD_MAX),
@@ -644,7 +688,7 @@ router.delete("/me", requireAuth, async (req: AuthRequest, res) => {
   return res.json({ ok: true });
 });
 
-router.get("/me", requireAuth, async (req: AuthRequest, res) => {
+router.get("/me", requireAuthAllowPending, async (req: AuthRequest, res) => {
   await recalculateTrustScore(String(req.userId)).catch(() => undefined);
   const user = await loadUserWithCircles(req.userId!);
   if (!user) return res.status(404).json({ error: "User not found" });
