@@ -13,6 +13,7 @@ import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { Banner, Button, Chip, ConfirmDialog, MediaGallery, Select } from "@/shared/components/ui";
 import { SafeImage } from "@/shared/components/ui/SafeImage";
+import { usePhotoShape } from "../utils/photoShape";
 import {
   IconComment,
   IconLike,
@@ -230,6 +231,9 @@ export function PostCard({
   const typeLabel = localizedTypeLabel(locale, post, isOnAirLive, videoSrc);
 
   const singlePhoto = !videoSrc && mediaList.length === 1 ? mediaList[0] : "";
+  const photoShape = usePhotoShape(!videoSrc ? mediaList[0] : null);
+  const shapeClass =
+    photoShape === "square" || photoShape === "portrait" ? `is-shape-${photoShape}` : "";
   const coverStyle = useMemo(() => {
     if (videoSrc || mediaList.length > 0) {
       return { background: "var(--inverse-surface)" } as const;
@@ -818,17 +822,26 @@ export function PostCard({
     return (
       <article className={`w2-card w2-post-card ${commentOpen ? "is-commenting" : ""}`}>
         <div
-          className={`w2-cover ${singlePhoto ? "has-photo" : ""} ${mediaList.length > 1 && !videoSrc ? "has-mosaic" : ""} ${videoSrc ? "has-video" : ""}`}
+          className={`w2-cover ${singlePhoto ? "has-photo" : ""} ${mediaList.length > 1 && !videoSrc ? "has-mosaic" : ""} ${videoSrc ? "has-video" : ""} ${shapeClass}`}
           style={coverStyle}
         >
           {singlePhoto ? (
-            <SafeImage
-              src={singlePhoto}
-              alt=""
-              fill
-              className="w2-cover-photo"
-              sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
-            />
+            <>
+              <SafeImage
+                src={singlePhoto}
+                alt=""
+                fill
+                className="w2-photo-backdrop"
+                sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
+              />
+              <SafeImage
+                src={singlePhoto}
+                alt=""
+                fill
+                className="w2-cover-photo"
+                sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
+              />
+            </>
           ) : null}
           {videoSrc && (
             <video

@@ -7,6 +7,7 @@ import {
   emitLiveReviewed,
   emitPostDeleted,
 } from "../../shared/realtime/socket.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const MANAGER_ROLES = new Set(["super_admin", "admin"]);
 
@@ -77,7 +78,7 @@ export async function setJobStatus(
   status: "approved" | "rejected" | "pending",
   reviewerId: string,
 ) {
-  const prior = await query(`SELECT status FROM jobs WHERE id = $1`, [jobId]);
+  const prior = await query(`SELECT status, district FROM jobs WHERE id = $1`, [jobId]);
   if (!prior.rowCount) return null;
   const result = await query(
     `UPDATE jobs
@@ -89,6 +90,10 @@ export async function setJobStatus(
   if (!result.rowCount) return null;
   const job = mapJob(result.rows[0]);
   emitJobReviewed(job);
+  await syncServiceFeedItem("job", jobId, {
+    created: String(prior.rows[0].status) !== "approved",
+    district: String(prior.rows[0].district || ""),
+  });
   if (status === "approved") {
     void enqueueDistrictDigest({
       district: job.location.district,

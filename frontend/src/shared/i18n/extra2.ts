@@ -371,5 +371,11 @@ export const extra2 = {
     unreadMessages: "{count} unread messages",
     unreadMessagesOne: "1 unread message",
     newMessage: "New message",
+    photoShape: "Photo shape",
+    photoShapeHint: "Pick how photos look in the feed. All photos in this post use the same shape.",
+    shapeSquare: "Square 1:1",
+    shapePortrait: "Portrait 4:5",
+    shapeWide: "Wide 16:9",
+    shapeOriginal: "Original",
   },
 } as const;

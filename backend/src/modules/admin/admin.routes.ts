@@ -30,6 +30,7 @@ import {
 
 import { getIdPhotoFile, mapPress, pressIdDir } from "../press/press.service.js";
 import { assertAccountCanBeDeleted, deleteUserAccount } from "../auth/deleteAccount.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 
@@ -858,14 +859,19 @@ router.patch("/classifieds/:id/status", requireAuth, async (req: AuthRequest, re
   const parsed = classifiedStatusSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
   const id = String(req.params.id);
-  const before = await query(`SELECT id, title, status, posted_by FROM classifieds WHERE id = $1`, [
-    id,
-  ]);
+  const before = await query(
+    `SELECT id, title, status, posted_by, district FROM classifieds WHERE id = $1`,
+    [id],
+  );
   if (!before.rowCount) return res.status(404).json({ error: "Listing not found" });
   const result = await query(
     `UPDATE classifieds SET status = $2 WHERE id = $1 RETURNING *`,
     [id, parsed.data.status],
   );
+  await syncServiceFeedItem("classified", id, {
+    created: String(before.rows[0].status) !== "approved",
+    district: String(before.rows[0].district || ""),
+  });
   await writeAuditEvent({
     actorId: actor.id,
     action: "classified.status.set",
@@ -1120,9 +1126,16 @@ router.patch("/alerts/:id/hidden", requireAuth, async (req: AuthRequest, res) =>
   if (!actor) return;
   const hidden = Boolean(req.body?.hidden);
   const id = String(req.params.id);
-  const prior = await query(`SELECT id, title, hidden FROM local_alerts WHERE id = $1`, [id]);
+  const prior = await query(
+    `SELECT id, title, hidden, district FROM local_alerts WHERE id = $1`,
+    [id],
+  );
   if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
   await query(`UPDATE local_alerts SET hidden = $2 WHERE id = $1`, [id, hidden]);
+  await syncServiceFeedItem("alert", id, {
+    created: !hidden,
+    district: String(prior.rows[0].district || ""),
+  });
   await writeAuditEvent({
     actorId: actor.id,
     action: hidden ? "alert.hide" : "alert.unhide",
@@ -1139,9 +1152,10 @@ router.delete("/alerts/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const id = String(req.params.id);
-  const prior = await query(`SELECT id, title FROM local_alerts WHERE id = $1`, [id]);
+  const prior = await query(`SELECT id, title, district FROM local_alerts WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
   await query(`DELETE FROM local_alerts WHERE id = $1`, [id]);
+  await syncServiceFeedItem("alert", id, { district: String(prior.rows[0].district || "") });
   await writeAuditEvent({
     actorId: actor.id,
     action: "alert.delete",
@@ -1516,9 +1530,13 @@ router.patch("/events/:id/hidden", requireAuth, async (req: AuthRequest, res) =>
   if (!actor) return;
   const hidden = Boolean(req.body?.hidden);
   const id = String(req.params.id);
-  const prior = await query(`SELECT id, title, hidden FROM events WHERE id = $1`, [id]);
+  const prior = await query(`SELECT id, title, hidden, district FROM events WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
   await query(`UPDATE events SET hidden = $2 WHERE id = $1`, [id, hidden]);
+  await syncServiceFeedItem("event", id, {
+    created: !hidden,
+    district: String(prior.rows[0].district || ""),
+  });
   await writeAuditEvent({
     actorId: actor.id,
     action: hidden ? "event.hide" : "event.unhide",
@@ -1535,9 +1553,10 @@ router.delete("/events/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const id = String(req.params.id);
-  const prior = await query(`SELECT id, title FROM events WHERE id = $1`, [id]);
+  const prior = await query(`SELECT id, title, district FROM events WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
   await query(`DELETE FROM events WHERE id = $1`, [id]);
+  await syncServiceFeedItem("event", id, { district: String(prior.rows[0].district || "") });
   await writeAuditEvent({
     actorId: actor.id,
     action: "event.delete",

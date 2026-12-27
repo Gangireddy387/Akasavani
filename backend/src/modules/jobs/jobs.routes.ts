@@ -19,6 +19,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { enqueueDistrictDigest } from "../../shared/notifications/districtDigest.js";
 import { emitJobPending } from "../../shared/realtime/socket.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -139,6 +140,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       posterPhone: String(user.phone || ""),
     });
   } else if (job.status === "approved") {
+    await syncServiceFeedItem("job", id, { created: true });
     void enqueueDistrictDigest({
       district: job.location.district,
       kind: "job",

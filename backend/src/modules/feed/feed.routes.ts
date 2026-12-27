@@ -26,6 +26,13 @@ import { publicReadRateLimit } from "../../shared/middleware/rateLimit.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { canonicalizeUploadRef } from "../../shared/security/uploadPath.js";
 import { recordPostView, togglePostLike } from "./engagementWrites.js";
+import {
+  alertFeedItem,
+  civicFeedItem,
+  classifiedFeedItem,
+  eventFeedItem,
+  jobFeedItem,
+} from "./serviceFeedItems.js";
 import { canAccessPost, isCircleMember } from "../../shared/circles/membership.js";
 import { blockedUserIds, isBlockedEitherWay } from "../../shared/safety/blocks.js";
 import {
@@ -393,17 +400,6 @@ async function closeLiveJoinRequests(postId: string) {
   } catch {
     /* table may be missing until migrate */
   }
-}
-
-function mixInHref(module: "job" | "event" | "civic" | "alert" | "classified", id: string) {
-  const path: Record<typeof module, string> = {
-    job: "/app/jobs",
-    event: "/app/events",
-    civic: "/app/civic",
-    alert: "/app/alerts",
-    classified: "/app/classifieds",
-  };
-  return `${path[module]}?id=${encodeURIComponent(id)}`;
 }
 
 type MixOffsets = {
@@ -804,36 +800,12 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
       );
       if (!rankedPath && jobRows.rows.length === mixInLimit) mixinHasMore.j = true;
       for (const row of jobRows.rows) {
-        const job = mapJob(row);
         if (typeof q === "string" && q.trim()) {
+          const job = mapJob(row);
           const hay = `${job.title} ${job.company} ${job.description}`.toLowerCase();
           if (!hay.includes(q.trim().toLowerCase())) continue;
         }
-        posts.push({
-          id: `job:${job.id}`,
-          authorId: job.postedBy,
-          type: "job",
-          title: job.title,
-          body: [job.company, job.salary ? `Salary: ${job.salary}` : "", job.description]
-            .filter(Boolean)
-            .join("\n"),
-          mediaUrl: job.mediaUrl,
-          mediaUrls: job.mediaUrls,
-          location: job.location,
-          language: "en",
-          likes: [],
-          comments: [],
-          reportCount: 0,
-          verifiedLocal: true,
-          createdAt: job.createdAt,
-          author: { name: job.company },
-          likeCount: 0,
-          commentCount: 0,
-          likedByMe: false,
-          sourceModule: "job",
-          href: mixInHref("job", job.id),
-          salary: job.salary,
-        });
+        posts.push(jobFeedItem(row));
       }
     } catch {
       /* jobs.status may be missing on older DBs — skip mix-in */
@@ -857,35 +829,12 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     );
     if (!rankedPath && eventRows.rows.length === mixInLimit) mixinHasMore.e = true;
     for (const row of eventRows.rows) {
-      const event = mapEvent(row);
       if (typeof q === "string" && q.trim()) {
+        const event = mapEvent(row);
         const hay = `${event.title} ${event.venue} ${event.description}`.toLowerCase();
         if (!hay.includes(q.trim().toLowerCase())) continue;
       }
-      posts.push({
-        id: `event:${event.id}`,
-        authorId: event.organizerId,
-        type: "event",
-        title: event.title,
-        body: [`Venue: ${event.venue}`, event.description].join("\n"),
-        mediaUrl: event.mediaUrl,
-        mediaUrls: event.mediaUrls,
-        location: event.location,
-        language: "en",
-        likes: [],
-        comments: [],
-        reportCount: 0,
-        verifiedLocal: true,
-        createdAt: event.createdAt,
-        author: { name: "Local event" },
-        likeCount: 0,
-        commentCount: 0,
-        likedByMe: false,
-        sourceModule: "event",
-        href: mixInHref("event", event.id),
-        venue: event.venue,
-        startsAt: event.startsAt,
-      });
+      posts.push(eventFeedItem(row));
     }
   }
 
@@ -930,36 +879,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           const hay = `${title} ${body}`.toLowerCase();
           if (!hay.includes(q.trim().toLowerCase())) continue;
         }
-        posts.push({
-          id: `alert:${row.id}`,
-          authorId: row.author_id ? String(row.author_id) : "",
-          type: "alert",
-          title: `⚠ ${title}`,
-          body,
-          location: {
-            state: String(row.state),
-            district: String(row.district),
-            mandal: String(row.mandal || ""),
-            village: String(row.village || ""),
-          },
-          language: "en",
-          likes: [],
-          comments: [],
-          reportCount: 0,
-          verifiedLocal: Boolean(row.author_verified),
-          createdAt: toIsoTimestamp(row.created_at),
-          author: {
-            name: row.author_name ? String(row.author_name) : "Local alert",
-            verified: Boolean(row.author_verified),
-          },
-          likeCount: 0,
-          commentCount: 0,
-          likedByMe: false,
-          sourceModule: "alert",
-          href: mixInHref("alert", String(row.id)),
-          severity: String(row.severity || "info"),
-          alertKind: String(row.kind || "general"),
-        });
+        posts.push(alertFeedItem(row));
       }
     } catch {
       /* table may be missing until migrate */
@@ -1005,45 +925,7 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
           const hay = `${title} ${description}`.toLowerCase();
           if (!hay.includes(q.trim().toLowerCase())) continue;
         }
-        let mediaUrls: string[] = [];
-        try {
-          const raw = row.media_urls;
-          if (Array.isArray(raw)) mediaUrls = raw.map(String);
-          else if (typeof raw === "string") mediaUrls = JSON.parse(raw);
-        } catch {
-          mediaUrls = [];
-        }
-        posts.push({
-          id: `classified:${row.id}`,
-          authorId: row.posted_by ? String(row.posted_by) : "",
-          type: "classified",
-          title,
-          body: [row.price ? `₹ ${row.price}` : "", description].filter(Boolean).join("\n"),
-          mediaUrl: row.media_url ? String(row.media_url) : mediaUrls[0],
-          mediaUrls,
-          location: {
-            state: String(row.state),
-            district: String(row.district),
-            mandal: String(row.mandal || ""),
-            village: String(row.village || ""),
-          },
-          language: "en",
-          likes: [],
-          comments: [],
-          reportCount: 0,
-          verifiedLocal: Boolean(row.poster_verified),
-          createdAt: toIsoTimestamp(row.created_at),
-          author: {
-            name: row.poster_name ? String(row.poster_name) : "Classified",
-            verified: Boolean(row.poster_verified),
-          },
-          likeCount: 0,
-          commentCount: 0,
-          likedByMe: false,
-          sourceModule: "classified",
-          href: mixInHref("classified", String(row.id)),
-          salary: row.price ? String(row.price) : undefined,
-        });
+        posts.push(classifiedFeedItem(row));
       }
     } catch {
       /* table may be missing until migrate */
@@ -1065,35 +947,12 @@ router.get("/", optionalAuth, publicReadRateLimit, async (req: AuthRequest, res)
     );
     if (!rankedPath && civicRows.rows.length === mixInLimit) mixinHasMore.c = true;
     for (const row of civicRows.rows) {
-      const report = mapCivic(row);
       if (typeof q === "string" && q.trim()) {
+        const report = mapCivic(row);
         const hay = `${report.title} ${report.category} ${report.description}`.toLowerCase();
         if (!hay.includes(q.trim().toLowerCase())) continue;
       }
-      posts.push({
-        id: `civic:${report.id}`,
-        authorId: report.userId,
-        type: "civic",
-        title: report.title,
-        body: report.description,
-        mediaUrl: report.mediaUrl,
-        mediaUrls: report.mediaUrls,
-        location: report.location,
-        language: "en",
-        likes: [],
-        comments: [],
-        reportCount: 0,
-        verifiedLocal: false,
-        createdAt: report.createdAt,
-        author: { name: report.category },
-        likeCount: 0,
-        commentCount: 0,
-        likedByMe: false,
-        sourceModule: "civic",
-        href: mixInHref("civic", report.id),
-        civicStatus: report.status,
-        category: report.category,
-      });
+      posts.push(civicFeedItem(row));
     }
   }
 

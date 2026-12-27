@@ -373,4 +373,10 @@ export const extra2Te: Record<Extra2Keys, string> = {
   unreadMessages: "{count} చదవని సందేశాలు",
   unreadMessagesOne: "1 చదవని సందేశం",
   newMessage: "కొత్త సందేశం",
+  photoShape: "ఫోటో ఆకారం",
+  photoShapeHint: "ఫీడ్‌లో ఫోటోలు ఎలా కనిపించాలో ఎంచుకోండి. ఈ పోస్ట్‌లోని అన్ని ఫోటోలకు ఇదే ఆకారం.",
+  shapeSquare: "చతురస్రం 1:1",
+  shapePortrait: "నిలువు 4:5",
+  shapeWide: "వెడల్పు 16:9",
+  shapeOriginal: "అసలు",
 };

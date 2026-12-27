@@ -20,6 +20,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -168,6 +169,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 
   const row = await query(`SELECT * FROM events WHERE id = $1`, [id]);
   const [event] = await attachRsvp([mapEvent(row.rows[0])], req.userId);
+  await syncServiceFeedItem("event", id, { created: true });
   res.status(201).json({ event });
 });
 
@@ -215,6 +217,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
   );
   const row = await query(`SELECT * FROM events WHERE id = $1`, [id]);
   const [event] = await attachRsvp([mapEvent(row.rows[0])], req.userId);
+  await syncServiceFeedItem("event", id);
   res.json({ event });
 });
 
@@ -228,6 +231,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({ error: "You can only delete your own events" });
   }
   await query(`DELETE FROM events WHERE id = $1`, [id]);
+  await syncServiceFeedItem("event", id, { district: String(existing.rows[0].district || "") });
   await writeAuditEvent({
     actorId: actor.id,
     action: "event.delete",

@@ -18,6 +18,7 @@ import {
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -217,6 +218,9 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
      WHERE c.id = $1`,
     [id],
   );
+  if (status === "approved") {
+    await syncServiceFeedItem("classified", id, { created: true });
+  }
   res.status(201).json({ classified: mapClassified(row.rows[0]) });
 });
 
@@ -304,6 +308,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
      WHERE c.id = $1`,
     [id],
   );
+  await syncServiceFeedItem("classified", id, { district: String(row.district || "") });
   res.json({ classified: mapClassified(updated.rows[0]) });
 });
 
@@ -319,6 +324,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
     return res.status(403).json({ error: "You can only delete your own listings" });
   }
   await query(`DELETE FROM classifieds WHERE id = $1`, [id]);
+  await syncServiceFeedItem("classified", id, { district: String(row.district || "") });
   await writeAuditEvent({
     actorId: req.userId,
     action: "classified.delete",

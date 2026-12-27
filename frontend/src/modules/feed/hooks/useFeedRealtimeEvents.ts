@@ -1,9 +1,11 @@
-import { useEffect, type MutableRefObject } from "react";
+import { useEffect, useRef, type MutableRefObject } from "react";
 import type { LiveJoinRequest, LiveSession, Post } from "@/shared/services/api-client";
 import { dedupePostsById } from "../utils/feedHelpers";
 
 type Options = {
   userId?: string;
+  /** When set, local-service items (jobs, events, …) from other districts are skipped. */
+  district?: string | null;
   onAirPostIdRef: MutableRefObject<string | null>;
   setPosts: React.Dispatch<React.SetStateAction<Post[]>>;
   setJoinRequests: React.Dispatch<React.SetStateAction<LiveJoinRequest[]>>;
@@ -14,6 +16,7 @@ type Options = {
 
 export function useFeedRealtimeEvents({
   userId,
+  district,
   onAirPostIdRef,
   setPosts,
   setJoinRequests,
@@ -21,7 +24,15 @@ export function useFeedRealtimeEvents({
   setScheduleStatus,
   scrollFeedToStart,
 }: Options) {
+  const districtRef = useRef(district);
+  districtRef.current = district;
+
   useEffect(() => {
+    function outsideDistrict(post: Post) {
+      const want = districtRef.current?.trim().toLowerCase();
+      if (!want || !post.id.includes(":")) return false;
+      return (post.location?.district || "").trim().toLowerCase() !== want;
+    }
     function onLiveStatus(e: Event) {
       const session = (e as CustomEvent<LiveSession>).detail;
       if (!session?.id) return;
@@ -94,7 +105,7 @@ export function useFeedRealtimeEvents({
     }
     function onPostCreated(e: Event) {
       const post = (e as CustomEvent<Post>).detail;
-      if (!post?.id) return;
+      if (!post?.id || outsideDistrict(post)) return;
       setPosts((prev) =>
         dedupePostsById([{ ...post, sourceModule: post.sourceModule || "post" }, ...prev]),
       );
@@ -107,7 +118,9 @@ export function useFeedRealtimeEvents({
       if (!post?.id) return;
       setPosts((prev) => {
         const exists = prev.some((p) => p.id === post.id);
-        if (!exists) return dedupePostsById([post, ...prev]);
+        if (!exists) {
+          return outsideDistrict(post) ? prev : dedupePostsById([post, ...prev]);
+        }
         return prev.map((p) => (p.id === post.id ? { ...p, ...post } : p));
       });
     }

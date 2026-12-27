@@ -530,6 +530,7 @@ export default function FeedPage() {
 
   useFeedRealtimeEvents({
     userId: user?.id,
+    district: scope === "district" ? user?.location.district : null,
     onAirPostIdRef,
     setPosts,
     setJoinRequests,

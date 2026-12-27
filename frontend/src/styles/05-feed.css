@@ -1182,8 +1182,25 @@
   width: 100%;
   height: 100%;
   max-width: none;
+  object-fit: contain;
+  object-position: center;
+}
+
+/* Blurred fill behind a contained photo so portrait/odd shapes never crop or letterbox in black */
+.w2-photo-backdrop,
+.w2-cover > img.w2-photo-backdrop,
+.w2-media-cell > img.w2-photo-backdrop {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
   object-fit: cover;
   object-position: center;
+  filter: blur(18px) saturate(1.15) brightness(0.72);
+  transform: scale(1.18);
+  pointer-events: none;
 }
 
 .w2-cover.has-photo::after,
@@ -2452,6 +2469,99 @@
   margin-top: 0.45rem;
 }
 
+/* Post photo shape (1:1, 4:5, 16:9, original) */
+.media-shape-picker {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0.55rem;
+}
+
+.media-shape-label {
+  font-size: 0.72rem;
+  font-weight: 750;
+  color: var(--text-muted);
+}
+
+.media-shape-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.media-shape-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.15rem;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.media-shape-btn:hover {
+  border-color: var(--sky-deep);
+  color: var(--text);
+}
+
+.media-shape-btn.is-active {
+  background: var(--sky-deep);
+  border-color: var(--sky-deep);
+  color: #fff;
+}
+
+.media-shape-icon {
+  display: inline-block;
+  flex: none;
+  border: 1.6px solid currentColor;
+  border-radius: 2px;
+}
+
+.media-shape-icon.is-square {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.media-shape-icon.is-portrait {
+  width: 0.66rem;
+  height: 0.84rem;
+}
+
+.media-shape-icon.is-wide {
+  width: 0.98rem;
+  height: 0.56rem;
+}
+
+.media-shape-icon.is-original {
+  width: 0.86rem;
+  height: 0.7rem;
+  border-style: dashed;
+}
+
+.media-shape-hint {
+  font-size: 0.68rem;
+  color: var(--text-soft);
+}
+
+.media-cover--adjust.is-shaped {
+  --adjust-h: 12rem;
+  width: min(100%, calc(var(--adjust-h) * var(--shape-r, 1.6)));
+  max-height: none;
+  aspect-ratio: var(--shape-r, 1.6);
+  margin-inline: auto;
+}
+
+.media-cover--adjust.is-original {
+  height: 12rem;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
 .media-upload-drop {
   display: flex;
   flex-direction: column;
@@ -2608,6 +2718,11 @@ article > .story-media-bleed + .story-body {
   object-position: center;
 }
 
+.w2-media--1 .w2-media-cell > img:not(.w2-photo-backdrop) {
+  position: relative;
+  object-fit: contain;
+}
+
 .w2-media-more {
   position: absolute;
   inset: 0;
@@ -2754,6 +2869,17 @@ article > .story-media-bleed + .story-body {
   .feed-shell .w2-live-stage {
     height: auto;
     min-height: 30rem;
+  }
+}
+
+/* Cover follows the post's photo shape on web / tablet grid */
+@media (min-width: 768px) {
+  .feed-shell .w2-cover.is-shape-square {
+    aspect-ratio: 1 / 1;
+  }
+
+  .feed-shell .w2-cover.is-shape-portrait {
+    aspect-ratio: 4 / 5;
   }
 }
 

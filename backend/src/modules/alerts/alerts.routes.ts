@@ -20,6 +20,7 @@ import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socke
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -169,6 +170,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   );
   const alert = mapAlert(row.rows[0]);
   emitLocalAlert(alert);
+  await syncServiceFeedItem("alert", id, { created: true });
 
   const district = String(user.district);
   if (alert.severity === "urgent") {
@@ -238,6 +240,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
      WHERE a.id = $1`,
     [id],
   );
+  await syncServiceFeedItem("alert", id);
   res.json({ alert: mapAlert(updated.rows[0]) });
 });
 
@@ -253,6 +256,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   }
 
   await query(`DELETE FROM local_alerts WHERE id = $1`, [id]);
+  await syncServiceFeedItem("alert", id, { district: String(existing.rows[0].district || "") });
   await writeAuditEvent({
     actorId: actor.id,
     action: "alert.delete",

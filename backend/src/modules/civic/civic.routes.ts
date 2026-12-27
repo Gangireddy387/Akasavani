@@ -18,6 +18,7 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
+import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -173,6 +174,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   );
 
   const row = await loadReportRow(id);
+  await syncServiceFeedItem("civic", id, { created: true });
   res.status(201).json({ report: mapCivic(row!) });
 });
 
@@ -296,6 +298,7 @@ router.patch("/:id/status", requireAuth, async (req: AuthRequest, res) => {
   }
 
   const row = await loadReportRow(id);
+  await syncServiceFeedItem("civic", id);
   res.json({ report: mapCivic(row!), updates: await listUpdates(id) });
 });
 

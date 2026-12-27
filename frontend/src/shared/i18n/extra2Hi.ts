@@ -373,4 +373,10 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   unreadMessages: "{count} बिना पढ़े संदेश",
   unreadMessagesOne: "1 बिना पढ़ा संदेश",
   newMessage: "नया संदेश",
+  photoShape: "फ़ोटो का आकार",
+  photoShapeHint: "चुनें कि फ़ीड में फ़ोटो कैसी दिखें। इस पोस्ट की सभी फ़ोटो एक ही आकार में होंगी।",
+  shapeSquare: "वर्ग 1:1",
+  shapePortrait: "लंबवत 4:5",
+  shapeWide: "चौड़ा 16:9",
+  shapeOriginal: "मूल",
 };
