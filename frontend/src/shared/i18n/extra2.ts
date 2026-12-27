@@ -377,5 +377,12 @@ export const extra2 = {
     shapePortrait: "Portrait 4:5",
     shapeWide: "Wide 16:9",
     shapeOriginal: "Original",
+    viewPhoto: "View photo",
+    viewPhotoN: "View photo {n}",
+    photoViewer: "Photo viewer",
+    previousPhoto: "Previous photo",
+    nextPhoto: "Next photo",
+    photoCount: "{n} of {total}",
+    photoViewerHint: "Double-tap to zoom · swipe for more",
   },
 } as const;

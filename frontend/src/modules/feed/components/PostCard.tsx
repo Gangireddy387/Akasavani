@@ -11,7 +11,15 @@ import type { Locale } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
-import { Banner, Button, Chip, ConfirmDialog, MediaGallery, Select } from "@/shared/components/ui";
+import {
+  Banner,
+  Button,
+  Chip,
+  ConfirmDialog,
+  MediaGallery,
+  PhotoViewer,
+  Select,
+} from "@/shared/components/ui";
 import { SafeImage } from "@/shared/components/ui/SafeImage";
 import { usePhotoShape } from "../utils/photoShape";
 import {
@@ -140,6 +148,7 @@ export function PostCard({
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("spam");
   const [tipOpen, setTipOpen] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
 
   const likeCount = post.likeCount ?? post.likes?.length ?? 0;
   const commentCount = post.commentCount ?? post.comments?.length ?? 0;
@@ -591,6 +600,16 @@ export function PostCard({
     />
   );
 
+  const photoViewer = (
+    <PhotoViewer
+      urls={videoSrc ? [] : mediaList}
+      index={viewerIndex}
+      onIndexChange={setViewerIndex}
+      onClose={() => setViewerIndex(null)}
+      caption={post.title}
+    />
+  );
+
   const reportDialog = (
     <ConfirmDialog
       open={reportOpen}
@@ -841,6 +860,12 @@ export function PostCard({
                 className="w2-cover-photo"
                 sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
               />
+              <button
+                type="button"
+                className="w2-photo-open"
+                onClick={() => setViewerIndex(0)}
+                aria-label={t(locale, "viewPhoto")}
+              />
             </>
           ) : null}
           {videoSrc && (
@@ -854,7 +879,7 @@ export function PostCard({
           )}
           {mediaList.length > 1 && !videoSrc && (
             <div className="w2-cover-mosaic">
-              <MediaGallery urls={mediaList} />
+              <MediaGallery urls={mediaList} onOpen={setViewerIndex} />
             </div>
           )}
           <div className="w2-cover-top">
@@ -1004,6 +1029,7 @@ export function PostCard({
         </footer>
         {deleteConfirm}
         {reportDialog}
+        {photoViewer}
         {tipOpen && post.author?.upiVpa ? (
           <TipAuthorSheet
             locale={locale}
@@ -1081,7 +1107,7 @@ export function PostCard({
       )}
       {!videoSrc && mediaList.length > 0 && (
         <div className="mt-3">
-          <MediaGallery urls={mediaList} />
+          <MediaGallery urls={mediaList} onOpen={setViewerIndex} />
         </div>
       )}
 
@@ -1103,6 +1129,7 @@ export function PostCard({
       {status && <p className="meta mt-2">{status}</p>}
       {deleteConfirm}
       {reportDialog}
+      {photoViewer}
       {tipOpen && post.author?.upiVpa ? (
         <TipAuthorSheet
           locale={locale}

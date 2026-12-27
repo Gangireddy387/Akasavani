@@ -21,5 +21,6 @@ export {
   ImageUploadField,
   MediaGallery,
 } from "./ImageUploadField";
+export { PhotoViewer } from "./PhotoViewer";
 export { ProfilePhotoEditor } from "./ProfilePhotoEditor";
 export { AppearancePicker } from "./AppearancePicker";

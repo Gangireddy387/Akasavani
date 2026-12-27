@@ -379,4 +379,11 @@ export const extra2Te: Record<Extra2Keys, string> = {
   shapePortrait: "నిలువు 4:5",
   shapeWide: "వెడల్పు 16:9",
   shapeOriginal: "అసలు",
+  viewPhoto: "ఫోటో చూడండి",
+  viewPhotoN: "ఫోటో {n} చూడండి",
+  photoViewer: "ఫోటో వ్యూయర్",
+  previousPhoto: "మునుపటి ఫోటో",
+  nextPhoto: "తదుపరి ఫోటో",
+  photoCount: "{total}లో {n}",
+  photoViewerHint: "జూమ్ కోసం రెండుసార్లు నొక్కండి · మరిన్నింటికి స్వైప్ చేయండి",
 };

@@ -379,4 +379,11 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   shapePortrait: "लंबवत 4:5",
   shapeWide: "चौड़ा 16:9",
   shapeOriginal: "मूल",
+  viewPhoto: "फ़ोटो देखें",
+  viewPhotoN: "फ़ोटो {n} देखें",
+  photoViewer: "फ़ोटो व्यूअर",
+  previousPhoto: "पिछली फ़ोटो",
+  nextPhoto: "अगली फ़ोटो",
+  photoCount: "{total} में से {n}",
+  photoViewerHint: "ज़ूम के लिए दो बार टैप करें · और देखने के लिए स्वाइप करें",
 };

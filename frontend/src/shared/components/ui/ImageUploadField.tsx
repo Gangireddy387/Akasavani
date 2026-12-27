@@ -54,9 +54,12 @@ function frameKey(item: DraftImage, shape: PhotoShape) {
 export function MediaGallery({
   urls,
   className = "",
+  onOpen,
 }: {
   urls?: string[] | null;
   className?: string;
+  /** When set, each photo becomes a button that opens the full-screen viewer. */
+  onOpen?: (index: number) => void;
 }) {
   const { locale } = useAuth();
   const list = (urls || []).filter(Boolean);
@@ -74,29 +77,47 @@ export function MediaGallery({
         total === 1 ? `1 ${t(locale, "photo")}` : `${total} ${t(locale, "photos")}`
       }
     >
-      {shown.map((url, i) => (
-        <div key={`${url}-${i}`} className={`w2-media-cell w2-media-cell--${i}`}>
-          {layout === 1 ? (
+      {shown.map((url, i) => {
+        const content = (
+          <>
+            {layout === 1 ? (
+              <SafeImage
+                src={url}
+                alt=""
+                fill
+                className="w2-photo-backdrop"
+                sizes="(max-width:768px) 100vw, 33vw"
+              />
+            ) : null}
             <SafeImage
               src={url}
               alt=""
               fill
-              className="w2-photo-backdrop"
+              className="object-cover"
               sizes="(max-width:768px) 100vw, 33vw"
             />
-          ) : null}
-          <SafeImage
-            src={url}
-            alt=""
-            fill
-            className="object-cover"
-            sizes="(max-width:768px) 100vw, 33vw"
-          />
-          {extra > 0 && i === shown.length - 1 && (
-            <span className="w2-media-more">+{extra}</span>
-          )}
-        </div>
-      ))}
+            {extra > 0 && i === shown.length - 1 && (
+              <span className="w2-media-more">+{extra}</span>
+            )}
+          </>
+        );
+        const cellClass = `w2-media-cell w2-media-cell--${i}`;
+        return onOpen ? (
+          <button
+            key={`${url}-${i}`}
+            type="button"
+            className={`${cellClass} is-openable`}
+            onClick={() => onOpen(i)}
+            aria-label={tf(locale, "viewPhotoN", { n: i + 1 })}
+          >
+            {content}
+          </button>
+        ) : (
+          <div key={`${url}-${i}`} className={cellClass}>
+            {content}
+          </div>
+        );
+      })}
     </div>
   );
 }
