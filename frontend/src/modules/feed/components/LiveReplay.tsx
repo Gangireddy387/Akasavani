@@ -3,8 +3,9 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
+import { SafeImage } from "@/shared/components/ui/SafeImage";
 
-export function LiveReplay({ src }: { src: string }) {
+export function LiveReplay({ src, poster }: { src: string; poster?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -19,12 +20,16 @@ export function LiveReplay({ src }: { src: string }) {
 
   return (
     <>
+      {poster && (
+        <SafeImage src={poster} alt="" fill className="w2-photo-backdrop" sizes="100vw" />
+      )}
       <video
         ref={ref}
         className="w2-cover-video"
         src={src}
+        poster={poster || undefined}
         playsInline
-        preload="metadata"
+        preload={poster ? "none" : "metadata"}
         muted={muted}
         onClick={togglePlay}
         onPlay={() => setPlaying(true)}

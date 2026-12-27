@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "./Button";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
@@ -27,9 +28,11 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const { locale } = useAuth();
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  // Portaled so contained feed slides (content-visibility) can't trap the fixed sheet
+  const host = document.querySelector<HTMLElement>(".app-shell") ?? document.body;
+  return createPortal(
     <div className="confirm-sheet" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
       <button type="button" className="confirm-backdrop" aria-label={t(locale, "close")} onClick={onCancel} />
       <div className="confirm-panel glass">
@@ -52,6 +55,7 @@ export function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }

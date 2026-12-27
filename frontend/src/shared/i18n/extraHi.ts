@@ -272,7 +272,7 @@ export const extraHi: Record<ExtraKeys, string> = {
   requestSentAdmin: "अनुरोध एडमिन को भेजा गया।",
   couldNotSendRequest: "अनुरोध नहीं भेज सके",
   choosePhotoType: "फ़ोटो चुनें (PNG, JPEG, या WebP)।",
-  chooseVideoType: "वीडियो चुनें (MP4 या WebM)।",
+  chooseVideoType: "वीडियो चुनें (MP4, MOV या WebM)।",
   fileTooLarge48: "फ़ाइल बहुत बड़ी है (अधिकतम 48MB)।",
   cameraUnavailable: "HTTP पर यह फ़ोन कैमरा नहीं खोल सकता। HTTPS साइट खोलें, फिर कैमरा और माइक अनुमति दें।",
   allowCameraMicSite: "इस साइट के लिए कैमरा और माइक अनुमति दें, फिर फिर से कैमरा खोलें।",

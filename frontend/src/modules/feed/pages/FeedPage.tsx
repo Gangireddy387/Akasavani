@@ -2,9 +2,10 @@
 
 import "@/styles/05-feed.css";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { PostCard } from "../components/PostCard";
+import { captureCoverFrame } from "../utils/videoFrames";
 import { FeedComposeSheet } from "../components/FeedComposeSheet";
 import { FeedLiveSheet, type LivePhase } from "../components/FeedLiveSheet";
 import { useFeedRealtimeEvents } from "../hooks/useFeedRealtimeEvents";
@@ -64,6 +65,13 @@ function liveClipFile(blob: Blob, mimeType: string) {
   return new File([blob], `live-${Date.now()}.${mp4 ? "mp4" : "webm"}`, { type });
 }
 
+const VIDEO_EXT_MIME: Record<string, string> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  webm: "video/webm",
+};
+
 export default function FeedPage() {
   const { token, user, locale } = useAuth();
   const [posts, setPosts] = useState<Post[]>([]);
@@ -74,6 +82,7 @@ export default function FeedPage() {
   const [mode, setMode] = useState<ComposeMode>("update");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState("");
+  const [videoPoster, setVideoPoster] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [photoUploadReset, setPhotoUploadReset] = useState(0);
   const [scope, setScope] = useState<FeedScope>("district");
@@ -127,6 +136,19 @@ export default function FeedPage() {
     () => filterFeedPosts(posts, contentPrefs),
     [posts, contentPrefs],
   );
+
+  // Stable so memoized cards skip re-render while the feed scrolls
+  const handlePostChange = useCallback((next: Post) => {
+    setPosts((prev) => prev.map((p) => (p.id === next.id ? next : p)));
+  }, []);
+  const handlePostDelete = useCallback((postId: string) => {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+  }, []);
+  const handleFollowChange = useCallback((authorId: string, following: boolean) => {
+    setPosts((prev) =>
+      prev.map((p) => (p.authorId === authorId ? { ...p, followedByMe: following } : p)),
+    );
+  }, []);
 
   const { feedIndex, setFeedIndex, goSlide, scrollFeedToStart } = useFeedSwipe({
     feedRef,
@@ -407,11 +429,12 @@ export default function FeedPage() {
   useEffect(() => {
     const upcoming = visiblePosts.slice(feedIndex + 1, feedIndex + 3);
     for (const post of upcoming) {
-      const urls = post.mediaUrls?.length
+      const media = post.mediaUrls?.length
         ? post.mediaUrls
         : post.mediaUrl
           ? [post.mediaUrl]
           : [];
+      const urls = post.posterUrl ? [post.posterUrl, ...media] : media;
       for (const url of urls.slice(0, 2)) {
         const src = resolveMediaUrl(url);
         if (!src || src.startsWith("blob:") || src.startsWith("data:")) continue;
@@ -576,10 +599,22 @@ export default function FeedPage() {
     }
   }
 
+  /** A missing cover never blocks publishing; the feed falls back to the first frame. */
+  async function uploadPoster(dataUrl: string | null) {
+    if (!token || !dataUrl) return undefined;
+    try {
+      const uploaded = await api.uploadImage(token, dataUrl, `poster-${Date.now()}`);
+      return uploaded.url;
+    } catch {
+      return undefined;
+    }
+  }
+
   function clearMediaPreview() {
     if (mediaPreview) URL.revokeObjectURL(mediaPreview);
     setMediaPreview("");
     setMediaFile(null);
+    setVideoPoster("");
     setPhotoUrls([]);
     setPhotoUploadReset((n) => n + 1);
   }
@@ -736,15 +771,22 @@ export default function FeedPage() {
     }
   }
 
-  function onPickFile(file: File | null, kind: "photo" | "video") {
-    if (!file) return;
+  function onPickFile(picked: File | null, kind: "photo" | "video") {
+    if (!picked) return;
+    let file = picked;
     if (kind === "photo" && !file.type.startsWith("image/")) {
       setError(t(locale, "choosePhotoType"));
       return;
     }
     if (kind === "video" && !file.type.startsWith("video/")) {
-      setError(t(locale, "chooseVideoType"));
-      return;
+      // Some Android gallery / file apps hand over videos with an empty type
+      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      const mime = VIDEO_EXT_MIME[ext];
+      if (!mime) {
+        setError(t(locale, "chooseVideoType"));
+        return;
+      }
+      file = new File([file], file.name, { type: mime, lastModified: file.lastModified });
     }
     if (file.size > 48 * 1024 * 1024) {
       setError(t(locale, "fileTooLarge48"));
@@ -966,6 +1008,9 @@ export default function FeedPage() {
           ? liveClipFile(clipFile, clipFile.type || "video/webm")
           : clipFile;
       const uploaded = await api.uploadMedia(token, uploadFile);
+      const clipSrc = URL.createObjectURL(uploadFile);
+      const posterUrl = await uploadPoster(await captureCoverFrame(clipSrc));
+      URL.revokeObjectURL(clipSrc);
       if (activeSessionId) {
         try {
           const { session } = await api.startLiveSession(token, activeSessionId, uploaded.url);
@@ -976,6 +1021,7 @@ export default function FeedPage() {
       }
       const { post } = await api.updatePostMedia(token, postId, {
         mediaUrl: uploaded.url,
+        ...(posterUrl ? { posterUrl } : {}),
         title: title.trim() || undefined,
         body: body.trim() || undefined,
       });
@@ -1054,6 +1100,7 @@ export default function FeedPage() {
       await getDeviceLocation().catch(() => null);
       let mediaUrl: string | undefined;
       let mediaUrls: string[] | undefined;
+      let posterUrl: string | undefined;
       if (mode === "photo" && photoUrls.length) {
         mediaUrls = [];
         for (let i = 0; i < photoUrls.length; i++) {
@@ -1068,6 +1115,9 @@ export default function FeedPage() {
       } else if (mediaFile) {
         const uploaded = await api.uploadMedia(token, mediaFile);
         mediaUrl = uploaded.url;
+        posterUrl = await uploadPoster(
+          videoPoster || (mediaPreview ? await captureCoverFrame(mediaPreview) : null),
+        );
       }
 
       const postType =
@@ -1113,6 +1163,7 @@ export default function FeedPage() {
         language: locale,
         mediaUrl,
         ...(mediaUrls?.length ? { mediaUrls } : {}),
+        ...(posterUrl ? { posterUrl } : {}),
       });
       setPosts((prev) => dedupePostsById([post, ...prev.filter((p) => p.id !== post.id)]));
       closeCompose();
@@ -1287,19 +1338,9 @@ export default function FeedPage() {
               variant="story"
               feedPosition={index + 1}
               feedTotal={feedTotal}
-              onChange={(next) =>
-                setPosts((prev) => prev.map((p) => (p.id === next.id ? next : p)))
-              }
-              onDelete={(postId) =>
-                setPosts((prev) => prev.filter((p) => p.id !== postId))
-              }
-              onFollowChange={(authorId, following) =>
-                setPosts((prev) =>
-                  prev.map((p) =>
-                    p.authorId === authorId ? { ...p, followedByMe: following } : p,
-                  ),
-                )
-              }
+              onChange={handlePostChange}
+              onDelete={handlePostDelete}
+              onFollowChange={handleFollowChange}
             />
           </div>
         ))}
@@ -1416,6 +1457,8 @@ export default function FeedPage() {
           mediaFile={mediaFile}
           mediaPreview={mediaPreview}
           onPickVideo={(file) => onPickFile(file, "video")}
+          videoPoster={videoPoster}
+          onVideoPosterChange={setVideoPoster}
           needsSchedule={needsSchedule}
           activeSessionId={activeSessionId}
           politician={politician}

@@ -224,6 +224,9 @@
   align-items: stretch;
   box-sizing: border-box;
   padding: 0.5rem;
+  /* Skip layout/paint for off-screen cards; fixed sheets inside cards must portal out */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28rem;
 }
 
 .feed-swipe-nav {
@@ -330,6 +333,11 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.w2-live-card .w2-cover-video:not(.w2-live-video) {
+  object-fit: contain;
+  background: transparent;
 }
 
 .w2-live-play {
@@ -1213,17 +1221,23 @@
   background: linear-gradient(180deg, rgba(8, 20, 24, 0.18), rgba(8, 20, 24, 0.62));
 }
 
+/* Keep video in its original colours; only a light fade so top badges stay readable */
+.w2-cover.has-video::after {
+  background: linear-gradient(180deg, rgba(8, 20, 24, 0.34), transparent 26%);
+}
+
 .w2-cover.has-video {
   background: #0b1214;
 }
 
+/* Posted videos are never cropped; letterbox space shows the blurred cover frame */
 .w2-cover-video,
 .w2-card-video {
   display: block;
   width: 100%;
   height: 100%;
   max-width: none;
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
   background: #0b1214;
 }
@@ -1231,6 +1245,7 @@
 .w2-cover-video {
   position: absolute;
   inset: 0;
+  background: transparent;
 }
 
 .w2-card-video {
@@ -2094,13 +2109,192 @@
   gap: 0.55rem;
 }
 
+.compose-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.compose-video-hint {
+  margin: -0.2rem 0 0;
+  font-size: 0.7rem;
+  color: var(--text-soft);
+}
+
+/* Desktop browsers ignore `capture`, so the record button would just repeat the gallery picker */
+@media (hover: hover) and (pointer: fine) {
+  .compose-record-btn {
+    display: none;
+  }
+}
+
 .compose-media-preview {
   width: 100%;
   max-height: 220px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: var(--radius-md);
   border: 1px solid var(--outline);
   background: var(--inverse-surface);
+}
+
+/* Video thumbnail (cover frame) picker */
+.video-thumb-picker {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.7rem;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface) 92%, var(--primary) 8%);
+}
+
+.video-thumb-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.video-thumb-current {
+  position: relative;
+  flex: 0 0 auto;
+  width: 7.5rem;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 0.6rem;
+  background: var(--inverse-surface);
+}
+
+.video-thumb-current img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.video-thumb-badge {
+  position: absolute;
+  left: 0.3rem;
+  bottom: 0.3rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px !important;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.video-thumb-placeholder {
+  position: absolute;
+  inset: 0;
+}
+
+.video-thumb-placeholder.is-loading,
+.video-thumb-frame.is-placeholder {
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--outline) 70%, transparent) 30%,
+    color-mix(in srgb, var(--surface) 80%, transparent) 50%,
+    color-mix(in srgb, var(--outline) 70%, transparent) 70%
+  );
+  background-size: 220% 100%;
+  animation: videoThumbShimmer 1.2s linear infinite;
+}
+
+@keyframes videoThumbShimmer {
+  to {
+    background-position: -120% 0;
+  }
+}
+
+.video-thumb-copy {
+  min-width: 0;
+}
+
+.video-thumb-title {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+
+.video-thumb-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--text-soft);
+}
+
+.video-thumb-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.video-thumb-frame {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: 0.45rem;
+  background: var(--inverse-surface);
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.video-thumb-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.video-thumb-frame:hover:not(.is-placeholder) {
+  transform: translateY(-1px);
+}
+
+.video-thumb-frame.is-selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.video-thumb-frame:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.video-thumb-scrub {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.video-thumb-scrub-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.video-thumb-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.video-thumb-scrub input[type="range"] {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+@media (max-width: 420px) {
+  .video-thumb-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .compose-media-preview.is-live,

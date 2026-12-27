@@ -272,7 +272,7 @@ export const extraTe: Record<ExtraKeys, string> = {
   requestSentAdmin: "అభ్యర్థన అడ్మిన్‌కు పంపబడింది.",
   couldNotSendRequest: "అభ్యర్థన పంపలేకపోయాం",
   choosePhotoType: "ఫోటో ఎంచుకోండి (PNG, JPEG, లేదా WebP).",
-  chooseVideoType: "వీడియో ఎంచుకోండి (MP4 లేదా WebM).",
+  chooseVideoType: "వీడియో ఎంచుకోండి (MP4, MOV లేదా WebM).",
   fileTooLarge48: "ఫైల్ చాలా పెద్దది (గరిష్టం 48MB).",
   cameraUnavailable: "HTTPలో ఈ ఫోన్ కెమెరా తెరవదు. HTTPS సైట్ తెరిచి, కెమెరా మరియు మైక్ అనుమతించండి.",
   allowCameraMicSite: "ఈ సైట్‌కు కెమెరా & మైక్ అనుమతించండి, తర్వాత మళ్లీ కెమెరా తెరవండి.",

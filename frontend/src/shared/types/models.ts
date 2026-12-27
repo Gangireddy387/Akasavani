@@ -77,6 +77,7 @@ export interface Post {
   body: string;
   mediaUrl?: string;
   mediaUrls?: string[];
+  posterUrl?: string;
   location: Location;
   language: Locale;
   likes: string[];

@@ -455,6 +455,7 @@ export const api = {
       language?: string;
       mediaUrl?: string;
       mediaUrls?: string[];
+      posterUrl?: string;
       circleId?: string;
     },
   ) =>
@@ -467,7 +468,7 @@ export const api = {
   updatePostMedia: (
     token: string,
     id: string,
-    body: { mediaUrl: string; title?: string; body?: string },
+    body: { mediaUrl: string; posterUrl?: string; title?: string; body?: string },
   ) =>
     request<{ post: Post }>(`/posts/${id}/media`, {
       method: "PATCH",

@@ -270,7 +270,7 @@ export const extra = {
     requestSentAdmin: "Request sent to admin.",
     couldNotSendRequest: "Could not send request",
     choosePhotoType: "Choose a photo (PNG, JPEG, or WebP).",
-    chooseVideoType: "Choose a video (MP4 or WebM).",
+    chooseVideoType: "Choose a video (MP4, MOV or WebM).",
     fileTooLarge48: "File too large (max 48MB).",
     cameraUnavailable: "This phone cannot open the camera on HTTP. Use the HTTPS site, then allow camera and mic.",
     allowCameraMicSite: "Allow camera & mic for this site, then tap Open camera again.",

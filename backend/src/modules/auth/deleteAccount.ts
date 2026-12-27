@@ -13,6 +13,7 @@ const MEDIA_QUERIES = [
   `SELECT avatar AS url FROM users WHERE id = $1`,
   `SELECT media_url AS url FROM posts WHERE author_id = $1`,
   `SELECT jsonb_array_elements_text(COALESCE(media_urls, '[]'::jsonb)) AS url FROM posts WHERE author_id = $1`,
+  `SELECT poster_url AS url FROM posts WHERE author_id = $1`,
   `SELECT media_url AS url FROM jobs WHERE posted_by = $1`,
   `SELECT jsonb_array_elements_text(COALESCE(media_urls, '[]'::jsonb)) AS url FROM jobs WHERE posted_by = $1`,
   `SELECT media_url AS url FROM events WHERE organizer_id = $1`,

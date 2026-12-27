@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, TextField } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
@@ -68,7 +69,10 @@ export function TipAuthorSheet({
     onStatus(t(locale, "openingUpi"));
   }
 
-  return (
+  if (typeof document === "undefined") return null;
+  // Portaled so contained feed slides (content-visibility) can't trap the fixed sheet
+  const host = document.querySelector<HTMLElement>(".app-shell") ?? document.body;
+  return createPortal(
     <div className="compose-sheet" role="dialog" aria-modal="true" aria-labelledby="tip-sheet-title">
       <button type="button" className="compose-backdrop" aria-label={t(locale, "close")} onClick={onClose} />
       <div className="compose-panel glass tip-sheet">
@@ -131,6 +135,7 @@ export function TipAuthorSheet({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }

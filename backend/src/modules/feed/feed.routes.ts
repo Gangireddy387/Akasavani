@@ -1201,6 +1201,7 @@ const createSchema = z.object({
   circleId: z.string().optional(),
   mediaUrl: mediaPath.optional(),
   mediaUrls: z.array(mediaPath).max(6).optional(),
+  posterUrl: mediaPath.optional(),
   language: z.enum(["en", "te", "hi"]).default("en"),
 });
 
@@ -1258,11 +1259,12 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 
   const id = nanoid();
   const verifiedLocal = shouldMarkVerifiedLocal(user);
+  const posterUrl = primaryMedia ? parsed.data.posterUrl || null : null;
 
   await query(
     `INSERT INTO posts
-      (id, author_id, circle_id, type, title, body, media_url, media_urls, state, district, mandal, village, language, verified_local)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14)`,
+      (id, author_id, circle_id, type, title, body, media_url, media_urls, state, district, mandal, village, language, verified_local, poster_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15)`,
     [
       id,
       user.id,
@@ -1278,6 +1280,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       user.village,
       parsed.data.language,
       verifiedLocal,
+      posterUrl,
     ],
   );
 
@@ -1312,6 +1315,7 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
 
 const mediaPatchSchema = z.object({
   mediaUrl: mediaPath,
+  posterUrl: mediaPath.optional(),
   title: z.string().min(3).optional(),
   body: z.string().min(3).optional(),
 });
@@ -1340,7 +1344,8 @@ router.patch("/:id/media", requireAuth, async (req: AuthRequest, res) => {
      SET media_url = $2,
          title = COALESCE($3, title),
          body = COALESCE($4, body),
-         live_ended = CASE WHEN $5 THEN TRUE ELSE live_ended END
+         live_ended = CASE WHEN $5 THEN TRUE ELSE live_ended END,
+         poster_url = $6
      WHERE id = $1`,
     [
       postId,
@@ -1348,6 +1353,7 @@ router.patch("/:id/media", requireAuth, async (req: AuthRequest, res) => {
       parsed.data.title || null,
       parsed.data.body || null,
       isLiveType,
+      parsed.data.posterUrl || null,
     ],
   );
 

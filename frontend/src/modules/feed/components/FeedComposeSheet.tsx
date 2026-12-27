@@ -1,4 +1,4 @@
-import { FormEvent, RefObject } from "react";
+import { FormEvent, RefObject, useRef } from "react";
 import type { LiveSession } from "@/shared/services/api-client";
 import { t } from "@/shared/i18n/translations";
 import { canScheduleBroadcast } from "@/shared/utils/roles";
@@ -13,6 +13,7 @@ import {
 } from "@/shared/components/ui";
 import type { ComposeMode } from "../utils/feedHelpers";
 import { postTypes } from "../utils/feedHelpers";
+import { VideoThumbnailPicker } from "./VideoThumbnailPicker";
 
 const POST_TYPE_KEYS = {
   news: "typeNews",
@@ -52,6 +53,8 @@ type Props = {
   mediaFile: File | null;
   mediaPreview: string;
   onPickVideo: (file: File | null) => void;
+  videoPoster: string;
+  onVideoPosterChange: (dataUrl: string) => void;
   needsSchedule: boolean;
   activeSessionId: string | null;
   politician: boolean;
@@ -85,6 +88,8 @@ export function FeedComposeSheet({
   mediaFile,
   mediaPreview,
   onPickVideo,
+  videoPoster,
+  onVideoPosterChange,
   needsSchedule,
   activeSessionId,
   politician,
@@ -96,6 +101,7 @@ export function FeedComposeSheet({
   onClose,
   onSubmit,
 }: Props) {
+  const recordInputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="compose-sheet" role="dialog" aria-modal="true">
       <button
@@ -231,26 +237,60 @@ export function FeedComposeSheet({
                 <input
                   ref={videoInputRef}
                   type="file"
-                  accept="video/mp4,video/webm,video/*"
+                  accept="video/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    onPickVideo(e.target.files?.[0] || null);
+                    e.target.value = "";
+                  }}
+                />
+                <input
+                  ref={recordInputRef}
+                  type="file"
+                  accept="video/*"
                   capture="environment"
                   className="sr-only"
-                  onChange={(e) => onPickVideo(e.target.files?.[0] || null)}
+                  onChange={(e) => {
+                    onPickVideo(e.target.files?.[0] || null);
+                    e.target.value = "";
+                  }}
                 />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="tonal"
-                  onClick={() => videoInputRef.current?.click()}
-                >
-                  {mediaFile ? t(locale, "changeVideo") : t(locale, "addOrRecordVideo")}
-                </Button>
+                <div className="compose-video-actions">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="tonal"
+                    onClick={() => videoInputRef.current?.click()}
+                  >
+                    {mediaFile ? t(locale, "changeVideo") : t(locale, "chooseVideoFromGallery")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="compose-record-btn"
+                    onClick={() => recordInputRef.current?.click()}
+                  >
+                    {t(locale, "recordVideo")}
+                  </Button>
+                </div>
+                <p className="compose-video-hint">{t(locale, "videoPickHint")}</p>
                 {mediaPreview && (
-                  <video
-                    src={mediaPreview}
-                    className="compose-media-preview"
-                    controls
-                    playsInline
-                  />
+                  <>
+                    <video
+                      src={mediaPreview}
+                      poster={videoPoster || undefined}
+                      className="compose-media-preview"
+                      controls
+                      playsInline
+                    />
+                    <VideoThumbnailPicker
+                      locale={locale}
+                      src={mediaPreview}
+                      value={videoPoster}
+                      onChange={onVideoPosterChange}
+                    />
+                  </>
                 )}
               </div>
             )}

@@ -119,6 +119,7 @@ export function mapPost(row: Record<string, unknown>, extras?: Partial<Post>): P
     body: String(row.body),
     mediaUrl: mediaUrls[0] || (row.media_url ? String(row.media_url) : undefined),
     mediaUrls: mediaUrls.length ? mediaUrls : undefined,
+    posterUrl: row.poster_url ? String(row.poster_url) : undefined,
     location: locationFromRow({
       state: String(row.state),
       district: String(row.district),

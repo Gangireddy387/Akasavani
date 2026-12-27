@@ -55,6 +55,6 @@ export function SafeImage({
 
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={resolved} alt={alt} className={className} />
+    <img src={resolved} alt={alt} className={className} loading="lazy" decoding="async" />
   );
 }

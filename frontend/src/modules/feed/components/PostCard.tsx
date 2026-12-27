@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, memo, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import type { Post } from "@/shared/services/api-client";
 import { api } from "@/shared/services/api-client";
@@ -21,7 +21,7 @@ import {
   Select,
 } from "@/shared/components/ui";
 import { SafeImage } from "@/shared/components/ui/SafeImage";
-import { usePhotoShape } from "../utils/photoShape";
+import { shapeFromRatio, usePhotoShape, type FeedPhotoShape } from "../utils/photoShape";
 import {
   IconComment,
   IconLike,
@@ -121,7 +121,9 @@ function localItemHref(post: Post) {
   return post.href || base || "/app";
 }
 
-export function PostCard({
+export const PostCard = memo(PostCardView);
+
+function PostCardView({
   post,
   onChange,
   onDelete,
@@ -182,6 +184,10 @@ export function PostCard({
     (isLive && !!mediaList[0] && isVideoUrl(mediaList[0])) ||
     (mediaList.length === 1 && isVideoUrl(mediaList[0]));
   const videoSrc = isVideoPost ? mediaList[0] : undefined;
+  const posterSrc = videoSrc && post.posterUrl ? resolveMediaUrl(post.posterUrl) : "";
+  // Without a chosen cover, a media fragment makes browsers paint an early frame instead of black
+  const videoPlaySrc =
+    videoSrc && !posterSrc && !videoSrc.includes("#") ? `${videoSrc}#t=0.1` : videoSrc;
   const isOnAirLive = Boolean(
     isLive && post.isOnAir && !post.id.startsWith("live:"),
   );
@@ -240,9 +246,16 @@ export function PostCard({
   const typeLabel = localizedTypeLabel(locale, post, isOnAirLive, videoSrc);
 
   const singlePhoto = !videoSrc && mediaList.length === 1 ? mediaList[0] : "";
-  const photoShape = usePhotoShape(!videoSrc ? mediaList[0] : null);
+  // Videos take their shape from the cover frame, or from the clip itself once metadata loads
+  const [videoShape, setVideoShape] = useState<FeedPhotoShape | null>(null);
+  const coverShape = usePhotoShape(videoSrc ? posterSrc || null : mediaList[0]);
+  const mediaShape = videoSrc ? coverShape ?? videoShape : coverShape;
   const shapeClass =
-    photoShape === "square" || photoShape === "portrait" ? `is-shape-${photoShape}` : "";
+    mediaShape === "square" || mediaShape === "portrait" ? `is-shape-${mediaShape}` : "";
+  function onVideoMetadata(e: SyntheticEvent<HTMLVideoElement>) {
+    const { videoWidth, videoHeight } = e.currentTarget;
+    if (videoWidth && videoHeight) setVideoShape(shapeFromRatio(videoWidth / videoHeight));
+  }
   const coverStyle = useMemo(() => {
     if (videoSrc || mediaList.length > 0) {
       return { background: "var(--inverse-surface)" } as const;
@@ -709,7 +722,7 @@ export function PostCard({
       >
         <div className="w2-live-stage">
           <div className="w2-live-media">
-          {videoSrc && <LiveReplay src={videoSrc} />}
+          {videoPlaySrc && <LiveReplay src={videoPlaySrc} poster={posterSrc} />}
           {isOnAirLive && !videoSrc && (
             <LiveViewer
               postId={post.id}
@@ -868,13 +881,24 @@ export function PostCard({
               />
             </>
           ) : null}
+          {videoSrc && posterSrc && (
+            <SafeImage
+              src={posterSrc}
+              alt=""
+              fill
+              className="w2-photo-backdrop"
+              sizes="(max-width: 767px) 100vw, (max-width: 1179px) 50vw, 33vw"
+            />
+          )}
           {videoSrc && (
             <video
               className="w2-cover-video"
-              src={videoSrc}
+              src={videoPlaySrc}
+              poster={posterSrc || undefined}
               controls
               playsInline
-              preload="metadata"
+              preload={posterSrc ? "none" : "metadata"}
+              onLoadedMetadata={onVideoMetadata}
             />
           )}
           {mediaList.length > 1 && !videoSrc && (
@@ -1099,10 +1123,11 @@ export function PostCard({
       {videoSrc && (
         <video
           className="w2-card-video mt-3 w-full rounded-[var(--radius-md)]"
-          src={videoSrc}
+          src={videoPlaySrc}
+          poster={posterSrc || undefined}
           controls
           playsInline
-          preload="metadata"
+          preload={posterSrc ? "none" : "metadata"}
         />
       )}
       {!videoSrc && mediaList.length > 0 && (
