@@ -1,5 +1,8 @@
 /* ─── Radio Garden (South India live radio) ─── */
 .radio-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-page);
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 

@@ -1670,13 +1670,50 @@
   z-index: 2;
 }
 
+/* Profile feed-area chips. Profile does not load the feed stylesheet. */
+.profile-page .feed-settings-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.profile-page .scope-btn {
+  border: 1px solid var(--outline);
+  background: var(--surface);
+  color: var(--text-muted);
+  padding: 0.4rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  line-height: 1.2;
+  min-height: 2.15rem;
+  border-radius: 999px;
+}
+
+.profile-page .scope-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
 /* Profile — sticky save so users never hunt for the button */
 .profile-page {
   padding-bottom: 0.35rem;
 }
 
+@media (min-width: 768px) {
+  .profile-save-bar {
+    display: none;
+  }
+}
+
 .profile-settings-form {
   padding-bottom: 0.25rem;
+}
+
+.profile-save-clearance {
+  display: none;
 }
 
 .profile-save-bar {
@@ -1709,7 +1746,8 @@
 
 @media (max-width: 767px) {
   .profile-save-bar {
-    bottom: calc(var(--nav-h) + 0.15rem);
+    /* The page scroller already ends above the tab bar */
+    bottom: 0;
     padding-bottom: 0.45rem;
   }
 }

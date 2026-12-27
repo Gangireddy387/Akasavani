@@ -1,16 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
-import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
+import { LegalPage } from "@/shared/components/LegalPage";
 
 export default function CommunityGuidelinesPage() {
-  const { locale, setLocale } = useAuth();
+  const { locale } = useAuth();
   return (
-    <main className="legal-page">
-      <LanguageSwitch locale={locale} onChange={setLocale} />
-      <h1>{t(locale, "communityGuidelines")}</h1>
+    <LegalPage
+      title={t(locale, "communityGuidelines")}
+      links={[
+        { href: "/privacy", label: t(locale, "privacy") },
+        { href: "/terms", label: t(locale, "terms") },
+        { href: "/", label: t(locale, "brand") },
+      ]}
+    >
       <p>{t(locale, "guidelinesIntro")}</p>
       <ul>
         <li>{t(locale, "guideline1")}</li>
@@ -21,13 +25,6 @@ export default function CommunityGuidelinesPage() {
         <li>{t(locale, "guideline6")}</li>
         <li>{t(locale, "guideline7")}</li>
       </ul>
-      <p className="meta">
-        <Link href="/privacy">{t(locale, "privacy")}</Link>
-        {" · "}
-        <Link href="/terms">{t(locale, "terms")}</Link>
-        {" · "}
-        <Link href="/">{t(locale, "brand")}</Link>
-      </p>
-    </main>
+    </LegalPage>
   );
 }

@@ -444,6 +444,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="app-header-right">
+            {user && !onFeed && (
+              <>
+                {!phoneChrome ? <NotificationCenter /> : null}
+                <div
+                  className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
+                  title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
+                >
+                  <span className="app-header-live-dot" aria-hidden />
+                  <span className="app-header-live-label">
+                    {connected ? t(locale, "online") : t(locale, "offline")}
+                  </span>
+                </div>
+              </>
+            )}
             {user && canPost && (
               <div className="app-header-publish" aria-label={t(locale, "publish")}>
                 {showInstantLive && (
@@ -521,9 +535,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {user && (
+        {user && onFeed && (
           <div className="app-header-meta">
-            {onFeed ? <div className="feed-toolbar-slot" /> : null}
+            <div className="feed-toolbar-slot" />
 
             {!phoneChrome ? <NotificationCenter /> : null}
 

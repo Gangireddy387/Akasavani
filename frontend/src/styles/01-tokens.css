@@ -112,13 +112,13 @@ html[data-appearance="coastal"] {
   --inset-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
-  --radius-panel: 0;
-  --radius-card: 0;
-  --radius: 0;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-panel: 20px;
+  --radius-card: 16px;
+  --radius: 14px;
 }
 
 /* Monsoon — forest civic */
@@ -697,15 +697,6 @@ html[data-scheme="dark"] {
 
 * {
   box-sizing: border-box;
-}
-
-/* Flat corners on tablet / desktop. Phones use the rounded scale in 10-mobile.css */
-@media (min-width: 768px) {
-  *,
-  *::before,
-  *::after {
-    border-radius: 0 !important;
-  }
 }
 
 html {

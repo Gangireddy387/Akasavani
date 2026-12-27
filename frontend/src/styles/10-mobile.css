@@ -379,9 +379,14 @@
     font-weight: 600;
   }
 
-  /* ── Filter chips scroll sideways instead of stacking ── */
+  /* Board filters wrap so the last chip stays fully visible */
   .app-shell .service-board-filters,
-  .app-shell .circles-chips,
+  .app-shell .circles-chips {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  /* Long city and admin rows still scroll sideways */
   .app-shell .radio-city-row,
   .app-shell .radio-state-row,
   .app-shell .admin-tab-strip {
@@ -786,9 +791,14 @@
     padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
   }
 
-  /* The scroll area already ends above the tab bar */
+  /* Scroll padding here lifts the sticky save bar and leaves fields showing under it */
   .app-shell .page-transition > .profile-page {
-    padding-bottom: 0;
+    padding-bottom: 0.35rem;
+  }
+
+  .app-shell .profile-save-clearance {
+    display: block;
+    height: 4.75rem;
   }
 
   /* Photo on top, details below at full width */
@@ -847,7 +857,7 @@
   .app-shell .profile-save-bar {
     bottom: 0;
     margin-inline: -1rem;
-    padding: 0.75rem 1rem;
+    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
     background: var(--surface);
     backdrop-filter: none;
   }

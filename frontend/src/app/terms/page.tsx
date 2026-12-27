@@ -1,29 +1,25 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
-import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
+import { LegalPage } from "@/shared/components/LegalPage";
 
 export default function TermsPage() {
-  const { locale, setLocale } = useAuth();
+  const { locale } = useAuth();
   return (
-    <main className="legal-page">
-      <LanguageSwitch locale={locale} onChange={setLocale} />
-      <h1>{t(locale, "terms")}</h1>
+    <LegalPage
+      title={t(locale, "terms")}
+      links={[
+        { href: "/privacy", label: t(locale, "privacy") },
+        { href: "/community-guidelines", label: t(locale, "communityGuidelines") },
+        { href: "/delete-account", label: t(locale, "deleteAccount") },
+        { href: "/", label: t(locale, "brand") },
+      ]}
+    >
       <p>{t(locale, "termsP1")}</p>
       <p>{t(locale, "termsP2")}</p>
       <p>{t(locale, "termsP3")}</p>
       <p>{t(locale, "termsP4")}</p>
-      <p className="meta">
-        <Link href="/privacy">{t(locale, "privacy")}</Link>
-        {" · "}
-        <Link href="/community-guidelines">{t(locale, "communityGuidelines")}</Link>
-        {" · "}
-        <Link href="/delete-account">{t(locale, "deleteAccount")}</Link>
-        {" · "}
-        <Link href="/">{t(locale, "brand")}</Link>
-      </p>
-    </main>
+    </LegalPage>
   );
 }

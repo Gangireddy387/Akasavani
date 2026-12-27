@@ -298,10 +298,9 @@ export default function RadioPage() {
         tone="info"
         size="sm"
         title={t(locale, "radioPoweredBy")}
-        className="mt-3"
       />
 
-      <Panel className="mt-3 radio-search-panel">
+      <Panel className="radio-search-panel">
         <SearchField
           value={query}
           onChange={setQuery}
@@ -325,11 +324,11 @@ export default function RadioPage() {
       </Panel>
 
       {searchError && (
-        <Banner tone="danger" size="sm" className="mt-3" title={searchError} />
+        <Banner tone="danger" size="sm" title={searchError} />
       )}
 
       {query.trim().length >= 2 && (
-        <section className="mt-4" aria-label={t(locale, "searchResults")}>
+        <section aria-label={t(locale, "searchResults")}>
           <div className="radio-section-head">
             <h2 className="radio-section-title">{t(locale, "search")}</h2>
             <p className="radio-section-count">
@@ -374,7 +373,7 @@ export default function RadioPage() {
         </section>
       )}
 
-      <section className="mt-4" aria-label={t(locale, "featuredStations")}>
+      <section aria-label={t(locale, "featuredStations")}>
         <div className="radio-section-head">
           <div>
             <h2 className="radio-section-title">{t(locale, "radioPicks")}</h2>

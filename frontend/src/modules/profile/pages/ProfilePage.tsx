@@ -983,6 +983,7 @@ export default function ProfilePage() {
           </Banner>
         )}
 
+        <div className="profile-save-clearance" aria-hidden />
         <div className="profile-save-bar">
           <div className="profile-save-bar-inner">
             <Button type="submit" size="sm" disabled={busy}>

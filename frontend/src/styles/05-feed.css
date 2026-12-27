@@ -124,7 +124,7 @@
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text-muted);
-  padding: 0.35rem 0.55rem;
+  padding: 0.35rem 0.7rem;
   font-size: 0.72rem;
   font-weight: 700;
   cursor: pointer;
@@ -132,6 +132,7 @@
   flex-shrink: 0;
   line-height: 1;
   height: 2rem;
+  border-radius: 999px;
 }
 
 .scope-btn.is-active {
@@ -261,7 +262,7 @@
   overflow: hidden;
   background: var(--surface);
   color: var(--text);
-  border-radius: 0 !important;
+  border-radius: var(--radius-card) !important;
   border: 1px solid color-mix(in srgb, var(--outline) 70%, transparent);
   box-shadow: 0 12px 32px rgba(10, 53, 64, 0.12);
 }
@@ -1162,7 +1163,7 @@
   min-height: 0;
   overflow: hidden;
   color: #fff;
-  border-radius: 0 !important;
+  border-radius: var(--radius-card) var(--radius-card) 0 0 !important;
   background: #0b1214;
 }
 
