@@ -26,6 +26,7 @@ import { ChatAttachmentPreview } from "../components/ChatAttachmentPreview";
 import { ChatClearConfirm } from "../components/ChatClearConfirm";
 import { ChatGroupPanel } from "../components/ChatGroupPanel";
 import { useChatVideoCall } from "../hooks/useChatVideoCall";
+import { notifyChatRead, setViewingChat } from "@/shared/chat/chatUnread";
 
 export default function MessagesPage() {
   const { token, user, locale } = useAuth();
@@ -252,6 +253,7 @@ export default function MessagesPage() {
       setConversations((prev) =>
         prev.map((c) => (c.id === id ? { ...c, unreadCount: 0 } : c)),
       );
+      notifyChatRead();
     } catch (err) {
       const message = err instanceof Error ? err.message : t(locale, "couldNotLoadMessages");
       if (message === "Chat not found" || message === "Not a member of this chat") {
@@ -311,6 +313,11 @@ export default function MessagesPage() {
     void loadRequests();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
+  useEffect(() => {
+    setViewingChat(activeId);
+    return () => setViewingChat(null);
+  }, [activeId]);
 
   useEffect(() => {
     if (!activeId) {
@@ -380,7 +387,10 @@ export default function MessagesPage() {
           prev.some((m) => m.id === msg.id) ? prev : [...prev, msg],
         );
         if (msg.senderId !== user!.id && token) {
-          void api.chatMarkRead(token, msg.conversationId).catch(() => undefined);
+          void api
+            .chatMarkRead(token, msg.conversationId)
+            .then(() => notifyChatRead())
+            .catch(() => undefined);
         }
       }
     }
@@ -753,6 +763,7 @@ export default function MessagesPage() {
       );
       setClearConfirmOpen(false);
       setChatMenuOpen(false);
+      notifyChatRead();
     } catch (err) {
       setError(err instanceof Error ? err.message : t(locale, "couldNotClearChat"));
     } finally {

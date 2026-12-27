@@ -1050,6 +1050,7 @@
 }
 
 .bottom-nav a {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1072,6 +1073,37 @@
     background 80ms ease-out,
     color 80ms ease-out,
     transform 70ms ease-out;
+}
+
+.bottom-nav-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.28rem;
+  border-radius: 999px;
+  background: #c62828;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.nav-link .nav-count {
+  margin-left: auto;
+}
+
+.bottom-nav .nav-count {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.45rem;
 }
 
 .bottom-nav a:active {

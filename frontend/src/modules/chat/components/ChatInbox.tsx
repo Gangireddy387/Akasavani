@@ -6,6 +6,7 @@ import type {
 } from "@/shared/services/api-client";
 import { Button, LoadMoreBar, Spinner, TextField } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
+import { useChatUnreadCount } from "@/shared/chat/chatUnread";
 import type { Locale } from "@/shared/types/models";
 import type { SideTab } from "../constants";
 import { chatPeer, chatTitle, peerRole, placeLine } from "../utils/chatDisplay";
@@ -112,6 +113,7 @@ export function ChatInbox({
   onRejectRequest,
   onSelectConversation,
 }: Props) {
+  const chatUnread = useChatUnreadCount();
   const incomingByPeer = new Map(
     incomingRequests.map((req) => [requestPeerId(req, false), req]),
   );
@@ -181,9 +183,11 @@ export function ChatInbox({
               onClick={() => onSwitchSideTab("chats")}
             >
               {t(locale, "chats")}
-              {conversations.some((c) => c.unreadCount > 0) && (
+              {chatUnread > 0 ? (
+                <span className="chat-unread chat-tab-count">{chatUnread > 99 ? "99+" : chatUnread}</span>
+              ) : conversations.some((c) => c.unreadCount > 0) ? (
                 <span className="chat-tab-dot" aria-hidden />
-              )}
+              ) : null}
             </button>
           </div>
         )}

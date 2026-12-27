@@ -370,4 +370,7 @@ export const extra2Te: Record<Extra2Keys, string> = {
   noOutgoingRequests: "ఇంకా వేచి ఉన్న అభ్యర్థన మీరు పంపలేదు.",
   splashOfflineBody: "ఆకాశవాణికి ఇంటర్నెట్ కావాలి. మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేసి, మళ్లీ ప్రయత్నించండి నొక్కండి.",
   splashRetry: "మళ్లీ ప్రయత్నించండి",
+  unreadMessages: "{count} చదవని సందేశాలు",
+  unreadMessagesOne: "1 చదవని సందేశం",
+  newMessage: "కొత్త సందేశం",
 };

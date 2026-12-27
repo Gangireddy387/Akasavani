@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { startTransition, useEffect, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
-import { t, type DictKey } from "@/shared/i18n/translations";
+import { t, tf, type DictKey } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import { IconLogout } from "@/shared/components/NavIcons";
 import {
@@ -25,6 +25,7 @@ import { OnboardingGuide } from "@/shared/components/OnboardingGuide";
 import { PageTransition } from "@/shared/components/PageTransition";
 import { RouteLoader } from "@/shared/components/RouteLoader";
 import { useRealtime } from "@/shared/providers/RealtimeProvider";
+import { useChatUnread } from "@/shared/chat/chatUnread";
 import { ADMIN_TABS } from "@/modules/admin/adminTabs";
 import { backToHub, openHashOnSamePage } from "@/shared/utils/samePageHash";
 
@@ -138,6 +139,7 @@ function NavItems({
   locale,
   pendingHref,
   onNavigate,
+  chatUnread = 0,
 }: {
   tabs: NavTab[];
   pathname: string;
@@ -145,6 +147,7 @@ function NavItems({
   locale: Locale;
   pendingHref?: string | null;
   onNavigate?: (href: string) => void;
+  chatUnread?: number;
   size?: number;
 }) {
   return (
@@ -185,11 +188,25 @@ function NavItems({
               }
               onNavigate?.(tab.href);
             }}
+            aria-label={
+              tab.glyph === "messages" && chatUnread > 0
+                ? `${t(locale, tab.key)}, ${
+                    chatUnread === 1
+                      ? t(locale, "unreadMessagesOne")
+                      : tf(locale, "unreadMessages", { count: chatUnread })
+                  }`
+                : undefined
+            }
           >
             <span className="nav-icon">
               <BottomNavIcon name={tab.glyph} active={active} />
             </span>
             <span className="nav-link-text">{t(locale, tab.key)}</span>
+            {tab.glyph === "messages" && chatUnread > 0 ? (
+              <span className="nav-count" aria-hidden>
+                {chatUnread > 9 ? "9+" : chatUnread}
+              </span>
+            ) : null}
           </Link>
         );
       })}
@@ -235,8 +252,9 @@ function pageContext(pathname: string, locale: Locale, hash: string): string {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { locale, user, logout } = useAuth();
+  const { locale, user, token, logout } = useAuth();
   const { connected } = useRealtime();
+  const chatUnread = useChatUnread(token, user?.id ?? null, connected);
   const [hash, setHash] = useState("");
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [showRouteLoader, setShowRouteLoader] = useState(false);
@@ -634,6 +652,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               locale={locale}
               pendingHref={pendingHref}
               onNavigate={markNavigate}
+              chatUnread={chatUnread}
             />
           </nav>
 
@@ -717,8 +736,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 markNavigate(tab.href);
                 if (openHashOnSamePage(tab.href)) e.preventDefault();
               }}
+              aria-label={
+                tab.glyph === "messages" && chatUnread > 0
+                  ? `${t(locale, tab.key)}, ${
+                      chatUnread === 1
+                        ? t(locale, "unreadMessagesOne")
+                        : tf(locale, "unreadMessages", { count: chatUnread })
+                    }`
+                  : undefined
+              }
             >
-              <BottomNavIcon name={tab.glyph} active={active} />
+              <span className="bottom-nav-icon">
+                <BottomNavIcon name={tab.glyph} active={active} />
+                {tab.glyph === "messages" && chatUnread > 0 ? (
+                  <span className="nav-count" aria-hidden>
+                    {chatUnread > 9 ? "9+" : chatUnread}
+                  </span>
+                ) : null}
+              </span>
               <span className="nav-full truncate px-0.5">{t(locale, tab.key)}</span>
               <span className="nav-short truncate px-0.5">{t(locale, tab.shortKey)}</span>
             </Link>

@@ -244,6 +244,11 @@
     transition: background var(--duration-normal) var(--ease-standard);
   }
 
+  .app-shell .bottom-nav .nav-count {
+    top: -0.2rem;
+    right: 0.15rem;
+  }
+
   .app-shell .bottom-nav a.is-active .bn-char {
     background: var(--primary-container);
     color: var(--on-primary-container);
@@ -755,10 +760,18 @@
     font-size: 0.875rem;
   }
 
+  .app-shell .chat-bubble {
+    padding-right: 2.35rem;
+  }
+
   .app-shell .chat-bubble p {
-    padding-right: 1.25rem;
     font-size: 1rem;
     line-height: 1.4;
+  }
+
+  .app-shell .chat-msg-menu-btn {
+    width: 2rem;
+    height: 2rem;
   }
 
   .app-shell:has(.chat-thread-head) {

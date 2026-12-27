@@ -1,10 +1,141 @@
-import type { Dispatch, SetStateAction } from "react";
+"use client";
+
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { createPortal } from "react-dom";
 import type { ChatConversation, ChatMessage } from "@/shared/services/api-client";
 import { IconMoreVert } from "@/shared/components/NavIcons";
 import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
+
+function MessageActions({
+  locale,
+  mine,
+  open,
+  deleting,
+  canDeleteEveryone,
+  onToggle,
+  onClose,
+  onDeleteMe,
+  onDeleteEveryone,
+  onReport,
+}: {
+  locale: Locale;
+  mine: boolean;
+  open: boolean;
+  deleting: boolean;
+  canDeleteEveryone: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onDeleteMe: () => void;
+  onDeleteEveryone: () => void;
+  onReport: () => void;
+}) {
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const btn = btnRef.current;
+    if (!btn) return;
+    setHost((btn.closest(".chat-shell") as HTMLElement | null) || document.body);
+
+    function place() {
+      const rect = btn!.getBoundingClientRect();
+      const menuW = Math.min(184, window.innerWidth - 16);
+      const menuH = canDeleteEveryone || !mine ? 108 : 64;
+      let left = mine ? rect.right - menuW : rect.left;
+      left = Math.max(8, Math.min(left, window.innerWidth - menuW - 8));
+      let top = rect.bottom + 6;
+      if (top + menuH > window.innerHeight - 8) {
+        top = Math.max(8, rect.top - menuH - 6);
+      }
+      setPos({ top, left });
+    }
+
+    place();
+  }, [open, mine, canDeleteEveryone]);
+
+  useEffect(() => {
+    if (!open) return;
+    const btn = btnRef.current;
+    const scroller = btn?.closest(".chat-thread-body");
+    function close() {
+      closeRef.current();
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") close();
+    }
+    scroller?.addEventListener("scroll", close, { passive: true });
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      scroller?.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div className="chat-msg-menu-wrap">
+      <button
+        ref={btnRef}
+        type="button"
+        className="chat-msg-menu-btn"
+        aria-label={t(locale, "messageOptions")}
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <IconMoreVert size={18} />
+      </button>
+      {open && host && pos
+        ? createPortal(
+            <>
+              <button
+                type="button"
+                className="chat-menu-backdrop"
+                aria-label={t(locale, "closeMenu")}
+                onClick={onClose}
+              />
+              <div
+                className={`chat-msg-menu is-anchored ${mine ? "is-mine" : ""}`}
+                role="menu"
+                style={{ top: pos.top, left: pos.left }}
+              >
+                <button type="button" role="menuitem" disabled={deleting} onClick={onDeleteMe}>
+                  {t(locale, "deleteForMe")}
+                </button>
+                {canDeleteEveryone && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="is-danger"
+                    disabled={deleting}
+                    onClick={onDeleteEveryone}
+                  >
+                    {t(locale, "deleteForEveryone")}
+                  </button>
+                )}
+                {!mine && (
+                  <button type="button" role="menuitem" onClick={onReport}>
+                    {t(locale, "reportMessage")}
+                  </button>
+                )}
+              </div>
+            </>,
+            host,
+          )
+        : null}
+    </div>
+  );
+}
 
 type Props = {
   locale: Locale;
@@ -67,60 +198,21 @@ export function ChatMessageList({
             key={m.id}
             className={`chat-bubble ${mine ? "is-mine" : ""} ${
               m.deletedForEveryone ? "is-deleted" : ""
-            }`}
+            } ${msgMenuId === m.id ? "has-menu-open" : ""}`}
           >
             {!m.deletedForEveryone && (
-              <div className="chat-msg-menu-wrap">
-                <button
-                  type="button"
-                  className="chat-msg-menu-btn"
-                  aria-label={t(locale, "messageOptions")}
-                  aria-expanded={msgMenuId === m.id}
-                  onClick={() => setMsgMenuId((id) => (id === m.id ? null : m.id))}
-                >
-                  <IconMoreVert size={16} />
-                </button>
-                {msgMenuId === m.id && (
-                  <>
-                    <button
-                      type="button"
-                      className="chat-menu-backdrop"
-                      aria-label={t(locale, "closeMenu")}
-                      onClick={() => setMsgMenuId(null)}
-                    />
-                    <div className={`chat-msg-menu ${mine ? "is-mine" : ""}`} role="menu">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={deletingMsgId === m.id}
-                        onClick={() => void onDeleteMessage(m.id, "me")}
-                      >
-                        {t(locale, "deleteForMe")}
-                      </button>
-                      {mine && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="is-danger"
-                          disabled={deletingMsgId === m.id}
-                          onClick={() => void onDeleteMessage(m.id, "everyone")}
-                        >
-                          {t(locale, "deleteForEveryone")}
-                        </button>
-                      )}
-                      {!mine && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => onReportMessage(m.id)}
-                        >
-                          {t(locale, "reportMessage")}
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
+              <MessageActions
+                locale={locale}
+                mine={mine}
+                open={msgMenuId === m.id}
+                deleting={deletingMsgId === m.id}
+                canDeleteEveryone={mine}
+                onToggle={() => setMsgMenuId((id) => (id === m.id ? null : m.id))}
+                onClose={() => setMsgMenuId(null)}
+                onDeleteMe={() => void onDeleteMessage(m.id, "me")}
+                onDeleteEveryone={() => void onDeleteMessage(m.id, "everyone")}
+                onReport={() => onReportMessage(m.id)}
+              />
             )}
             {!mine && active.type === "group" && !m.deletedForEveryone && (
               <span className="chat-bubble-name">{m.senderName}</span>

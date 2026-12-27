@@ -654,6 +654,11 @@ export const api = {
     });
   },
 
+  chatUnread: (token: string) =>
+    request<{ unreadCount: number }>("/chat/unread", {
+      headers: authHeaders(token),
+    }),
+
   chatConversations: (token: string, query = "") =>
     request<{
       conversations: ChatConversation[];

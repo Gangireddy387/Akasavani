@@ -975,6 +975,10 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
   color: #c62828;
 }
 
+.notify-chat {
+  margin-bottom: 0.35rem;
+}
+
 .notify-item.is-digest {
   border-left: 3px solid color-mix(in srgb, var(--primary) 55%, transparent);
   padding-left: 0.55rem;

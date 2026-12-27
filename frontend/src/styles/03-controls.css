@@ -797,6 +797,7 @@
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  position: relative;
   border-radius: var(--radius-md);
   padding: 0.6rem 0.7rem;
   font-size: var(--fs-md);

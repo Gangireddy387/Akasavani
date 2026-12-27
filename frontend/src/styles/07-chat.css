@@ -817,36 +817,32 @@
 
 .chat-msg-menu-wrap {
   position: absolute;
-  top: 0.2rem;
-  right: 0.2rem;
-  z-index: 2;
-  opacity: 0.55;
-  transition: opacity 0.12s ease;
+  top: 0.18rem;
+  right: 0.12rem;
+  z-index: 3;
 }
 
-.chat-bubble:hover .chat-msg-menu-wrap,
-.chat-bubble:focus-within .chat-msg-menu-wrap,
-.chat-msg-menu-wrap:has(.chat-msg-menu) {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .chat-msg-menu-wrap {
-    opacity: 0.85;
-  }
+.chat-bubble.has-menu-open {
+  z-index: 4;
 }
 
 .chat-msg-menu-btn {
   display: inline-grid;
   place-items: center;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.7rem;
+  height: 1.7rem;
   border: 0;
   border-radius: 999px !important;
-  background: color-mix(in srgb, #000 12%, transparent);
-  color: inherit;
+  background: color-mix(in srgb, var(--on-surface) 10%, transparent);
+  color: var(--on-surface-variant);
   cursor: pointer;
   padding: 0;
+}
+
+.chat-msg-menu-btn:hover,
+.chat-msg-menu-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--on-surface) 16%, transparent);
+  color: var(--on-surface);
 }
 
 .chat-msg-menu {
@@ -863,14 +859,17 @@
     0 0 0 1px rgba(15, 23, 42, 0.06);
 }
 
-.chat-msg-menu.is-mine {
-  right: 0;
-  left: auto;
+.chat-msg-menu.is-anchored {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  z-index: 80;
+  width: min(11.5rem, calc(100vw - 1rem));
 }
 
-.chat-bubble:not(.is-mine) .chat-msg-menu {
-  right: auto;
-  left: 0;
+.chat-shell > .chat-menu-backdrop {
+  z-index: 79;
 }
 
 .chat-msg-menu button {
@@ -979,6 +978,11 @@
   color: var(--primary);
 }
 
+.chat-shell[data-chat-theme="night"] .chat-msg-menu-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d1d7db;
+}
+
 .chat-shell[data-chat-theme="night"] .chat-msg-menu {
   background: #233138;
 }
@@ -1001,7 +1005,7 @@
   flex-direction: column;
   max-width: min(78%, 28rem);
   align-self: flex-start;
-  padding: 0.45rem 0.75rem 0.32rem;
+  padding: 0.5rem 2rem 0.32rem 0.75rem;
   background: var(--chat-theirs);
   border: 0;
   border-radius: 0.55rem 0.9rem 0.9rem 0.15rem !important;

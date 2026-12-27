@@ -369,6 +369,34 @@ router.get("/people", requireAuth, async (req: AuthRequest, res) => {
   });
 });
 
+/** Total unread messages across every chat, for the Messages and notification badges. */
+router.get("/unread", requireAuth, async (req: AuthRequest, res) => {
+  const found = await query<{ count: string }>(
+    `SELECT COUNT(*)::text AS count
+     FROM messages msg
+     JOIN conversation_members m ON m.conversation_id = msg.conversation_id
+     JOIN conversations c ON c.id = msg.conversation_id
+     WHERE m.user_id = $1
+       AND msg.sender_id <> $1
+       AND COALESCE(msg.deleted_for_everyone, false) = false
+       AND (m.cleared_at IS NULL OR msg.created_at > m.cleared_at)
+       AND (m.last_read_at IS NULL OR msg.created_at > m.last_read_at)
+       AND NOT EXISTS (
+         SELECT 1 FROM message_hides h
+         WHERE h.message_id = msg.id AND h.user_id = $1
+       )
+       AND (
+         c.type <> 'direct'
+         OR EXISTS (
+           SELECT 1 FROM conversation_members peer
+           WHERE peer.conversation_id = c.id AND peer.user_id <> $1
+         )
+       )`,
+    [req.userId],
+  );
+  res.json({ unreadCount: Number(found.rows[0]?.count || 0) });
+});
+
 /** Inbox */
 router.get("/conversations", requireAuth, async (req: AuthRequest, res) => {
   await purgeAbandonedDirectChats();

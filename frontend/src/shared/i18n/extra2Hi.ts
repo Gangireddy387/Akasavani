@@ -370,4 +370,7 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   noOutgoingRequests: "आपने ऐसा कोई अनुरोध नहीं भेजा जो अभी लंबित हो।",
   splashOfflineBody: "आकाशवाणी के लिए इंटरनेट चाहिए। मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर कोशिश करें दबाएँ।",
   splashRetry: "फिर कोशिश करें",
+  unreadMessages: "{count} बिना पढ़े संदेश",
+  unreadMessagesOne: "1 बिना पढ़ा संदेश",
+  newMessage: "नया संदेश",
 };

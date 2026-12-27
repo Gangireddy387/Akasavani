@@ -6,15 +6,18 @@ import { api, type NotificationItem } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { Button } from "@/shared/components/ui";
-import { t } from "@/shared/i18n/translations";
+import { t, tf } from "@/shared/i18n/translations";
 import { openHashOnSamePage } from "@/shared/utils/samePageHash";
+import { useChatUnreadCount } from "@/shared/chat/chatUnread";
 
 export function NotificationCenter() {
   const { token, locale } = useAuth();
   const router = useRouter();
+  const chatUnread = useChatUnreadCount();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unread, setUnread] = useState(0);
+  const bellCount = unread + chatUnread;
   const [busy, setBusy] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -131,12 +134,16 @@ export function NotificationCenter() {
       <button
         type="button"
         className="notify-bell"
-        aria-label={t(locale, "notifications")}
+        aria-label={
+          bellCount > 0
+            ? `${t(locale, "notifications")}, ${bellCount}`
+            : t(locale, "notifications")
+        }
         aria-expanded={open}
         onClick={() => void openPanel()}
       >
         <span aria-hidden>🔔</span>
-        {unread > 0 && <em>{unread > 9 ? "9+" : unread}</em>}
+        {bellCount > 0 && <em>{bellCount > 9 ? "9+" : bellCount}</em>}
       </button>
       {open && (
         <div className="notify-panel" role="dialog" aria-label={t(locale, "notifications")}>
@@ -146,9 +153,26 @@ export function NotificationCenter() {
               {t(locale, "markAllRead")}
             </Button>
           </div>
-          {items.length === 0 ? (
+          {chatUnread > 0 ? (
+            <button
+              type="button"
+              className="notify-item is-unread notify-chat"
+              onClick={() => {
+                setOpen(false);
+                router.push("/app/messages");
+              }}
+            >
+              <strong>{t(locale, "messages")}</strong>
+              <span>
+                {chatUnread === 1
+                  ? t(locale, "unreadMessagesOne")
+                  : tf(locale, "unreadMessages", { count: chatUnread })}
+              </span>
+            </button>
+          ) : null}
+          {items.length === 0 && chatUnread === 0 ? (
             <p className="meta notify-empty">{t(locale, "noNotifications")}</p>
-          ) : (
+          ) : items.length === 0 ? null : (
             <ul className="notify-list">
               {items.map((n) => (
                 <li key={n.id}>
