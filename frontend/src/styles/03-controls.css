@@ -605,6 +605,23 @@
   text-align: center;
 }
 
+.ui-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  margin: 0 auto 0.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+html[data-scheme="dark"] .ui-empty-icon {
+  background: color-mix(in srgb, var(--primary) 28%, var(--surface));
+  color: var(--on-primary-container);
+}
+
 .ui-empty-title {
   margin: 0;
   font-weight: 750;
@@ -943,7 +960,7 @@
   overflow: hidden;
   background: #0a3540;
   color: var(--splash-ink);
-  font-family: "Manrope", "Noto Sans Telugu", "Noto Sans Devanagari", "Segoe UI", sans-serif;
+  font-family: var(--font-body);
 }
 
 .brand-splash-atmosphere {
@@ -984,17 +1001,16 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, #0a3540 78%, transparent) 0%,
-      color-mix(in srgb, #0a3540 68%, transparent) 42%,
-      color-mix(in srgb, #0a3540 86%, transparent) 100%
+    radial-gradient(
+      ellipse 62% 38% at 50% 48%,
+      color-mix(in srgb, #0a3540 48%, transparent) 0%,
+      transparent 78%
     ),
     linear-gradient(
-      115deg,
-      color-mix(in srgb, #0a3540 72%, transparent),
-      color-mix(in srgb, #127a93 28%, transparent) 55%,
-      color-mix(in srgb, #0a3540 55%, transparent) 100%
+      180deg,
+      color-mix(in srgb, #0a3540 42%, transparent) 0%,
+      color-mix(in srgb, #0a3540 28%, transparent) 40%,
+      color-mix(in srgb, #0a3540 82%, transparent) 100%
     );
 }
 
@@ -1162,7 +1178,7 @@
 .brand-splash-mark,
 .brand-splash-mark .brand-wordmark-text,
 .brand-splash-tagline {
-  font-family: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
+  font-family: var(--font-display);
 }
 
 .brand-splash-mark {

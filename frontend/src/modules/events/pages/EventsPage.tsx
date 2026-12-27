@@ -1,5 +1,6 @@
 "use client";
 
+import { CalendarDays, X } from "lucide-react";
 import "@/styles/05-feed.css";
 import "@/styles/07-chat.css";
 
@@ -367,6 +368,7 @@ export default function EventsPage() {
       ) : (
       <>
       <ServiceBoardBody
+        emptyIcon={CalendarDays}
         loading={loading}
         isEmpty={!visible.length && !composeOpen}
         emptyTitle={events.length ? t(locale, "noEventsMatch") : t(locale, "noUpcomingEvents")}
@@ -534,7 +536,7 @@ export default function EventsPage() {
                 {editingId ? t(locale, "editEvent") : t(locale, "createEvent")}
               </h2>
               <button type="button" className="nav-back" aria-label={t(locale, "close")} onClick={closeCompose}>
-                ✕
+                <X size={20} strokeWidth={2} aria-hidden />
               </button>
             </div>
             <p className="compose-lead meta">{t(locale, "eventComposeLead")}</p>

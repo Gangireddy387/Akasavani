@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 import { Card } from "./Panel";
 import { EmptyState } from "./EmptyState";
 import { Skeleton } from "./Skeleton";
@@ -64,11 +65,13 @@ function ServiceBoardEmpty({
   title,
   description,
   action,
+  icon,
   className = "",
 }: {
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
+  icon?: LucideIcon;
   className?: string;
 }) {
   return (
@@ -77,6 +80,7 @@ function ServiceBoardEmpty({
       title={title}
       description={description}
       action={action}
+      icon={icon}
     />
   );
 }
@@ -90,6 +94,7 @@ export function ServiceBoardBody({
   emptyTitle,
   emptyDescription,
   emptyAction,
+  emptyIcon,
   variant = "grid",
   skeletonCount,
   children,
@@ -99,6 +104,7 @@ export function ServiceBoardBody({
   emptyTitle: ReactNode;
   emptyDescription?: ReactNode;
   emptyAction?: ReactNode;
+  emptyIcon?: LucideIcon;
   variant?: BoardVariant;
   skeletonCount?: number;
   children: ReactNode;
@@ -112,6 +118,7 @@ export function ServiceBoardBody({
         title={emptyTitle}
         description={emptyDescription}
         action={emptyAction}
+        icon={emptyIcon}
       />
     );
   }

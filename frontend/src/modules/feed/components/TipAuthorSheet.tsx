@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, TextField } from "@/shared/components/ui";
@@ -81,7 +82,7 @@ export function TipAuthorSheet({
             {t(locale, "tipViaUpi")}
           </h2>
           <button type="button" className="nav-back" aria-label={t(locale, "close")} onClick={onClose}>
-            ✕
+            <X size={20} strokeWidth={2} aria-hidden />
           </button>
         </div>
         <p className="meta !mt-0">{t(locale, "tipHint")}</p>

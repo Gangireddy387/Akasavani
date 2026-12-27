@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { FormEvent, RefObject, useRef } from "react";
 import type { LiveSession } from "@/shared/services/api-client";
 import { t } from "@/shared/i18n/translations";
@@ -124,7 +125,7 @@ export function FeedComposeSheet({
             aria-label={t(locale, "close")}
             onClick={onClose}
           >
-            ✕
+            <X size={20} strokeWidth={2} aria-hidden />
           </button>
         </div>
 

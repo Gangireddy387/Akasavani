@@ -1,10 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import { Fraunces, Noto_Sans_Devanagari, Noto_Sans_Telugu, Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/shared/providers/AuthProvider";
 import { AppearanceProvider } from "@/shared/providers/AppearanceProvider";
 import { RealtimeProvider } from "@/shared/providers/RealtimeProvider";
 import { SentryRegister } from "@/shared/observability/SentryRegister";
 import { PwaRegister } from "@/shared/pwa/PwaRegister";
 import "./globals.css";
+
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+const fraunces = Fraunces({ subsets: ["latin"], weight: ["600", "700"], variable: "--font-fraunces", display: "swap" });
+const telugu = Noto_Sans_Telugu({ subsets: ["telugu"], variable: "--font-telugu", display: "swap" });
+const devanagari = Noto_Sans_Devanagari({ subsets: ["devanagari"], variable: "--font-devanagari", display: "swap" });
+const fontVars = [jakarta.variable, fraunces.variable, telugu.variable, devanagari.variable].join(" ");
 
 export const metadata: Metadata = {
   title: "Akasavani — Local voices across India",
@@ -40,17 +47,15 @@ const appearanceBoot = `(function(){try{var ok={coastal:1,monsoon:1,harbor:1,lea
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-appearance="coastal" data-scheme="light" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-appearance="coastal"
+      data-scheme="light"
+      className={fontVars}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: appearanceBoot }} />
-        <link rel="preload" href="/fonts/fraunces-700.woff2" as="font" type="font/woff2" crossOrigin="" />
-        <link rel="preload" href="/fonts/manrope-700.woff2" as="font" type="font/woff2" crossOrigin="" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Manrope:wght@400;500;600;700&family=Noto+Sans+Telugu:wght@500;700&family=Noto+Sans+Devanagari:wght@500;700&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <AppearanceProvider>

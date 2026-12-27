@@ -4,6 +4,7 @@ import "@/styles/08-radio.css";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Pause, Play, RadioTower } from "lucide-react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { api } from "@/shared/services/api-client";
@@ -114,7 +115,11 @@ function StationCard({
             onClick={onListen}
           >
             <span className="radio-listen-icon" aria-hidden>
-              {active && playing ? "❚❚" : "▶"}
+              {active && playing ? (
+                <Pause size={14} strokeWidth={2.4} fill="currentColor" />
+              ) : (
+                <Play size={14} strokeWidth={2.4} fill="currentColor" />
+              )}
             </span>
             {active && playing ? t(locale, "radioPlaying") : t(locale, "radioListen")}
           </button>
@@ -343,6 +348,7 @@ export default function RadioPage() {
             </div>
           ) : channelHits.length === 0 ? (
             <EmptyState
+              icon={RadioTower}
               className="mt-2"
               title={t(locale, "noStationsFound")}
               description={t(locale, "radioSearchEmpty")}
@@ -477,7 +483,11 @@ export default function RadioPage() {
                     onClick={togglePlay}
                     aria-label={isPlaying ? t(locale, "pause") : t(locale, "play")}
                   >
-                    {isPlaying ? "❚❚" : "▶"}
+                    {isPlaying ? (
+                      <Pause size={18} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                    ) : (
+                      <Play size={18} strokeWidth={2.4} fill="currentColor" aria-hidden />
+                    )}
                   </button>
                   <button
                     type="button"

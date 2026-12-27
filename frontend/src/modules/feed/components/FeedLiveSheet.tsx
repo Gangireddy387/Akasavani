@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { RefObject } from "react";
 import type { LiveJoinRequest } from "@/shared/services/api-client";
 import { Banner, Button, TextField } from "@/shared/components/ui";
@@ -94,7 +95,7 @@ export function FeedLiveSheet({
             disabled={locked}
             aria-label={t(locale, "close")}
           >
-            ✕
+            <X size={20} strokeWidth={2} aria-hidden />
           </button>
         </div>
         <p className="meta live-sheet-place !mt-0">

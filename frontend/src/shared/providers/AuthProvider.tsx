@@ -20,6 +20,8 @@ const LOCALE_KEY = "akasavani_locale";
 /** Non-secret flag so Next middleware can gate `/app/*` before paint. */
 const SESSION_COOKIE = "akasavani_session";
 const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30;
+/** Server unreachable or restarting at launch: keep the session and retry behind the splash. */
+const BOOT_RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 function writeSessionCookie() {
   document.cookie = `${SESSION_COOKIE}=1; Path=/; Max-Age=${SESSION_MAX_AGE_SEC}; SameSite=Lax`;
@@ -66,11 +68,7 @@ interface AuthState {
   token: string | null;
   locale: Locale;
   loading: boolean;
-  login: (
-    email: string,
-    password: string,
-  ) => Promise<{ mfaRequired: true; challengeId: string; message?: string } | void>;
-  completeAdminMfa: (challengeId: string, code: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<void>;
   loginWithOtp: (email: string, code: string) => Promise<void>;
   requestLoginOtp: (email: string) => Promise<{ message?: string; delivered: boolean }>;
   loginWithPhoneOtp: (phone: string, code: string) => Promise<void>;
@@ -173,23 +171,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    api
-      .refresh()
-      .then(async ({ token: nextToken, refreshToken: nextRefresh }) => {
-        writeSessionCookie();
-        setToken(nextToken);
-        setRefreshToken(nextRefresh || null);
-        const { user } = await api.me(nextToken);
-        applyUserSession(user);
-        const next = (user.language as Locale) || savedLocale || "en";
-        setLocaleState(next);
-        localStorage.setItem(LOCALE_KEY, next);
-      })
-      .catch(() => {
-        clearSessionCookie();
-        syncAccount(null);
-      })
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    const restore = async () => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const { token: nextToken, refreshToken: nextRefresh } = await api.refresh();
+          if (cancelled) return;
+          writeSessionCookie();
+          setToken(nextToken);
+          setRefreshToken(nextRefresh || null);
+          const { user } = await api.me(nextToken);
+          if (cancelled) return;
+          applyUserSession(user);
+          const next = (user.language as Locale) || savedLocale || "en";
+          setLocaleState(next);
+          localStorage.setItem(LOCALE_KEY, next);
+          return;
+        } catch (err) {
+          const status = (err as { status?: number }).status;
+          const rejected = status === 400 || status === 401 || status === 403;
+          if (rejected) {
+            clearSessionCookie();
+            syncAccount(null);
+            return;
+          }
+          if (attempt >= BOOT_RETRY_DELAYS_MS.length || cancelled) return;
+          await new Promise((resolve) => setTimeout(resolve, BOOT_RETRY_DELAYS_MS[attempt]));
+        }
+      }
+    };
+    void restore().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [applyUserSession, syncAccount]);
 
   const applyAuthPayload = useCallback(
@@ -207,32 +223,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const location = await getDeviceLocation();
-    const result = await api.login(email, password, location);
-    if (result.mfaRequired && result.challengeId) {
-      return {
-        mfaRequired: true as const,
-        challengeId: result.challengeId,
-        message: result.message,
-      };
-    }
-    if (!result.token || !result.refreshToken || !result.user) {
-      throw new Error("Login failed");
-    }
-    applyAuthPayload(result.token, result.refreshToken, result.user);
+    const { token, refreshToken: nextRefresh, user } = await api.login(email, password, location);
+    applyAuthPayload(token, nextRefresh, user);
   }, [applyAuthPayload]);
-
-  const completeAdminMfa = useCallback(
-    async (challengeId: string, code: string) => {
-      const location = await getDeviceLocation();
-      const { token, refreshToken: nextRefresh, user } = await api.verifyAdminMfa(
-        challengeId,
-        code,
-        location,
-      );
-      applyAuthPayload(token, nextRefresh, user);
-    },
-    [applyAuthPayload],
-  );
 
   const requestLoginOtp = useCallback(async (email: string) => {
     const result = await api.requestLoginOtp(email);
@@ -373,7 +366,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
-      completeAdminMfa,
       loginWithOtp,
       requestLoginOtp,
       loginWithPhoneOtp,
@@ -394,7 +386,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       locale,
       loading,
       login,
-      completeAdminMfa,
       loginWithOtp,
       requestLoginOtp,
       loginWithPhoneOtp,

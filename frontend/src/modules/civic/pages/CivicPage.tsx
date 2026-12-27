@@ -1,5 +1,6 @@
 "use client";
 
+import { Landmark, X } from "lucide-react";
 import "@/styles/05-feed.css";
 import "@/styles/07-chat.css";
 
@@ -443,6 +444,7 @@ export default function CivicPage() {
       ) : (
       <>
       <ServiceBoardBody
+        emptyIcon={Landmark}
         loading={loading}
         isEmpty={!visible.length}
         emptyTitle={
@@ -617,7 +619,7 @@ export default function CivicPage() {
             <div className="panel-head">
               <h2 className="section-label">{t(locale, "openIssue")}</h2>
               <button type="button" className="nav-back" aria-label={t(locale, "close")} onClick={closeCompose}>
-                ✕
+                <X size={20} strokeWidth={2} aria-hidden />
               </button>
             </div>
             <p className="compose-lead meta">{t(locale, "civicComposeLead")}</p>

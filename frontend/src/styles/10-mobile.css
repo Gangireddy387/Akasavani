@@ -8,11 +8,9 @@
 @media (max-width: 767px) {
   /* ── Tokens: the native app can reuse these values as its theme ── */
   html:root[data-appearance] {
-    /* San Francisco on iOS, Roboto on Android; Noto covers Telugu and Hindi */
-    --font-body:
-      -apple-system, BlinkMacSystemFont, Roboto, "Segoe UI", "Noto Sans",
-      "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif;
+    --font-body: var(--font-jakarta), var(--font-indic), Roboto, system-ui, sans-serif;
     --font-display: var(--font-body);
+    --nav-float: 0.625rem;
 
     --fs-xs: 0.75rem;
     --fs-sm: 0.875rem;
@@ -24,10 +22,10 @@
 
     --radius-sm: 8px;
     --radius-md: 12px;
-    --radius-lg: 16px;
-    --radius-xl: 16px;
-    --radius-panel: 16px;
-    --radius-card: 16px;
+    --radius-lg: 18px;
+    --radius-xl: 20px;
+    --radius-panel: 18px;
+    --radius-card: 18px;
     --radius: 12px;
     --radius-sheet: 24px;
 
@@ -71,12 +69,12 @@
 
   /* The wordmark is the one place the brand serif stays */
   .brand-wordmark-text {
-    font-family: "Fraunces", Georgia, serif;
+    font-family: var(--font-fraunces), Georgia, serif;
   }
 
   /* ── Shell ── */
   .app-shell.app-shell {
-    padding: 0 0 calc(var(--nav-h) + var(--inset-bottom));
+    padding: 0 0 calc(var(--nav-h) + var(--inset-bottom) + var(--nav-float) + 0.375rem);
     background: var(--background);
   }
 
@@ -101,7 +99,10 @@
     margin: 0;
     padding: var(--inset-top) 0.5rem 0 1rem;
     background: var(--surface);
-    border-bottom: 1px solid var(--outline);
+    border-bottom: 0;
+    box-shadow:
+      0 1px 0 color-mix(in srgb, var(--outline) 70%, transparent),
+      0 6px 18px -14px rgba(3, 24, 32, 0.35);
   }
 
   .app-shell > .mobile-topbar.has-back {
@@ -127,9 +128,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 1.25rem;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-size: 1.375rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
     line-height: 1.3;
     color: var(--on-surface);
   }
@@ -208,29 +209,50 @@
   .app-shell > .bottom-nav {
     position: fixed;
     z-index: 30;
-    height: calc(var(--nav-h) + var(--inset-bottom));
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: calc(var(--inset-bottom) + var(--nav-float));
+    width: auto;
+    height: var(--nav-h);
     gap: 0;
-    padding: 0 0.25rem var(--inset-bottom);
-    background: var(--surface);
-    backdrop-filter: none;
-    box-shadow: none;
+    padding: 0 0.375rem;
+    border: 1px solid color-mix(in srgb, var(--outline) 75%, transparent);
+    border-radius: 1.5rem !important;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: saturate(1.8) blur(20px);
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
+    box-shadow:
+      0 14px 32px -12px rgba(3, 24, 32, 0.32),
+      0 2px 8px rgba(3, 24, 32, 0.06);
     user-select: none;
     -webkit-user-select: none;
   }
 
   .app-shell .bottom-nav a {
     min-height: 0;
-    gap: 0.2rem;
+    gap: 0.15rem;
     padding: 0.25rem 0;
-    font-size: 0.75rem;
-    font-weight: 500;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text-soft);
     background: transparent;
   }
 
   .app-shell .bottom-nav a.is-active {
     background: transparent;
-    color: var(--on-surface);
-    font-weight: 700;
+    color: var(--primary);
+    font-weight: 800;
+  }
+
+  .app-shell .bottom-nav .bn-char svg {
+    width: 1.375rem !important;
+    height: 1.375rem !important;
+    transition: transform var(--duration-normal) var(--ease-emphasized, ease);
+  }
+
+  .app-shell .bottom-nav a:active .bn-char svg {
+    transform: scale(0.88);
   }
 
   .app-shell .bottom-nav a.is-pending::after {
@@ -238,10 +260,12 @@
   }
 
   .app-shell .bottom-nav .bn-char {
-    width: 3.5rem !important;
-    height: 1.875rem !important;
+    width: 3.25rem !important;
+    height: 2rem !important;
     border-radius: 999px;
-    transition: background var(--duration-normal) var(--ease-standard);
+    transition:
+      background var(--duration-normal) var(--ease-standard),
+      color var(--duration-normal) var(--ease-standard);
   }
 
   .app-shell .bottom-nav .nav-count {
@@ -250,8 +274,17 @@
   }
 
   .app-shell .bottom-nav a.is-active .bn-char {
-    background: var(--primary-container);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+    color: var(--primary);
+  }
+
+  html[data-scheme="dark"] .app-shell .bottom-nav a.is-active,
+  html[data-scheme="dark"] .app-shell .bottom-nav a.is-active .bn-char {
     color: var(--on-primary-container);
+  }
+
+  html[data-scheme="dark"] .app-shell .bottom-nav a.is-active .bn-char {
+    background: color-mix(in srgb, var(--primary) 34%, transparent);
   }
 
   .app-shell .bottom-nav .nav-full {
@@ -289,6 +322,10 @@
 
   .app-shell .route-skel {
     padding: 0.75rem 1rem;
+  }
+
+  body .radio-now-dock {
+    bottom: calc(var(--nav-h) + var(--inset-bottom) + var(--nav-float) + 0.5rem);
   }
 
   /* The app bar already names the page */
@@ -348,6 +385,28 @@
     box-shadow: none;
   }
 
+  .app-shell .card,
+  .app-shell .circles-card,
+  .app-shell .alert-card,
+  .app-shell .classified-card,
+  .app-shell .services-hub-list,
+  .app-shell .ui-empty {
+    border-style: solid;
+    border-color: color-mix(in srgb, var(--outline) 60%, transparent);
+    box-shadow:
+      0 1px 2px rgba(3, 24, 32, 0.04),
+      0 10px 28px -18px rgba(3, 24, 32, 0.22);
+  }
+
+  html[data-scheme="dark"] .app-shell .card,
+  html[data-scheme="dark"] .app-shell .circles-card,
+  html[data-scheme="dark"] .app-shell .alert-card,
+  html[data-scheme="dark"] .app-shell .classified-card,
+  html[data-scheme="dark"] .app-shell .services-hub-list,
+  html[data-scheme="dark"] .app-shell .ui-empty {
+    box-shadow: none;
+  }
+
   .app-shell .service-board-card:hover,
   .app-shell .circles-card:hover,
   .app-shell .radio-station:hover,
@@ -381,7 +440,8 @@
 
   .app-shell .card-title,
   .app-shell .circles-card-title {
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   /* Board filters wrap so the last chip stays fully visible */
@@ -452,15 +512,18 @@
     font-weight: 400;
   }
 
-  .app-shell .services-hub-arrow {
-    font-size: 0;
+  .app-shell .services-hub-icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.9rem;
   }
 
-  .app-shell .services-hub-arrow::before {
-    content: "›";
-    font-size: 1.5rem;
-    font-weight: 400;
-    color: var(--on-surface-variant);
+  .app-shell .services-hub-icon .bn-char,
+  .app-shell .services-hub-icon .bn-char svg {
+    width: 1.375rem !important;
+    height: 1.375rem !important;
+    min-width: 1.375rem !important;
+    min-height: 1.375rem !important;
   }
 
   .app-shell .services-hub-count {
@@ -1367,13 +1430,13 @@
   }
 
   .brand-splash-tagline {
-    font-family: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
+    font-family: var(--font-fraunces), var(--font-indic), Georgia, serif;
     font-size: 1rem;
   }
 
   .brand-splash-mark,
   .brand-splash-mark .brand-wordmark-text {
-    font-family: "Fraunces", "Noto Sans Telugu", "Noto Sans Devanagari", Georgia, serif;
+    font-family: var(--font-fraunces), var(--font-indic), Georgia, serif;
   }
 
   .brand-splash-pillars li {

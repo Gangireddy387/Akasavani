@@ -1,5 +1,6 @@
 "use client";
 
+import { X } from "lucide-react";
 import { FormEvent, memo, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import type { Post } from "@/shared/services/api-client";
@@ -43,7 +44,7 @@ const TYPE_TONE: Record<string, string> = {
   event: "var(--tone-event)",
   alert: "#c62828",
   classified: "#2e7d32",
-  video: "var(--sky-deep)",
+  video: "#0b5563",
   live: "#c62828",
   press_meet: "#6a1b9a",
 };
@@ -657,8 +658,13 @@ function PostCardView({
         <p className="w2-comments-title">
           {tf(locale, "commentsCount", { n: commentCount })}
         </p>
-        <button type="button" className="w2-comments-close" onClick={() => setCommentOpen(false)}>
-          ✕
+        <button
+          type="button"
+          className="w2-comments-close"
+          aria-label={t(locale, "close")}
+          onClick={() => setCommentOpen(false)}
+        >
+          <X size={20} strokeWidth={2} aria-hidden />
         </button>
       </div>
 

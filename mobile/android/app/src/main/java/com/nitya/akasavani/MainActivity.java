@@ -21,6 +21,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -167,6 +168,9 @@ public class MainActivity extends BridgeActivity {
         splashHandler.removeCallbacksAndMessages(null);
         View overlay = splashOverlay;
         overlay.animate().alpha(0f).setDuration(280).withEndAction(() -> {
+            getWindow().setNavigationBarColor(ContextCompat.getColor(this, R.color.akasavani_page));
+            new WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView())
+                .setAppearanceLightNavigationBars(true);
             ViewGroup parent = (ViewGroup) overlay.getParent();
             if (parent != null) parent.removeView(overlay);
             if (splashOverlay == overlay) splashOverlay = null;

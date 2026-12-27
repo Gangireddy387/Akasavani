@@ -5,18 +5,45 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Akasavani</title>
     <style>
+      html { background: #0a3540; }
       body {
         margin: 0;
         min-height: 100vh;
+        min-height: 100dvh;
         display: grid;
         place-items: center;
         font-family: Manrope, system-ui, sans-serif;
-        background: #0a3540;
         color: #f7fbfc;
+        background:
+          radial-gradient(ellipse 62% 38% at 50% 48%, rgba(10, 53, 64, 0.48), transparent 78%),
+          linear-gradient(180deg, rgba(10, 53, 64, 0.42) 0%, rgba(10, 53, 64, 0.28) 40%, rgba(10, 53, 64, 0.82) 100%),
+          url("/brand/auth-sky.jpg") center 30% / cover no-repeat,
+          #0a3540;
       }
-      main { text-align: center; padding: 24px; max-width: 28rem; }
-      h1 { font-size: 1.45rem; margin: 0 0 8px; }
-      p { margin: 0; line-height: 1.45; }
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        padding: 24px;
+        max-width: 24rem;
+      }
+      .logo {
+        width: 76px;
+        height: 76px;
+        border-radius: 20px;
+        box-shadow: 0 10px 28px rgba(3, 24, 32, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+      }
+      .brand {
+        margin: 14px 0 18px;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 2.3rem;
+        font-weight: 700;
+        letter-spacing: -0.04em;
+        text-shadow: 0 2px 20px rgba(10, 53, 64, 0.6);
+      }
+      h1 { font-size: 1.3rem; margin: 0 0 8px; text-shadow: 0 2px 14px rgba(10, 53, 64, 0.7); }
+      p { margin: 0; line-height: 1.45; font-weight: 600; text-shadow: 0 1px 10px rgba(10, 53, 64, 0.8); }
       button {
         margin-top: 18px;
         min-height: 44px;
@@ -60,6 +87,8 @@
   </head>
   <body>
     <main>
+      <img class="logo" src="/brand-logo.svg" alt="" width="76" height="76" />
+      <div class="brand">Akasavani</div>
       <h1 id="offline-title">You are offline</h1>
       <p id="offline-body">Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.</p>
       <button id="offline-retry" type="button">Try again</button>

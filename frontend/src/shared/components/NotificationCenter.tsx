@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Bell } from "lucide-react";
 import { api, type NotificationItem } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -142,7 +143,7 @@ export function NotificationCenter() {
         aria-expanded={open}
         onClick={() => void openPanel()}
       >
-        <span aria-hidden>🔔</span>
+        <Bell aria-hidden size={22} strokeWidth={1.9} />
         {bellCount > 0 && <em>{bellCount > 9 ? "9+" : bellCount}</em>}
       </button>
       {open && (

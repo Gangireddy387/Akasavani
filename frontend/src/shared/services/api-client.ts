@@ -69,10 +69,11 @@ function responseCode(data: unknown) {
   return typeof code === "string" ? code : "";
 }
 
-function apiError(data: unknown, fallback = "Request failed") {
-  const err = new Error(errorMessage(data, fallback)) as Error & { code?: string };
+function apiError(data: unknown, fallback = "Request failed", status?: number) {
+  const err = new Error(errorMessage(data, fallback)) as Error & { code?: string; status?: number };
   const code = responseCode(data);
   if (code) err.code = code;
+  if (status) err.status = status;
   return err;
 }
 
@@ -195,7 +196,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
   if (!res.ok) {
     noteAccountRemoved(data);
-    throw apiError(data);
+    throw apiError(data, undefined, res.status);
   }
   return data as T;
 }
@@ -260,33 +261,10 @@ export const api = {
     }),
 
   login: (email: string, password: string, location?: ClientLocation | null) =>
-    request<{
-      token?: string;
-      refreshToken?: string;
-      user?: User;
-      mfaRequired?: boolean;
-      challengeId?: string;
-      email?: string;
-      message?: string;
-    }>("/auth/login", {
+    request<{ token: string; refreshToken: string; user: User }>("/auth/login", {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ email, password, location: location || undefined }),
-    }),
-
-  verifyAdminMfa: (
-    challengeId: string,
-    code: string,
-    location?: ClientLocation | null,
-  ) =>
-    request<{ token: string; refreshToken: string; user: User }>("/auth/mfa/verify", {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({
-        challengeId,
-        code,
-        location: location || undefined,
-      }),
     }),
 
   requestLoginOtp: (email: string) =>

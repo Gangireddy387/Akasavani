@@ -4,6 +4,7 @@ import "@/styles/07-chat.css";
 import "@/styles/09-misc.css";
 
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, type DictKey } from "@/shared/i18n/translations";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
@@ -52,7 +53,7 @@ export default function ServicesHubPage() {
                 role="listitem"
                 prefetch
               >
-                <span className="services-hub-icon" aria-hidden>
+                <span className={`services-hub-icon is-${service.glyph}`} aria-hidden>
                   <BottomNavIcon name={service.glyph} />
                 </span>
                 <span className="services-hub-copy">
@@ -60,7 +61,7 @@ export default function ServicesHubPage() {
                   <em>{t(locale, service.hint)}</em>
                 </span>
                 <span className="services-hub-arrow" aria-hidden>
-                  →
+                  <ChevronRight size={20} strokeWidth={2} />
                 </span>
               </Link>
             ))}

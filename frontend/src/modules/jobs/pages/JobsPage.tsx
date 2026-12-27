@@ -1,5 +1,6 @@
 "use client";
 
+import { BriefcaseBusiness, X } from "lucide-react";
 import "@/styles/05-feed.css";
 import "@/styles/07-chat.css";
 
@@ -418,6 +419,7 @@ export default function JobsPage() {
       ) : (
       <>
       <ServiceBoardBody
+        emptyIcon={BriefcaseBusiness}
         loading={loading}
         isEmpty={!jobs.length}
         emptyTitle={t(locale, "noApprovedJobs")}
@@ -520,7 +522,7 @@ export default function JobsPage() {
             <div className="panel-head">
               <h2 className="section-label">{t(locale, "postJobTitle")}</h2>
               <button type="button" className="nav-back" aria-label={t(locale, "close")} onClick={closeCompose}>
-                ✕
+                <X size={20} strokeWidth={2} aria-hidden />
               </button>
             </div>
             <p className="compose-lead meta">

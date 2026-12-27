@@ -53,6 +53,7 @@ const SERVICE_PATHS = [
 ];
 
 type NavGlyph =
+  | "services"
   | "feed"
   | "messages"
   | "circles"
@@ -84,7 +85,7 @@ const servicesTab: NavTab = {
   href: "/app/services",
   key: "services",
   shortKey: "navServices",
-  glyph: "jobs",
+  glyph: "services",
 };
 
 const radioTab: NavTab = {

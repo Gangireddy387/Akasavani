@@ -81,7 +81,7 @@ The Android app lives in `mobile/`. It opens the same website, so browser and Pl
 - **Jobs / Events / Civic / Alerts / Classifieds** — local boards + urgent alerts + marketplace  
 - **Circles** — communities + ward/panchayat bulletins  
 - **Notifications** — in-app bell + district alert pushes  
-- **Admin** — desk for jobs, live, reports, members, civic, alerts, classifieds, circles, chat, bans, and audit; admin sign-in uses an email MFA code  
+- **Admin** — desk for jobs, live, reports, members, civic, alerts, classifieds, circles, chat, bans, and audit  
 - **Auth** — email + password (min 8), email OTP, phone OTP, forgot password; access token stays in memory with an HttpOnly refresh cookie  
 - **Location** — GPS plus place search for district, mandal, and village  
 - **Safety** — block, report reasons, appeals, community guidelines, and privacy pages  

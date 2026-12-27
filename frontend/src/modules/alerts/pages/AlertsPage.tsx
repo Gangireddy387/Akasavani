@@ -1,5 +1,6 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
 import "@/styles/07-chat.css";
 import "@/styles/09-misc.css";
 
@@ -316,6 +317,7 @@ export default function AlertsPage() {
       ) : (
       <>
       <ServiceBoardBody
+        emptyIcon={TriangleAlert}
         loading={loading}
         isEmpty={alerts.length === 0}
         variant="list"

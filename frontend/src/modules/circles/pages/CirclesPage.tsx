@@ -3,6 +3,7 @@
 import "@/styles/06-circles.css";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { UsersRound } from "lucide-react";
 import { api, type Circle, type Post } from "@/shared/services/api-client";
 import { useApiQuery } from "@/shared/hooks/useApiQuery";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -652,6 +653,7 @@ export default function CirclesPage() {
       ) : null}
       {!loading && visible.length === 0 ? (
         <EmptyState
+          icon={UsersRound}
           className="circles-empty glass"
           title={
             scope === "joined"

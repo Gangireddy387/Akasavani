@@ -36,12 +36,6 @@ import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../../shared/auth/password.js";
 import { normalizeIndianPhone } from "../../shared/auth/phone.js";
 import { issuePhoneOtp, verifyPhoneOtp } from "../../shared/sms/phoneOtp.js";
-import {
-  beginAdminMfa,
-  consumeAdminMfaChallenge,
-  isAdminRole,
-  peekAdminMfaChallenge,
-} from "../../shared/auth/adminMfa.js";
 import { assertAccountCanBeDeleted, deleteUserAccount } from "./deleteAccount.js";
 import {
   accountRemovedBody,
@@ -53,8 +47,6 @@ import {
 
 const router = Router();
 
-const ADMIN_CODE_ONLY_ERROR =
-  "Admin accounts sign in with email and password, then the emailed code.";
 router.use(authRateLimit);
 
 const locationSchema = z
@@ -255,59 +247,10 @@ router.post("/login", async (req, res) => {
     return res.status(403).json({ error: "This account is banned" });
   }
 
-  // Admin desks need a second factor: the password alone only starts an email-code challenge
-  if (isAdminRole(row.role)) {
-    try {
-      return res.json(await beginAdminMfa(String(row.id), String(row.email)));
-    } catch (err) {
-      console.error("[admin-mfa] send failed", err);
-      return res.status(502).json({ error: "Could not send the admin sign-in code. Try again." });
-    }
-  }
-
   await saveLoginLocation(String(row.id), location);
 
   const user = await loadUserWithCircles(String(row.id));
   if (!user) return res.status(401).json({ error: "Invalid email or password" });
-  const tokens = await issueAuthTokens(user.id, res);
-  return res.json({ ...tokens, user: safeUser(user) });
-});
-
-router.post("/mfa/verify", async (req, res) => {
-  const parsed = z
-    .object({
-      challengeId: z.string().min(8),
-      code: z.string().min(4).max(8),
-      location: locationSchema,
-    })
-    .safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: "Admin sign-in code is required" });
-  }
-
-  const userId = await peekAdminMfaChallenge(parsed.data.challengeId);
-  if (!userId) {
-    return res.status(401).json({ error: "Admin sign-in expired. Enter your password again." });
-  }
-
-  const found = await query(`SELECT * FROM users WHERE id = $1`, [userId]);
-  if (!found.rowCount) {
-    return res.status(401).json({ error: "Could not sign in" });
-  }
-  const row = found.rows[0];
-  if (!isAdminRole(row.role) || Boolean(row.banned)) {
-    return res.status(403).json({ error: "This account cannot complete admin sign-in" });
-  }
-
-  const checked = await verifyEmailOtp(String(row.email), parsed.data.code, "login");
-  if (!checked.ok) {
-    return res.status(401).json({ error: checked.error });
-  }
-  await consumeAdminMfaChallenge(parsed.data.challengeId);
-
-  await saveLoginLocation(userId, parsed.data.location);
-  const user = await loadUserWithCircles(userId);
-  if (!user) return res.status(401).json({ error: "Could not sign in" });
   const tokens = await issueAuthTokens(user.id, res);
   return res.json({ ...tokens, user: safeUser(user) });
 });
@@ -423,9 +366,6 @@ router.post("/otp/verify", async (req, res) => {
   const row = found.rows[0];
   if (Boolean(row.banned)) {
     return res.status(403).json({ error: "This account is banned" });
-  }
-  if (isAdminRole(row.role)) {
-    return res.status(403).json({ error: ADMIN_CODE_ONLY_ERROR });
   }
   // OTP proves the mailbox. It does not grant the Verified local-voice badge.
   await saveLoginLocation(String(row.id), parsed.data.location);
@@ -603,9 +543,6 @@ router.post("/phone-otp/verify", async (req, res) => {
   const row = found.rows[0];
   if (Boolean(row.banned)) {
     return res.status(403).json({ error: "This account is banned" });
-  }
-  if (isAdminRole(row.role)) {
-    return res.status(403).json({ error: ADMIN_CODE_ONLY_ERROR });
   }
   await saveLoginLocation(String(row.id), parsed.data.location);
 

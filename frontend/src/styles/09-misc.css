@@ -1283,11 +1283,25 @@ html[data-scheme="dark"] .app-header-live.is-live {
 }
 
 .services-hub-arrow {
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--primary);
-  opacity: 0.7;
+  display: grid;
+  place-items: center;
+  color: var(--text-soft);
 }
+
+.services-hub-icon[class*="is-"] {
+  --tile-a: var(--primary);
+  --tile-b: color-mix(in srgb, var(--primary) 70%, #031820);
+  background: linear-gradient(135deg, var(--tile-a), var(--tile-b));
+  color: #fff;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--tile-a) 70%, transparent);
+}
+
+.services-hub-icon.is-jobs { --tile-a: #3b82f6; --tile-b: #1d4ed8; }
+.services-hub-icon.is-events { --tile-a: #ec4899; --tile-b: #be185d; }
+.services-hub-icon.is-civic { --tile-a: #14b8a6; --tile-b: #0f766e; }
+.services-hub-icon.is-alerts { --tile-a: #f97316; --tile-b: #c2410c; }
+.services-hub-icon.is-classifieds { --tile-a: #8b5cf6; --tile-b: #6d28d9; }
+.services-hub-icon.is-radio { --tile-a: #22c55e; --tile-b: #15803d; }
 
 .services-hub-count {
   margin-top: 0.35rem !important;

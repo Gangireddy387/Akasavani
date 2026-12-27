@@ -70,7 +70,7 @@ src/
 
 | Module   | API prefix       | Purpose                    |
 |----------|------------------|----------------------------|
-| auth     | `/api/auth`      | Register, login, OTP, reset, MFA |
+| auth     | `/api/auth`      | Register, login, OTP, reset |
 | location | `/api/location`  | Place search / reverse     |
 | safety   | `/api/safety`    | Blocks and appeals         |
 | alerts   | `/api/alerts`    | District alerts            |

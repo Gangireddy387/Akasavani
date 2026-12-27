@@ -4,6 +4,7 @@ import "@/styles/05-feed.css";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Megaphone, SlidersHorizontal, X } from "lucide-react";
 import { PostCard } from "../components/PostCard";
 import { captureCoverFrame } from "../utils/videoFrames";
 import { FeedComposeSheet } from "../components/FeedComposeSheet";
@@ -1235,14 +1236,7 @@ export default function FeedPage() {
             aria-expanded={filterSheetOpen}
             onClick={() => setFilterSheetOpen(true)}
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden>
-              <path
-                d="M4 7h16M7 12h10M10 17h4"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
+            <SlidersHorizontal aria-hidden size={21} strokeWidth={1.9} />
           </button>
         </div>
       ) : (
@@ -1292,7 +1286,7 @@ export default function FeedPage() {
                     aria-label={t(locale, "close")}
                     onClick={() => setFilterSheetOpen(false)}
                   >
-                    ×
+                    <X aria-hidden size={20} strokeWidth={2} />
                   </button>
                 </div>
                 {feedSearchField}
@@ -1384,6 +1378,7 @@ export default function FeedPage() {
         {!loading && !visiblePosts.length && !(user && !user.location.district && scope !== "all") && (
           <div className="swipe-slide">
             <EmptyState
+              icon={Megaphone}
               className="w2-empty glass"
               title={
                 districtIsQuiet

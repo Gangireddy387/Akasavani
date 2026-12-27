@@ -29,7 +29,7 @@ const LISTS: { titleKey: DictKey; items: Item[] }[] = [
       { id: "alerts", glyph: "alerts" },
       { id: "events", glyph: "events" },
       { id: "circles", glyph: "circles" },
-      { id: "audit", glyph: "feed" },
+      { id: "audit", glyph: "audit" },
     ],
   },
 ];

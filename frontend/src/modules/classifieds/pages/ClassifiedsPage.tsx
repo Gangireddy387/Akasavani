@@ -1,5 +1,6 @@
 "use client";
 
+import { ShoppingBag } from "lucide-react";
 import "@/styles/07-chat.css";
 import "@/styles/09-misc.css";
 
@@ -526,6 +527,7 @@ export default function ClassifiedsPage() {
       ) : (
       <>
       <ServiceBoardBody
+        emptyIcon={ShoppingBag}
         loading={loading}
         isEmpty={visible.length === 0}
         variant="list"
