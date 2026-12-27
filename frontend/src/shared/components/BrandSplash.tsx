@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type { Locale } from "@/shared/types/models";
 import { t } from "@/shared/i18n/translations";
 import { BrandLogo } from "./BrandLogo";
@@ -12,14 +13,27 @@ export function BrandSplash({
   locale?: Locale;
   caption?: string;
 }) {
-  const pillars = [t(locale, "feed"), t(locale, "circles"), t(locale, "jobs"), t(locale, "radio")];
+  const [offline, setOffline] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setOffline(!navigator.onLine);
+    sync();
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    const timer = window.setInterval(sync, 1000);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   return (
     <div
       className="brand-splash"
       role="status"
       aria-live="polite"
-      aria-label={caption || t(locale, "brand")}
+      aria-label={offline ? t(locale, "offlineTitle") : caption || t(locale, "brand")}
     >
       <div className="brand-splash-atmosphere" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -46,22 +60,23 @@ export function BrandSplash({
       <div className="brand-splash-core">
         <BrandLogo className="brand-splash-logo" title={t(locale, "brand")} size={88} />
         <BrandWordmark className="brand-splash-mark" locale={locale} showMark={false} />
-        <div className="brand-splash-line" aria-hidden />
-        <p className="brand-splash-tagline">{t(locale, "tagline")}</p>
-        <p className="brand-splash-scope">{t(locale, "landingPointFeed")}</p>
-        <ul className="brand-splash-pillars">
-          {pillars.map((label) => (
-            <li key={label}>{label}</li>
-          ))}
-        </ul>
-        <p className="brand-splash-langs">{t(locale, "splashLanguages")}</p>
-        <div className="brand-splash-progress" aria-hidden>
-          <span />
-        </div>
-        {caption && <p className="brand-splash-caption">{caption}</p>}
+        {offline ? (
+          <div className="brand-splash-offline">
+            <p className="brand-splash-offline-title">{t(locale, "offlineTitle")}</p>
+            <p className="brand-splash-offline-body">{t(locale, "splashOfflineBody")}</p>
+            <button type="button" className="brand-splash-retry" onClick={() => window.location.reload()}>
+              {t(locale, "splashRetry")}
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="brand-splash-progress" aria-hidden>
+              <span />
+            </div>
+            {caption && <p className="brand-splash-caption">{caption}</p>}
+          </>
+        )}
       </div>
-
-      <p className="brand-splash-credit">{t(locale, "developedByCredit")}</p>
     </div>
   );
 }

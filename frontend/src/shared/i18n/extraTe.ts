@@ -28,7 +28,7 @@ export const extraTe: Record<ExtraKeys, string> = {
   loginFailed: "లాగిన్ విఫలమైంది",
   newHere: "కొత్తవారా?",
   signingYouIn: "మిమ్మల్ని సైన్ ఇన్ చేస్తున్నాం…",
-  openingLocalSky: "మీ స్థానిక ఆకాశం తెరుస్తోంది…",
+  openingLocalSky: "ఆకాశవాణి తెరుస్తోంది…",
   splashLanguages: "English  ·  తెలుగు  ·  हिन्दी",
   redirecting: "మళ్లిస్తోంది…",
   creatingAccount: "మీ ఖాతా సృష్టిస్తోంది…",

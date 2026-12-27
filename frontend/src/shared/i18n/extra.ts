@@ -26,7 +26,7 @@ export const extra = {
     loginFailed: "Login failed",
     newHere: "New here?",
     signingYouIn: "Signing you in…",
-    openingLocalSky: "Opening your local sky…",
+    openingLocalSky: "Opening Akasavani…",
     splashLanguages: "English  ·  తెలుగు  ·  हिन्दी",
     redirecting: "Redirecting…",
     creatingAccount: "Creating your account…",

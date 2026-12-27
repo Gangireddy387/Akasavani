@@ -113,7 +113,7 @@ const baseDict = {
     copyFailed: "Could not copy",
     loading: "Loading…",
     loadMore: "Load more",
-    offlineBanner: "You're offline — check your connection.",
+    offlineBanner: "You are offline. Turn on mobile data or Wi-Fi.",
     reconnectingBanner: "Reconnecting to Akasavani…",
     notifications: "Notifications",
     notificationsHint:
@@ -568,7 +568,7 @@ const baseDict = {
     copyFailed: "కాపీ కాలేదు",
     loading: "లోడ్ అవుతోంది…",
     loadMore: "మరిన్ని లోడ్ చేయి",
-    offlineBanner: "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు — కనెక్షన్ చూడండి.",
+    offlineBanner: "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు. మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేయండి.",
     reconnectingBanner: "ఆకాశవాణికి మళ్లీ కనెక్ట్ అవుతోంది…",
     notifications: "నోటిఫికేషన్లు",
     notificationsHint:
@@ -1023,7 +1023,7 @@ const baseDict = {
     copyFailed: "कॉपी नहीं हो सका",
     loading: "लोड हो रहा है…",
     loadMore: "और लोड करें",
-    offlineBanner: "आप ऑफ़लाइन हैं — कनेक्शन जाँचें।",
+    offlineBanner: "आप ऑफ़लाइन हैं। मोबाइल डेटा या वाई-फ़ाई चालू करें।",
     reconnectingBanner: "आकाशवाणी से फिर जुड़ रहे हैं…",
     notifications: "सूचनाएँ",
     notificationsHint:

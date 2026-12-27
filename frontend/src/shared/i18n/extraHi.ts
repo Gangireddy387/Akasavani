@@ -28,7 +28,7 @@ export const extraHi: Record<ExtraKeys, string> = {
   loginFailed: "लॉगिन विफल",
   newHere: "नए हैं?",
   signingYouIn: "आपको साइन इन किया जा रहा है…",
-  openingLocalSky: "आपका स्थानीय आकाश खुल रहा है…",
+  openingLocalSky: "आकाशवाणी खुल रही है…",
   splashLanguages: "English  ·  తెలుగు  ·  हिन्दी",
   redirecting: "रीडायरेक्ट हो रहा है…",
   creatingAccount: "आपका खाता बन रहा है…",

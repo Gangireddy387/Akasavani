@@ -10,6 +10,7 @@
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="#FF0A3540"
         android:contentDescription="@null"
         android:scaleType="centerCrop"
         android:src="@drawable/splash_sky" />
@@ -25,9 +26,9 @@
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingLeft="24dp"
-        android:paddingRight="24dp"
-        android:paddingBottom="72dp">
+        android:paddingLeft="28dp"
+        android:paddingRight="28dp"
+        android:paddingBottom="48dp">
 
         <ImageView
             android:layout_width="84dp"
@@ -40,130 +41,85 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:fontFamily="@font/fraunces_bold"
+            android:shadowColor="#CC0A3540"
+            android:shadowDx="0"
+            android:shadowDy="2"
+            android:shadowRadius="8"
             android:text="@string/splash_brand"
-            android:textColor="#FFF7FBFC"
+            android:textColor="#FFFFFFFF"
             android:textSize="36sp" />
 
-        <View
-            android:layout_width="132dp"
-            android:layout_height="2dp"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/splash_line" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center"
-            android:fontFamily="@font/fraunces_bold"
-            android:text="@string/splash_tagline"
-            android:textColor="#FFF7FBFC"
-            android:textSize="17sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:fontFamily="@font/manrope_bold"
-            android:text="@string/splash_scope"
-            android:textColor="#FFD7EEF2"
-            android:textSize="13sp" />
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/splash_chip"
-                android:fontFamily="@font/manrope_bold"
-                android:text="@string/splash_feed"
-                android:textColor="#FFF7FBFC"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/splash_chip"
-                android:fontFamily="@font/manrope_bold"
-                android:text="@string/splash_circles"
-                android:textColor="#FFF7FBFC"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/splash_chip"
-                android:fontFamily="@font/manrope_bold"
-                android:text="@string/splash_jobs"
-                android:textColor="#FFF7FBFC"
-                android:textSize="12sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/splash_chip"
-                android:fontFamily="@font/manrope_bold"
-                android:text="@string/splash_radio"
-                android:textColor="#FFF7FBFC"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center"
-            android:fontFamily="@font/manrope_bold"
-            android:text="@string/splash_languages"
-            android:textColor="#FFD7EEF2"
-            android:textSize="12sp" />
-
         <ProgressBar
+            android:id="@+id/splash_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="168dp"
             android:layout_height="4dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="18dp"
             android:indeterminate="true"
             android:indeterminateTint="#FFE0A04A" />
 
         <TextView
+            android:id="@+id/splash_status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:gravity="center"
             android:fontFamily="@font/manrope_semibold"
+            android:shadowColor="#E60A3540"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="6"
             android:text="@string/splash_opening"
-            android:textColor="#FFD7EEF2"
-            android:textSize="13sp" />
-    </LinearLayout>
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
 
-    <TextView
-        android:id="@+id/splash_credit"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|center_horizontal"
-        android:layout_marginStart="20dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="18dp"
-        android:gravity="center"
-        android:text="@string/splash_credit"
-        android:fontFamily="@font/manrope_bold"
-        android:textColor="#FFF7FBFC"
-        android:textSize="12sp" />
+        <TextView
+            android:id="@+id/splash_offline_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:fontFamily="@font/manrope_bold"
+            android:shadowColor="#E60A3540"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="6"
+            android:text="@string/splash_offline_title"
+            android:textColor="#FFFFFFFF"
+            android:textSize="22sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/splash_offline_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center"
+            android:fontFamily="@font/manrope_semibold"
+            android:lineSpacingExtra="3dp"
+            android:shadowColor="#E60A3540"
+            android:shadowDx="0"
+            android:shadowDy="1"
+            android:shadowRadius="6"
+            android:text="@string/splash_offline_body"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/splash_retry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:backgroundTint="#FFE0A04A"
+            android:fontFamily="@font/manrope_bold"
+            android:minHeight="48dp"
+            android:paddingLeft="22dp"
+            android:paddingRight="22dp"
+            android:text="@string/splash_retry"
+            android:textAllCaps="false"
+            android:textColor="#FF0A3540"
+            android:textSize="16sp"
+            android:visibility="gone" />
+    </LinearLayout>
 </FrameLayout>

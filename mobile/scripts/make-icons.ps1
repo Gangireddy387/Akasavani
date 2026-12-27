@@ -133,23 +133,6 @@ function Save-Splash([System.Drawing.Image]$sky, [int]$width, [int]$height, [str
   $cursor = $markY + $mark + [int]($short * 0.035)
   $titleH = [Math]::Ceiling($g.MeasureString("Akasavani", $titleFont).Height)
   $g.DrawString("Akasavani", $titleFont, $white, (New-Object System.Drawing.RectangleF 16, $cursor, ($width - 32), $titleH), $format)
-  $cursor += $titleH + 8
-  $linePen = New-Object System.Drawing.Pen ([System.Drawing.Color]::FromArgb(255, 224, 160, 74)), 2
-  $lineW = [Math]::Min(168, [int]($width * 0.34))
-  $g.DrawLine($linePen, ($width - $lineW) / 2, $cursor, ($width + $lineW) / 2, $cursor)
-  $linePen.Dispose()
-  $cursor += 14
-
-  $bodyH = [Math]::Ceiling($g.MeasureString("The sky carries every local voice", $bodyFont).Height) + 4
-  $g.DrawString("The sky carries every local voice", $bodyFont, $white, (New-Object System.Drawing.RectangleF 20, $cursor, ($width - 40), $bodyH), $format)
-  $cursor += $bodyH + 6
-  $smallH = [Math]::Ceiling($g.MeasureString("Village", $smallFont).Height) + 4
-  $g.DrawString("Village  >  mandal  >  district", $smallFont, $soft, (New-Object System.Drawing.RectangleF 20, $cursor, ($width - 40), $smallH), $format)
-  $cursor += $smallH + 4
-  $g.DrawString("Local feed    Circles    Jobs    Radio", $smallFont, $white, (New-Object System.Drawing.RectangleF 16, $cursor, ($width - 32), $smallH), $format)
-
-  $creditY = $height - $smallH - [Math]::Max(18, [int]($height * 0.035))
-  $g.DrawString("Developed by: Gangireddy Yerrmreddy", $smallFont, $soft, (New-Object System.Drawing.RectangleF 16, $creditY, ($width - 32), $smallH), $format)
 
   $titleFont.Dispose(); $bodyFont.Dispose(); $smallFont.Dispose()
   $displayFonts.Dispose(); $bodyFonts.Dispose()
@@ -209,4 +192,4 @@ foreach ($folder in $lands.Keys) {
   Save-Splash $sky $lands[$folder][0] $lands[$folder][1] (Join-Path $res "$folder\splash.png")
 }
 $sky.Dispose()
-Write-Host "Wrote Akasavani icons and detailed splash screens"
+Write-Host "Wrote Akasavani icons and splash screens"

@@ -923,7 +923,9 @@
   --splash-teal: #127a93;
   --splash-deep: #0a3540;
   --splash-amber: #e0a04a;
-  position: relative;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
   isolation: isolate;
   min-height: 100dvh;
   min-height: 100svh;
@@ -975,15 +977,15 @@
   background:
     linear-gradient(
       180deg,
-      color-mix(in srgb, #0a3540 42%, transparent) 0%,
-      color-mix(in srgb, #0a3540 28%, transparent) 36%,
-      color-mix(in srgb, #0a3540 78%, transparent) 100%
+      color-mix(in srgb, #0a3540 78%, transparent) 0%,
+      color-mix(in srgb, #0a3540 68%, transparent) 42%,
+      color-mix(in srgb, #0a3540 86%, transparent) 100%
     ),
     linear-gradient(
       115deg,
-      color-mix(in srgb, #0a3540 58%, transparent),
-      color-mix(in srgb, #127a93 26%, transparent) 55%,
-      transparent 82%
+      color-mix(in srgb, #0a3540 72%, transparent),
+      color-mix(in srgb, #127a93 28%, transparent) 55%,
+      color-mix(in srgb, #0a3540 55%, transparent) 100%
     );
 }
 
@@ -1220,6 +1222,46 @@
   animation: brandCaptionIn 0.7s var(--ease-standard) 0.54s both;
 }
 
+.brand-splash-offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  width: min(100%, 22rem);
+  margin-top: 0.35rem;
+}
+
+.brand-splash-offline-title,
+.brand-splash-offline-body {
+  margin: 0;
+  color: #f7fbfc;
+  text-shadow: 0 2px 16px color-mix(in srgb, #0a3540 70%, transparent);
+}
+
+.brand-splash-offline-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.brand-splash-offline-body {
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
+.brand-splash-retry {
+  margin-top: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0.45rem 1.15rem;
+  border: 0;
+  border-radius: 999px;
+  background: #e0a04a;
+  color: #0a3540;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
 .brand-splash-progress {
   width: min(11.5rem, 58vw);
   height: 3px;
@@ -1256,7 +1298,8 @@
   font-size: var(--fs-sm);
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: #d7eef2;
+  color: #ffffff;
+  text-shadow: 0 1px 8px color-mix(in srgb, #0a3540 80%, transparent);
   animation: brandCaptionIn 0.7s var(--ease-standard) 0.45s both;
 }
 

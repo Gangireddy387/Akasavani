@@ -1,4 +1,4 @@
-const CACHE = "akasavani-shell-v2";
+const CACHE = "akasavani-shell-v4";
 const PRECACHE = ["/", "/offline.html", "/manifest.json", "/brand-logo.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

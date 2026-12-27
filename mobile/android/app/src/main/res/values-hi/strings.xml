@@ -8,6 +8,11 @@
     <string name="splash_jobs">नौकरियाँ</string>
     <string name="splash_radio">रेडियो</string>
     <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
-    <string name="splash_opening">आपका स्थानीय आकाश खुल रहा है…</string>
+    <string name="splash_opening">आकाशवाणी खुल रही है…</string>
+    <string name="splash_offline_title">आप ऑफ़लाइन हैं</string>
+    <string name="splash_offline_body">आकाशवाणी के लिए इंटरनेट चाहिए। मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर कोशिश करें दबाएँ।</string>
+    <string name="splash_cant_open_title">आकाशवाणी नहीं खुल सकी</string>
+    <string name="splash_cant_open_body">आकाशवाणी तक नहीं पहुँच सके। मोबाइल डेटा या वाई-फ़ाई जाँचें, फिर कोशिश करें दबाएँ।</string>
+    <string name="splash_retry">फिर कोशिश करें</string>
     <string name="splash_credit">विकसित किया: गंगिरेड्डी येर्रमरेड्डी</string>
 </resources>

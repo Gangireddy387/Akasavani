@@ -355,5 +355,7 @@ export const extra2 = {
     sendingRequest: "Sending…",
     requestSentStatus: "Request sent",
     noOutgoingRequests: "You have not sent a request that is still waiting.",
+    splashOfflineBody: "Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.",
+    splashRetry: "Try again",
   },
 } as const;

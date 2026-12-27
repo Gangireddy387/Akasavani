@@ -12,6 +12,11 @@
     <string name="splash_jobs">Jobs</string>
     <string name="splash_radio">Radio</string>
     <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
-    <string name="splash_opening">Opening your local sky…</string>
+    <string name="splash_opening">Opening Akasavani…</string>
+    <string name="splash_offline_title">You are offline</string>
+    <string name="splash_offline_body">Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.</string>
+    <string name="splash_cant_open_title">Can’t open Akasavani</string>
+    <string name="splash_cant_open_body">The app could not reach Akasavani. Check mobile data or Wi-Fi, then tap Try again.</string>
+    <string name="splash_retry">Try again</string>
     <string name="splash_credit">Developed by: Gangireddy Yerrmreddy</string>
 </resources>

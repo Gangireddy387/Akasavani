@@ -357,4 +357,6 @@ export const extra2Hi: Record<Extra2Keys, string> = {
   sendingRequest: "भेजा जा रहा है…",
   requestSentStatus: "अनुरोध भेजा गया",
   noOutgoingRequests: "आपने ऐसा कोई अनुरोध नहीं भेजा जो अभी लंबित हो।",
+  splashOfflineBody: "आकाशवाणी के लिए इंटरनेट चाहिए। मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर कोशिश करें दबाएँ।",
+  splashRetry: "फिर कोशिश करें",
 };

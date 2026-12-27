@@ -8,6 +8,11 @@
     <string name="splash_jobs">ఉద్యోగాలు</string>
     <string name="splash_radio">రేడియో</string>
     <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
-    <string name="splash_opening">మీ స్థానిక ఆకాశం తెరుస్తోంది…</string>
+    <string name="splash_opening">ఆకాశవాణి తెరుస్తోంది…</string>
+    <string name="splash_offline_title">మీరు ఆఫ్‌లైన్‌లో ఉన్నారు</string>
+    <string name="splash_offline_body">ఆకాశవాణికి ఇంటర్నెట్ కావాలి. మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేసి, మళ్లీ ప్రయత్నించండి నొక్కండి.</string>
+    <string name="splash_cant_open_title">ఆకాశవాణి తెరవలేకపోయాం</string>
+    <string name="splash_cant_open_body">ఆకాశవాణిని చేరుకోలేకపోయాం. మొబైల్ డేటా లేదా వై-ఫై చూసి, మళ్లీ ప్రయత్నించండి నొక్కండి.</string>
+    <string name="splash_retry">మళ్లీ ప్రయత్నించండి</string>
     <string name="splash_credit">అభివృద్ధి చేసినవారు: గంగిరెడ్డి ఎర్రంరెడ్డి</string>
 </resources>
