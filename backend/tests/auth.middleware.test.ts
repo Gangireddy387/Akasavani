@@ -7,6 +7,9 @@ import {
   type AuthRequest,
 } from "../src/shared/middleware/auth.middleware.js";
 import { _resetAccessDenylistForTests } from "../src/shared/security/accessDenylist.js";
+import { createApp } from "../src/app.js";
+import { isDbAvailable } from "./helpers/dbAvailable.js";
+import { registerTestUser } from "./helpers/testUser.js";
 
 function mockRes() {
   const res = {
@@ -24,10 +27,15 @@ function mockRes() {
   return res as unknown as Response & { statusCode: number; body: unknown };
 }
 
+const app = createApp();
+const dbUp = await isDbAvailable(app);
+
 describe("auth.middleware", () => {
-  it("signToken + requireAuth accepts a valid bearer token", async () => {
+  it.skipIf(!dbUp)("signToken + requireAuth accepts a valid bearer token", async () => {
     _resetAccessDenylistForTests();
-    const token = signToken("user-1");
+    const session = await registerTestUser(app);
+    const userId = String(session.user.id);
+    const token = signToken(userId);
     const req = {
       headers: { authorization: `Bearer ${token}` },
       userId: undefined as string | undefined,
@@ -38,8 +46,22 @@ describe("auth.middleware", () => {
       nextCalled = true;
     });
     expect(nextCalled).toBe(true);
-    expect(req.userId).toBe("user-1");
+    expect(req.userId).toBe(userId);
     expect(res.statusCode).toBe(200);
+  });
+
+  it.skipIf(!dbUp)("requireAuth rejects a valid token for a deleted user", async () => {
+    _resetAccessDenylistForTests();
+    const req = {
+      headers: { authorization: `Bearer ${signToken("missing-user-id")}` },
+    } as AuthRequest;
+    const res = mockRes();
+    let nextCalled = false;
+    await requireAuth(req, res, () => {
+      nextCalled = true;
+    });
+    expect(nextCalled).toBe(false);
+    expect(res.statusCode).toBe(401);
   });
 
   it("requireAuth rejects missing bearer", async () => {

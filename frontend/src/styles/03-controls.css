@@ -35,8 +35,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 1.85rem;
-  height: 1.85rem;
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border: 0;
   background: transparent;
@@ -224,7 +224,7 @@
 }
 
 .date-field-grid .field-label {
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   margin-bottom: 0.2rem;
 }
 
@@ -751,7 +751,7 @@
 
 .side-nav-label {
   margin: 0;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -791,6 +791,14 @@
 
 .side-nav-cta:hover {
   background: color-mix(in srgb, var(--primary) 14%, var(--primary-container));
+}
+
+.side-nav-credit {
+  margin: 0.55rem 0 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-soft);
 }
 
 .nav-link {
@@ -1438,10 +1446,20 @@
 }
 
 .header-publish-btn.is-post {
+  color: #2b1600;
   background: var(--amber);
   box-shadow: 0 6px 16px rgba(217, 132, 31, 0.3);
 }
 
 .header-publish-btn:hover {
   filter: brightness(1.06);
+}
+
+/* 36px minimum tap target for compact pills and chips */
+.header-publish-btn,
+.header-logout,
+.service-filter-chip,
+.circles-chip,
+.chat-side-tabs button {
+  min-height: 2.25rem;
 }

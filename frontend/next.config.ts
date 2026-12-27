@@ -47,7 +47,6 @@ const contentSecurityPolicy = [
     "img-src 'self' data: blob:",
     apiOrigin,
     "https://images.unsplash.com",
-    "https://i.pravatar.cc",
     cdnOrigin || "",
     ...extraOrigins,
   ]
@@ -82,7 +81,6 @@ const remotePatterns: NonNullable<NextConfig["images"]>["remotePatterns"] = [
   { protocol: "https", hostname: apiHost, pathname: "/uploads/**" },
   { protocol: "http", hostname: apiHost, pathname: "/uploads/**" },
   { protocol: "https", hostname: "images.unsplash.com" },
-  { protocol: "https", hostname: "i.pravatar.cc" },
 ];
 
 if (cdnHost) {

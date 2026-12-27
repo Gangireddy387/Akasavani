@@ -47,6 +47,9 @@ type RealtimeState = {
 
 const RealtimeContext = createContext<RealtimeState | null>(null);
 
+/** Page loads and brief blips reconnect on their own; only a lasting drop deserves a banner. */
+const RECONNECT_BANNER_DELAY_MS = 4000;
+
 export function RealtimeProvider({ children }: { children: ReactNode }) {
   const { token, user, locale } = useAuth();
   const router = useRouter();
@@ -350,7 +353,16 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     [connected, offline],
   );
 
-  const showNetBanner = offline || (Boolean(token && user) && !connected);
+  const wantsSocket = Boolean(token && user);
+  const [disconnectStale, setDisconnectStale] = useState(false);
+  useEffect(() => {
+    setDisconnectStale(false);
+    if (!wantsSocket || connected) return;
+    const timer = window.setTimeout(() => setDisconnectStale(true), RECONNECT_BANNER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [wantsSocket, connected]);
+
+  const showNetBanner = offline || (wantsSocket && !connected && disconnectStale);
 
   return (
     <RealtimeContext.Provider value={value}>

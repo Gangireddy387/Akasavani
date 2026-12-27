@@ -23,8 +23,8 @@ const variants: Record<Variant, string> = {
 };
 
 const sizes: Record<Size, string> = {
-  sm: "px-2.5 py-1.5 text-[length:var(--fs-xs)] sm:px-3",
-  md: "px-3.5 py-2 text-[length:var(--fs-sm)] sm:px-4 sm:py-2.5",
+  sm: "min-h-9 px-2.5 py-1.5 text-[length:var(--fs-xs)] sm:px-3",
+  md: "min-h-10 px-3.5 py-2 text-[length:var(--fs-sm)] sm:px-4 sm:py-2.5",
   lg: "px-4 py-2.5 text-[length:var(--fs-md)] sm:px-5 sm:py-3",
 };
 

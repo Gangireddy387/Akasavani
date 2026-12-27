@@ -10,6 +10,7 @@ import { ChatMessageList } from "./ChatMessageList";
 import { ChatComposeBar } from "./ChatComposeBar";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
 import { Button } from "@/shared/components/ui";
+import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 
@@ -93,11 +94,10 @@ export function ChatThread({
       {!active ? (
         <div className="chat-thread-empty">
           <div className="chat-thread-empty-card">
-            <span className="chat-avatar chat-avatar-lg" aria-hidden>
-              M
+            <span className="chat-avatar chat-avatar-lg chat-empty-icon" aria-hidden>
+              <BottomNavIcon name="messages" active />
             </span>
             <h2>{t(locale, "pickSomeone")}</h2>
-            <p>{t(locale, "pickSomeoneHint")}</p>
             <ol className="chat-how-steps">
               <li>{t(locale, "chatHowStep1")}</li>
               <li>{t(locale, "chatHowStep2")}</li>

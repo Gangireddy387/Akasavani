@@ -136,9 +136,9 @@
 }
 
 .scope-btn.is-active {
-  background: var(--sky-deep);
-  border-color: var(--sky-deep);
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .feed-settings-scope {
@@ -156,7 +156,7 @@
   background: var(--sky-soft);
   color: var(--sky-deep);
   padding: 0 0.65rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 750;
   white-space: nowrap;
 }
@@ -165,7 +165,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.2rem 0.45rem;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -450,7 +450,7 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.32rem 0.62rem 0.32rem 0.48rem;
-  font-size: 0.66rem;
+  font-size: 0.72rem;
   font-weight: 850;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -492,7 +492,7 @@
   background: rgba(8, 10, 14, 0.48);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.92);
-  font-size: 0.64rem;
+  font-size: 0.72rem;
   font-weight: 750;
   letter-spacing: 0.04em;
   backdrop-filter: blur(12px);
@@ -596,7 +596,7 @@
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px !important;
   padding: 0.4rem 0.72rem 0.4rem 0.55rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 750;
   background: rgba(8, 10, 14, 0.58);
   color: #fff;
@@ -648,6 +648,57 @@
   left: 0.65rem;
   right: 0.65rem;
   z-index: 20;
+}
+
+.feed-scope-pill {
+  position: absolute;
+  top: 0.65rem;
+  left: 50%;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: calc(100% - 1.3rem);
+  padding: 0.3rem 0.35rem 0.3rem 0.85rem;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(11, 42, 51, 0.82);
+  color: #fff;
+  font-size: var(--fs-sm, 0.85rem);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(11, 42, 51, 0.22);
+  backdrop-filter: blur(10px);
+  animation: feed-scope-pill-in 220ms ease-out;
+}
+
+.feed-scope-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.feed-scope-pill button {
+  flex-shrink: 0;
+  min-height: 2rem;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--primary);
+  font-weight: 700;
+}
+
+@keyframes feed-scope-pill-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -0.4rem);
+  }
+}
+
+.feed-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
 }
 
 .feed-search-bar {
@@ -873,7 +924,7 @@
   border-radius: 999px !important;
   background: rgba(0, 0, 0, 0.42);
   font-style: normal;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 750;
   letter-spacing: 0.01em;
   color: #fff;
@@ -967,7 +1018,7 @@
 
 .w2-live-meta {
   margin: 0.08rem 0 0;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 650;
   color: rgba(255, 255, 255, 0.72);
 }
@@ -1382,7 +1433,7 @@
   right: 0;
   bottom: 0;
   padding: 0.25rem 0.35rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 750;
   color: #fff;
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.7));
@@ -1440,7 +1491,7 @@
   display: inline-flex;
   align-items: center;
   padding: 0.2rem 0.45rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1451,7 +1502,7 @@
 .w2-verified {
   display: inline-flex;
   padding: 0.2rem 0.45rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 750;
   background: rgba(40, 114, 72, 0.92);
   color: #fff;
@@ -1468,7 +1519,7 @@
 .w2-cover-delete {
   border: 0;
   padding: 0.25rem 0.55rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1543,6 +1594,23 @@
   background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.55));
 }
 
+/* Native video controls run along the bottom edge; keep the author line clear of them */
+.w2-cover.has-video .w2-cover-bottom {
+  top: 2.4rem;
+  bottom: auto;
+  z-index: 1;
+  padding-top: 0.2rem;
+  padding-bottom: 0.9rem;
+  background: none;
+  pointer-events: none;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+}
+
+.w2-cover.has-video .w2-cover-bottom button {
+  pointer-events: auto;
+  text-shadow: none;
+}
+
 .w2-source {
   margin: 0;
   font-size: var(--fs-sm);
@@ -1554,7 +1622,7 @@
   border: 1px solid color-mix(in srgb, #fff 55%, transparent);
   background: color-mix(in srgb, #000 28%, transparent);
   color: #fff;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.02em;
   padding: 0.12rem 0.4rem;
@@ -1572,7 +1640,7 @@
 
 .w2-place {
   margin: 0.15rem 0 0;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   opacity: 0.9;
 }
 
@@ -1651,7 +1719,7 @@
 
 .w2-time {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 650;
   color: var(--on-surface-variant);
   line-height: 1.3;
@@ -1663,7 +1731,7 @@
   align-items: baseline;
   gap: 0.28rem;
   flex-shrink: 0;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 650;
   color: var(--on-surface-variant);
   line-height: 1.3;
@@ -1692,7 +1760,7 @@
 
 .w2-status-inline {
   margin: 0;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 650;
   color: var(--text-muted);
   text-align: center;
@@ -1888,7 +1956,7 @@
 
 .w2-comment-meta {
   margin: 0.25rem 0 0;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   color: var(--text-soft);
 }
 
@@ -2117,7 +2185,7 @@
 
 .compose-video-hint {
   margin: -0.2rem 0 0;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--text-soft);
 }
 
@@ -2179,7 +2247,7 @@
   border-radius: 999px !important;
   background: rgba(0, 0, 0, 0.62);
   color: #fff;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -2318,7 +2386,7 @@
   border-radius: 999px !important;
   background: #e11d2e;
   color: #fff;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   box-shadow: 0 8px 18px rgba(225, 29, 46, 0.32);
@@ -2374,7 +2442,7 @@
 .live-sheet-kicker {
   margin: 0 0 0.15rem;
   color: #ff6b76;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2626,7 +2694,7 @@
   padding: 0.2rem 0.4rem;
   background: rgba(8, 20, 24, 0.7);
   color: #fff;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 700;
   pointer-events: none;
 }
@@ -2644,7 +2712,7 @@
   border-right: 1px solid var(--line);
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 750;
   padding: 0.28rem 0.55rem;
   line-height: 1;
@@ -2738,7 +2806,7 @@
 }
 
 .media-shape-hint {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   color: var(--text-soft);
 }
 
@@ -3016,9 +3084,10 @@ article > .story-media-bleed + .story-body {
 }
 
 @media (min-width: 768px) {
+  /* The feed is a fixed-height scroller, so `auto` rows never grow; size rows to their tallest card */
   .feed-shell .swipe-feed {
     display: grid;
-    grid-auto-rows: minmax(26rem, auto);
+    grid-auto-rows: max-content;
   }
 
   .feed-shell .swipe-feed:has(.w2-live-card) {
@@ -3029,6 +3098,18 @@ article > .story-media-bleed + .story-body {
     height: auto;
     min-height: 26rem;
     overflow: hidden;
+    /* Grid rows must size from real card heights, not a skipped placeholder */
+    content-visibility: visible;
+    contain-intrinsic-size: none;
+  }
+
+  /* Cards in one row share its height so the grid lines up */
+  .feed-shell .swipe-feed {
+    align-items: stretch;
+  }
+
+  .feed-shell .swipe-slide > .w2-card {
+    height: 100%;
   }
 
   .feed-shell .swipe-slide:has(.w2-empty) {
@@ -3044,6 +3125,31 @@ article > .story-media-bleed + .story-body {
   .feed-shell .w2-cover {
     aspect-ratio: 16 / 10;
     min-height: 11.5rem;
+  }
+
+  /* Extra row height goes to the cover (media stays uncropped over its blurred fill),
+     so shorter cards don't end in a block of empty white space */
+  .feed-shell .w2-card:not(.is-commenting) {
+    grid-template-rows: 1fr auto auto;
+  }
+
+  .feed-shell .w2-card:not(.is-commenting) > .w2-cover {
+    align-self: stretch;
+    justify-self: stretch;
+    width: 100%;
+    min-width: 0;
+    height: 100%;
+  }
+
+  .feed-shell .w2-card:not(.is-commenting) .w2-copy {
+    overflow: hidden;
+  }
+
+  .feed-shell .w2-card:not(.is-commenting) .w2-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 5;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 
   .feed-shell .swipe-slide:has(.w2-live-card) {

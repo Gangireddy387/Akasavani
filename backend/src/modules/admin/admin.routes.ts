@@ -12,6 +12,12 @@ import {
 } from "../../shared/middleware/auth.middleware.js";
 import { revokeAllRefreshTokensForUser } from "../../shared/auth/refreshTokens.js";
 import {
+  denyOutOfScope,
+  guardAdminScope,
+  inAdminScope,
+  scopeSql,
+} from "../../shared/auth/adminScope.js";
+import {
   deletePost,
   hidePost,
   isManagerRole,
@@ -94,6 +100,8 @@ router.get("/users", requireAuth, async (req: AuthRequest, res) => {
     params.push(district);
     clauses.push(`district ILIKE $${params.length}`);
   }
+  const scoped = scopeSql(actor, "district", params);
+  if (scoped) clauses.push(scoped.replace(/^ AND /, ""));
   if (mandal) {
     params.push(mandal);
     clauses.push(`mandal ILIKE $${params.length}`);
@@ -167,6 +175,7 @@ router.get("/users/:id/press-id-photo", requireAuth, async (req: AuthRequest, re
   const actor = await requireManager(req, res);
   if (!actor) return;
   const targetId = String(req.params.id);
+  if (!(await guardAdminScope(actor, "user", targetId, res))) return;
   const file = await getIdPhotoFile(targetId);
   if (!file) return res.status(404).json({ error: "No ID photo for this user" });
   await writeAuditEvent({
@@ -198,6 +207,7 @@ router.patch("/users/:id/role-request", requireAuth, async (req: AuthRequest, re
   if (!targetRes.rowCount) return res.status(404).json({ error: "User not found" });
 
   const target = targetRes.rows[0];
+  if (denyOutOfScope(actor, target.district, res)) return;
   if (String(target.account_status || "approved") !== "approved") {
     return res.status(400).json({ error: "Approve the account before reviewing the role request" });
   }
@@ -328,6 +338,7 @@ router.post("/users/:id/trust/recompute", requireAuth, async (req: AuthRequest, 
   const actor = await requireManager(req, res);
   if (!actor) return;
   const targetId = String(req.params.id);
+  if (!(await guardAdminScope(actor, "user", targetId, res))) return;
   const trust = await recalculateTrustScore(targetId);
   if (!trust) return res.status(404).json({ error: "User not found" });
   const updated = await query(`SELECT * FROM users WHERE id = $1`, [targetId]);
@@ -348,10 +359,16 @@ router.patch("/users/:id/verified", requireAuth, async (req: AuthRequest, res) =
     return res.status(400).json({ error: "verified boolean required" });
   }
   const targetId = String(req.params.id);
-  const prior = await query(`SELECT verified, verified_locked FROM users WHERE id = $1`, [
-    targetId,
-  ]);
+  const prior = await query(
+    `SELECT verified, verified_locked, role, district FROM users WHERE id = $1`,
+    [targetId],
+  );
   if (!prior.rowCount) return res.status(404).json({ error: "User not found" });
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
+  const targetRole = String(prior.rows[0].role);
+  if (targetRole === "super_admin" || (targetRole === "admin" && actor.role !== "super_admin")) {
+    return res.status(403).json({ error: "Only super admin can change an admin's badge" });
+  }
   const result = await query(
     `UPDATE users
      SET verified = $2, verified_locked = $3
@@ -432,6 +449,9 @@ router.post("/reporters", requireAuth, async (req: AuthRequest, res) => {
   if (!district) {
     return res.status(400).json({ error: "District is required" });
   }
+  if (!inAdminScope(actor, district)) {
+    return res.status(403).json({ error: "Admins can only add accounts in their own district" });
+  }
 
   await query(
     `INSERT INTO users
@@ -491,6 +511,7 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
       OR (COALESCE(p.report_count, 0) = $1 AND p.created_at = $2::timestamptz AND p.id < $3)
     )`;
   }
+  const scoped = scopeSql(actor, "p.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT
@@ -517,7 +538,7 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
      JOIN users u ON u.id = p.author_id
      WHERE (p.report_count > 0 OR EXISTS (
        SELECT 1 FROM post_reports pr WHERE pr.post_id = p.id
-     ))${cursorSql}
+     ))${cursorSql}${scoped}
      ORDER BY COALESCE(p.report_count, 0) DESC, p.created_at DESC, p.id DESC
      LIMIT $${params.length}`,
     params,
@@ -556,13 +577,14 @@ router.get("/appeals", requireAuth, async (req: AuthRequest, res) => {
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const params: unknown[] = [];
   const keyset = appendKeysetDesc("a.created_at", "a.id", cursorKey, params);
+  const scoped = scopeSql(actor, "p.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT a.*, p.title, u.name AS author_name
      FROM moderation_appeals a
      JOIN posts p ON p.id = a.post_id
      JOIN users u ON u.id = a.user_id
-     WHERE a.status = 'pending'${keyset}
+     WHERE a.status = 'pending'${keyset}${scoped}
      ORDER BY a.created_at DESC, a.id DESC
      LIMIT $${params.length}`,
     params,
@@ -595,6 +617,7 @@ router.patch("/appeals/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const appeal = await query(`SELECT * FROM moderation_appeals WHERE id = $1`, [id]);
   if (!appeal.rowCount) return res.status(404).json({ error: "Appeal not found" });
+  if (!(await guardAdminScope(actor, "appeal", id, res))) return;
   const status = parsed.data.action === "accept" ? "accepted" : "rejected";
   await query(
     `UPDATE moderation_appeals
@@ -620,6 +643,7 @@ router.post("/posts/:id/hide", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const postId = String(req.params.id);
+  if (!(await guardAdminScope(actor, "post", postId, res))) return;
   const hide = req.body?.hidden !== false;
   const result = await hidePost(postId, hide);
   if (!result) return res.status(404).json({ error: "Post not found" });
@@ -643,6 +667,7 @@ router.delete("/posts/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
   const postId = String(req.params.id);
+  if (!(await guardAdminScope(actor, "post", postId, res))) return;
   const result = await deletePost(postId);
   if (!result) return res.status(404).json({ error: "Post not found" });
   await writeAuditEvent({
@@ -679,6 +704,10 @@ router.patch("/users/:id/role", requireAuth, async (req: AuthRequest, res) => {
   const target = targetRes.rows[0];
   if (String(target.role) === "super_admin") {
     return res.status(403).json({ error: "Cannot change super admin role" });
+  }
+  if (denyOutOfScope(actor, target.district, res)) return;
+  if (String(target.role) === "admin" && actor.role !== "super_admin") {
+    return res.status(403).json({ error: "Only super admin can change an admin's role" });
   }
   if (parsed.data.role === "admin" && actor.role !== "super_admin") {
     return res.status(403).json({ error: "Only super admin can assign admin" });
@@ -730,6 +759,8 @@ router.get("/civic", requireAuth, async (req: AuthRequest, res) => {
     params.push(statusFilter);
     clauses.push(`r.status = $${params.length}`);
   }
+  const scoped = scopeSql(actor, "r.district", params);
+  if (scoped) clauses.push(scoped.replace(/^ AND /, ""));
   const limit = adminLimit(req.query.limit);
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
@@ -772,6 +803,8 @@ router.get("/classifieds", requireAuth, async (req: AuthRequest, res) => {
     params.push(statusFilter);
     clauses.push(`c.status = $${params.length}`);
   }
+  const scoped = scopeSql(actor, "c.district", params);
+  if (scoped) clauses.push(scoped.replace(/^ AND /, ""));
   const limit = adminLimit(req.query.limit);
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const keyset = appendKeysetDesc("c.created_at", "c.id", cursorKey, params);
@@ -818,6 +851,7 @@ router.get("/classified-reports", requireAuth, async (req: AuthRequest, res) => 
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const params: unknown[] = [];
   const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
+  const scoped = scopeSql(actor, "c.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT r.id, r.reason, r.created_at, c.id AS listing_id, c.title, c.status,
@@ -826,7 +860,7 @@ router.get("/classified-reports", requireAuth, async (req: AuthRequest, res) => 
      JOIN classifieds c ON c.id = r.listing_id
      LEFT JOIN users reporter ON reporter.id = r.user_id
      LEFT JOIN users poster ON poster.id = c.posted_by
-     WHERE TRUE${keyset}
+     WHERE TRUE${keyset}${scoped}
      ORDER BY r.created_at DESC, r.id DESC
      LIMIT $${params.length}`,
     params,
@@ -864,6 +898,7 @@ router.patch("/classifieds/:id/status", requireAuth, async (req: AuthRequest, re
     [id],
   );
   if (!before.rowCount) return res.status(404).json({ error: "Listing not found" });
+  if (denyOutOfScope(actor, before.rows[0].district, res)) return;
   const result = await query(
     `UPDATE classifieds SET status = $2 WHERE id = $1 RETURNING *`,
     [id, parsed.data.status],
@@ -925,8 +960,10 @@ router.get("/jobs", requireAuth, async (req: AuthRequest, res) => {
   const params: unknown[] = [];
   if (statusFilter !== "all") {
     params.push(statusFilter);
-    clauses.push(`status = $${params.length}`);
+    clauses.push(`j.status = $${params.length}`);
   }
+  const scoped = scopeSql(actor, "j.district", params);
+  if (scoped) clauses.push(scoped.replace(/^ AND /, ""));
   const limit = adminLimit(req.query.limit);
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const keyset = appendKeysetDesc("j.created_at", "j.id", cursorKey, params);
@@ -967,6 +1004,7 @@ router.patch("/jobs/:id/status", requireAuth, async (req: AuthRequest, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
   const id = String(req.params.id);
+  if (!(await guardAdminScope(actor, "job", id, res))) return;
   const result = await setJobStatus(id, parsed.data.status, actor.id);
   if (!result) return res.status(404).json({ error: "Job not found" });
   await writeAuditEvent({
@@ -995,6 +1033,8 @@ router.get("/live-sessions", requireAuth, async (req: AuthRequest, res) => {
     params.push(statusFilter);
     clauses.push(`s.status = $${params.length}`);
   }
+  const scoped = scopeSql(actor, "s.district", params);
+  if (scoped) clauses.push(scoped.replace(/^ AND /, ""));
   const limit = adminLimit(req.query.limit);
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const keyset = appendKeysetAsc("s.scheduled_at", "s.id", cursorKey, params);
@@ -1032,6 +1072,7 @@ router.patch("/live-sessions/:id/status", requireAuth, async (req: AuthRequest, 
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
   const id = String(req.params.id);
+  if (!(await guardAdminScope(actor, "live_session", id, res))) return;
   const result = await setLiveSessionStatus(
     id,
     parsed.data.status,
@@ -1071,12 +1112,13 @@ router.get("/alerts", requireAuth, async (req: AuthRequest, res) => {
     typeof cursor.i === "string"
   ) {
     params.push(cursor.c, cursor.t, cursor.i);
-    cursorSql = ` WHERE (
+    cursorSql = ` AND (
       COALESCE(rep.report_count, 0) < $1
       OR (COALESCE(rep.report_count, 0) = $1 AND a.created_at < $2::timestamptz)
       OR (COALESCE(rep.report_count, 0) = $1 AND a.created_at = $2::timestamptz AND a.id < $3)
     )`;
   }
+  const scoped = scopeSql(actor, "a.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT a.*, u.name AS author_name,
@@ -1088,7 +1130,7 @@ router.get("/alerts", requireAuth, async (req: AuthRequest, res) => {
        FROM alert_reports
        GROUP BY alert_id
      ) rep ON rep.alert_id = a.id
-     ${cursorSql}
+     WHERE TRUE${cursorSql}${scoped}
      ORDER BY COALESCE(rep.report_count, 0) DESC, a.created_at DESC, a.id DESC
      LIMIT $${params.length}`,
     params,
@@ -1131,6 +1173,7 @@ router.patch("/alerts/:id/hidden", requireAuth, async (req: AuthRequest, res) =>
     [id],
   );
   if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
   await query(`UPDATE local_alerts SET hidden = $2 WHERE id = $1`, [id, hidden]);
   await syncServiceFeedItem("alert", id, {
     created: !hidden,
@@ -1154,6 +1197,7 @@ router.delete("/alerts/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const prior = await query(`SELECT id, title, district FROM local_alerts WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Alert not found" });
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
   await query(`DELETE FROM local_alerts WHERE id = $1`, [id]);
   await syncServiceFeedItem("alert", id, { district: String(prior.rows[0].district || "") });
   await writeAuditEvent({
@@ -1181,18 +1225,19 @@ router.get("/circles", requireAuth, async (req: AuthRequest, res) => {
     typeof cursor.i === "string"
   ) {
     params.push(cursor.m, cursor.n, cursor.i);
-    cursorSql = ` WHERE (
+    cursorSql = ` AND (
       c.member_count < $1
       OR (c.member_count = $1 AND c.name > $2)
       OR (c.member_count = $1 AND c.name = $2 AND c.id > $3)
     )`;
   }
+  const scoped = scopeSql(actor, "u.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT c.*, u.name AS owner_name
      FROM circles c
      LEFT JOIN users u ON u.id = c.owner_id
-     ${cursorSql}
+     WHERE TRUE${cursorSql}${scoped}
      ORDER BY c.member_count DESC, c.name ASC, c.id ASC
      LIMIT $${params.length}`,
     params,
@@ -1235,6 +1280,7 @@ router.patch("/circles/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const prior = await query(`SELECT * FROM circles WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Circle not found" });
+  if (!(await guardAdminScope(actor, "circle", id, res))) return;
   const nextVerified =
     parsed.data.verified === undefined ? Boolean(prior.rows[0].verified) : parsed.data.verified;
   const nextHidden =
@@ -1267,6 +1313,7 @@ router.get("/chat-reports", requireAuth, async (req: AuthRequest, res) => {
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const params: unknown[] = [];
   const keyset = appendKeysetDesc("r.created_at", "r.id", cursorKey, params);
+  const scoped = scopeSql(actor, "sender.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT r.id, r.reason, r.created_at, r.message_id, r.user_id AS reporter_id,
@@ -1276,7 +1323,7 @@ router.get("/chat-reports", requireAuth, async (req: AuthRequest, res) => {
      JOIN messages m ON m.id = r.message_id
      LEFT JOIN users reporter ON reporter.id = r.user_id
      LEFT JOIN users sender ON sender.id = m.sender_id
-     WHERE TRUE${keyset}
+     WHERE TRUE${keyset}${scoped}
      ORDER BY r.created_at DESC, r.id DESC
      LIMIT $${params.length}`,
     params,
@@ -1312,6 +1359,7 @@ router.post("/chat-reports/:id/hide", requireAuth, async (req: AuthRequest, res)
     [reportId],
   );
   if (!found.rowCount) return res.status(404).json({ error: "Report not found" });
+  if (!(await guardAdminScope(actor, "chat_report", reportId, res))) return;
   const messageId = String(found.rows[0].message_id);
   await query(
     `UPDATE messages
@@ -1351,10 +1399,16 @@ router.patch("/users/:id/ban", requireAuth, async (req: AuthRequest, res) => {
   if (targetId === actor.id) {
     return res.status(400).json({ error: "Cannot ban your own account" });
   }
-  const prior = await query(`SELECT id, name, role, banned FROM users WHERE id = $1`, [targetId]);
+  const prior = await query(`SELECT id, name, role, banned, district FROM users WHERE id = $1`, [
+    targetId,
+  ]);
   if (!prior.rowCount) return res.status(404).json({ error: "User not found" });
   if (String(prior.rows[0].role) === "super_admin") {
     return res.status(403).json({ error: "Cannot ban a super admin" });
+  }
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
+  if (String(prior.rows[0].role) === "admin" && actor.role !== "super_admin") {
+    return res.status(403).json({ error: "Only super admin can ban an admin" });
   }
   const banned = parsed.data.banned;
   const reason = banned ? String(parsed.data.reason || "Banned by admin").trim() : null;
@@ -1428,12 +1482,13 @@ router.get("/audit", requireAuth, async (req: AuthRequest, res) => {
   const cursorKey = decodeKeysetCursor(req.query.cursor);
   const params: unknown[] = [];
   const keyset = appendKeysetDesc("e.created_at", "e.id", cursorKey, params);
+  const scoped = scopeSql(actor, "u.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT e.*, u.name AS actor_name
      FROM audit_events e
      LEFT JOIN users u ON u.id = e.actor_id
-     WHERE TRUE${keyset}
+     WHERE TRUE${keyset}${scoped}
      ORDER BY e.created_at DESC, e.id DESC
      LIMIT $${params.length}`,
     params,
@@ -1468,12 +1523,13 @@ router.get("/events", requireAuth, async (req: AuthRequest, res) => {
     typeof cursor.i === "string"
   ) {
     params.push(cursor.c, cursor.t, cursor.i);
-    cursorSql = ` WHERE (
+    cursorSql = ` AND (
       COALESCE(rep.report_count, 0) < $1
       OR (COALESCE(rep.report_count, 0) = $1 AND e.starts_at > $2::timestamptz)
       OR (COALESCE(rep.report_count, 0) = $1 AND e.starts_at = $2::timestamptz AND e.id > $3)
     )`;
   }
+  const scoped = scopeSql(actor, "e.district", params);
   params.push(limit + 1);
   const rows = await query(
     `SELECT e.*, u.name AS organizer_name,
@@ -1492,7 +1548,7 @@ router.get("/events", requireAuth, async (req: AuthRequest, res) => {
        WHERE status = 'going'
        GROUP BY event_id
      ) going ON going.event_id = e.id
-     ${cursorSql}
+     WHERE TRUE${cursorSql}${scoped}
      ORDER BY COALESCE(rep.report_count, 0) DESC, e.starts_at ASC, e.id ASC
      LIMIT $${params.length}`,
     params,
@@ -1532,6 +1588,7 @@ router.patch("/events/:id/hidden", requireAuth, async (req: AuthRequest, res) =>
   const id = String(req.params.id);
   const prior = await query(`SELECT id, title, hidden, district FROM events WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
   await query(`UPDATE events SET hidden = $2 WHERE id = $1`, [id, hidden]);
   await syncServiceFeedItem("event", id, {
     created: !hidden,
@@ -1555,6 +1612,7 @@ router.delete("/events/:id", requireAuth, async (req: AuthRequest, res) => {
   const id = String(req.params.id);
   const prior = await query(`SELECT id, title, district FROM events WHERE id = $1`, [id]);
   if (!prior.rowCount) return res.status(404).json({ error: "Event not found" });
+  if (denyOutOfScope(actor, prior.rows[0].district, res)) return;
   await query(`DELETE FROM events WHERE id = $1`, [id]);
   await syncServiceFeedItem("event", id, { district: String(prior.rows[0].district || "") });
   await writeAuditEvent({

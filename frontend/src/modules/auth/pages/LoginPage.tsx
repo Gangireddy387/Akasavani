@@ -21,6 +21,7 @@ type Mode = "password" | "otp" | "phone";
 export default function LoginPage() {
   const {
     login,
+    completeAdminMfa,
     loginWithOtp,
     requestLoginOtp,
     loginWithPhoneOtp,
@@ -38,18 +39,23 @@ export default function LoginPage() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [mfaChallenge, setMfaChallenge] = useState("");
   const [info, setInfo] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [showSplash, setShowSplash] = useState(false);
 
-  async function finishLogin(runner: () => Promise<void>) {
+  async function finishLogin(runner: () => Promise<void | "pending">) {
     setBusy(true);
     setError("");
     setShowSplash(true);
     const started = Date.now();
     try {
-      await runner();
+      if ((await runner()) === "pending") {
+        setBusy(false);
+        setShowSplash(false);
+        return;
+      }
       const wait = Math.max(0, LOGIN_BRAND_MIN_MS - (Date.now() - started));
       await new Promise((r) => setTimeout(r, wait));
       router.push(nextPath);
@@ -66,9 +72,25 @@ export default function LoginPage() {
 
   async function onPasswordSubmit(e: FormEvent) {
     e.preventDefault();
+    if (mfaChallenge) {
+      await finishLogin(() => completeAdminMfa(mfaChallenge, otp.trim()));
+      return;
+    }
     await finishLogin(async () => {
-      await login(email.trim(), password);
+      const result = await login(email.trim(), password);
+      if (!result?.mfaRequired) return;
+      setMfaChallenge(result.challengeId);
+      setOtp("");
+      setInfo(result.message || t(locale, "adminCodeHint"));
+      return "pending";
     });
+  }
+
+  function leaveAdminCode() {
+    setMfaChallenge("");
+    setOtp("");
+    setInfo("");
+    setError("");
   }
 
   async function onSendOtp() {
@@ -144,46 +166,48 @@ export default function LoginPage() {
             </Banner>
           )}
 
-          <div className="auth-mode-row mt-3 flex gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "password" ? "primary" : "ghost"}
-              onClick={() => {
-                setMode("password");
-                setError("");
-                setInfo("");
-              }}
-            >
-              {t(locale, "password")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "otp" ? "primary" : "ghost"}
-              onClick={() => {
-                setMode("otp");
-                setError("");
-                setInfo("");
-                setOtp("");
-              }}
-            >
-              {t(locale, "emailCode")}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "phone" ? "primary" : "ghost"}
-              onClick={() => {
-                setMode("phone");
-                setError("");
-                setInfo("");
-                setOtp("");
-              }}
-            >
-              {t(locale, "phoneCode")}
-            </Button>
-          </div>
+          {!mfaChallenge && (
+            <div className="auth-mode-row mt-3 flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "password" ? "primary" : "ghost"}
+                onClick={() => {
+                  setMode("password");
+                  setError("");
+                  setInfo("");
+                }}
+              >
+                {t(locale, "password")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "otp" ? "primary" : "ghost"}
+                onClick={() => {
+                  setMode("otp");
+                  setError("");
+                  setInfo("");
+                  setOtp("");
+                }}
+              >
+                {t(locale, "emailCode")}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === "phone" ? "primary" : "ghost"}
+                onClick={() => {
+                  setMode("phone");
+                  setError("");
+                  setInfo("");
+                  setOtp("");
+                }}
+              >
+                {t(locale, "phoneCode")}
+              </Button>
+            </div>
+          )}
 
           <Banner tone="info" size="sm" className="mt-3" title={t(locale, "locationOnLogin")}>
             {t(locale, "locationOnLoginHint")}
@@ -209,12 +233,25 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                readOnly={Boolean(mfaChallenge)}
                 autoComplete="email"
                 inputMode="email"
               />
             )}
 
-            {mode === "password" ? (
+            {mode === "password" && mfaChallenge ? (
+              <TextField
+                size="sm"
+                label={t(locale, "sixDigitCode")}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                required
+                autoFocus
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="••••••"
+              />
+            ) : mode === "password" ? (
               <>
                 <TextField
                   size="sm"
@@ -271,7 +308,13 @@ export default function LoginPage() {
               tone="success"
               size="sm"
               className="mt-3"
-              title={mode === "phone" ? t(locale, "codeSent") : t(locale, "emailSent")}
+              title={
+                mfaChallenge
+                  ? t(locale, "adminCodeTitle")
+                  : mode === "phone"
+                    ? t(locale, "codeSent")
+                    : t(locale, "emailSent")
+              }
             >
               {info}
             </Banner>
@@ -283,7 +326,16 @@ export default function LoginPage() {
             </Banner>
           )}
 
-          {mode === "password" ? (
+          {mode === "password" && mfaChallenge ? (
+            <div className="mt-4 grid gap-2">
+              <Button type="submit" className="w-full" disabled={busy || otp.length < 6}>
+                {t(locale, "verifyAndSignIn")}
+              </Button>
+              <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={leaveAdminCode}>
+                {t(locale, "backToPassword")}
+              </Button>
+            </div>
+          ) : mode === "password" ? (
             <Button type="submit" className="mt-4 w-full" disabled={busy}>
               {t(locale, "login")}
             </Button>

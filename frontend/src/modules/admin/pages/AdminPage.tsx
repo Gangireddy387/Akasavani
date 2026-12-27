@@ -1096,6 +1096,12 @@ export default function AdminPage() {
         }
       />
 
+      {user?.role === "admin" && user.location?.district && (
+        <Banner tone="info" size="sm" title={t(locale, "adminScopeTitle")}>
+          {tf(locale, "adminScopeNote", { district: user.location.district })}
+        </Banner>
+      )}
+
       {showShortcuts && (
         <Banner tone="info" size="sm" title={t(locale, "keyboardShortcuts")}>
           <ul className="admin-shortcuts-list">

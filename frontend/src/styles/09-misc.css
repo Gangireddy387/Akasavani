@@ -86,7 +86,7 @@
 
 .onboard-kicker {
   margin: 0;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -780,7 +780,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 }
 
 .alert-kind {
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -788,7 +788,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 }
 
 .alert-time {
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--on-surface-variant);
 }
 
@@ -894,7 +894,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
   border-radius: 999px !important;
   background: #c62828;
   color: #fff;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-style: normal;
   font-weight: 800;
   display: grid;
@@ -963,7 +963,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 .notify-kind {
   display: inline-block;
   margin-bottom: 0.2rem;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
   font-style: normal;
   letter-spacing: 0.04em;
@@ -995,7 +995,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 
 .w2-reporter-badge {
   margin-left: 0.4rem;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.03em;
   color: #fff;
@@ -1052,7 +1052,7 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
   display: inline-flex;
   align-items: center;
   padding: 0.18rem 0.45rem;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -1102,6 +1102,32 @@ html[data-scheme="dark"] .admin-profile h3 .is-incomplete {
 .circles-type.is-ward,
 .circles-chip.is-ward {
   color: #6a1b9a;
+}
+
+html[data-scheme="dark"] .circles-type.is-ward,
+html[data-scheme="dark"] .circles-chip.is-ward {
+  color: #d8b4fe;
+}
+
+html[data-scheme="dark"] .circles-chip.is-active.is-party {
+  color: #e9d5ff;
+}
+
+html[data-scheme="dark"] .circles-chip.is-active,
+html[data-scheme="dark"] .service-filter-chip.is-active,
+html[data-scheme="dark"] .radio-state-chip:hover,
+html[data-scheme="dark"] .radio-state-chip.is-on,
+html[data-scheme="dark"] .radio-section-count,
+html[data-scheme="dark"] .circles-scope-btn em {
+  color: var(--on-primary-container);
+}
+
+html[data-scheme="dark"] .text-link {
+  color: color-mix(in srgb, var(--primary) 45%, #ffffff);
+}
+
+html[data-scheme="dark"] .app-header-live.is-live {
+  color: var(--on-success-container);
 }
 
 .chat-tool-btn.is-recording {

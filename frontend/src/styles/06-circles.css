@@ -112,7 +112,7 @@
   background: var(--surface);
   color: var(--text-muted);
   padding: 0.35rem 0.7rem;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 750;
   cursor: pointer;
   border-radius: 999px !important;
@@ -121,7 +121,7 @@
 .circles-chip.is-active {
   border-color: color-mix(in srgb, var(--primary) 40%, transparent);
   background: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  color: var(--primary);
+  color: var(--sky-deep);
 }
 
 .circles-chip.is-active.is-party {
@@ -219,7 +219,7 @@
 .circles-type {
   display: inline-flex;
   padding: 0.18rem 0.45rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 850;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -240,7 +240,7 @@
 .circles-verified {
   display: inline-flex;
   padding: 0.18rem 0.45rem;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 800;
   color: var(--on-success-container);
   background: var(--success-container);
@@ -248,7 +248,7 @@
 
 .circles-members {
   margin-left: auto;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 750;
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;

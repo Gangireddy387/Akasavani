@@ -2,6 +2,7 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import {
   optionalAuth,
   requireAuth,
@@ -117,10 +118,16 @@ router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res
   });
 });
 
-async function actorRole(userId?: string | null) {
-  if (!userId) return "";
-  const actor = await query(`SELECT role FROM users WHERE id = $1`, [userId]);
-  return actor.rowCount ? String(actor.rows[0].role) : "";
+/** Admin of the listing's district, or a super admin. */
+async function managesListing(userId: string | null | undefined, listingDistrict: unknown) {
+  if (!userId) return false;
+  const actor = await query(`SELECT role, district FROM users WHERE id = $1`, [userId]);
+  if (!actor.rowCount) return false;
+  const role = String(actor.rows[0].role || "");
+  return (
+    MANAGER_ROLES.has(role) &&
+    inAdminScope({ role, district: actor.rows[0].district }, listingDistrict)
+  );
 }
 
 router.get("/mine", requireAuth, async (req: AuthRequest, res) => {
@@ -152,9 +159,8 @@ router.get("/:id", optionalAuth, async (req: AuthRequest, res) => {
   const row = rows.rows[0];
   const ownerId = String(row.posted_by || "");
   const isOwner = Boolean(req.userId && ownerId === String(req.userId));
-  const isManager = MANAGER_ROLES.has(await actorRole(req.userId));
   const status = String(row.status || "approved");
-  if (status !== "approved" && !isOwner && !isManager) {
+  if (status !== "approved" && !isOwner && !(await managesListing(req.userId, row.district))) {
     return res.status(404).json({ error: "Listing not found" });
   }
 
@@ -247,9 +253,8 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
   const actor = await query(`SELECT id, role FROM users WHERE id = $1`, [req.userId]);
   if (!actor.rowCount) return res.status(401).json({ error: "Unauthorized" });
 
-  const role = String(actor.rows[0].role || "");
   const isOwner = String(row.posted_by || "") === String(req.userId);
-  const isAdmin = role === "admin" || role === "super_admin";
+  const isAdmin = await managesListing(req.userId, row.district);
   if (!isOwner && !isAdmin) {
     return res.status(403).json({ error: "You can only edit your own listings" });
   }
@@ -317,10 +322,8 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   const existing = await query(`SELECT * FROM classifieds WHERE id = $1`, [id]);
   if (!existing.rowCount) return res.status(404).json({ error: "Listing not found" });
   const row = existing.rows[0];
-  const actor = await query(`SELECT role FROM users WHERE id = $1`, [req.userId]);
-  const role = actor.rowCount ? String(actor.rows[0].role) : "";
   const isOwner = String(row.posted_by || "") === String(req.userId);
-  if (!isOwner && !MANAGER_ROLES.has(role)) {
+  if (!isOwner && !(await managesListing(req.userId, row.district))) {
     return res.status(403).json({ error: "You can only delete your own listings" });
   }
   await query(`DELETE FROM classifieds WHERE id = $1`, [id]);

@@ -156,7 +156,12 @@ export function AdminUserProfile({
   const requestedRole = user.roleStatus === "pending" ? user.requestedRole : null;
   const accountPending = user.accountStatus === "pending";
   const canApproveAccounts = currentUser?.role === "super_admin";
-  const canManage = user.role !== "super_admin" && user.id !== currentUser?.id;
+  const canManage =
+    user.role !== "super_admin" &&
+    user.id !== currentUser?.id &&
+    (user.role !== "admin" || currentUser?.role === "super_admin");
+  const canEditBadge =
+    user.role !== "super_admin" && (user.role !== "admin" || currentUser?.role === "super_admin");
   const filled = detailsFilled(user);
   const showPress = reviewRole(user) === "reporter" || Boolean(user.press);
 
@@ -374,9 +379,11 @@ export function AdminUserProfile({
           ) : null}
           {warningBox(false)}
           <div className="admin-role-actions">
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => onToggleVerified(user)}>
-              {t(locale, user.verified ? "unverify" : "verify")}
-            </Button>
+            {canEditBadge ? (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => onToggleVerified(user)}>
+                {t(locale, user.verified ? "unverify" : "verify")}
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="ghost"

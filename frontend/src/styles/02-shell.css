@@ -64,65 +64,7 @@
   );
 }
 
-.app-shell-watermark {
-  position: absolute;
-  right: max(2.5rem, 8vw);
-  top: 42%;
-  transform: translateY(-50%);
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.45rem;
-  opacity: 0.22;
-  pointer-events: none;
-  user-select: none;
-}
-
-.app-shell-watermark-logo {
-  width: 5.5rem !important;
-  height: 5.5rem !important;
-  border-radius: 1.25rem !important;
-  box-shadow: none !important;
-  filter: grayscale(0.15);
-}
-
-.app-shell-watermark-name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 1.65rem;
-  font-weight: 700;
-  letter-spacing: -0.04em;
-  color: var(--sky-deep);
-  line-height: 1;
-}
-
-.app-shell-watermark-tag {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--sky-deep);
-  opacity: 0.85;
-}
-
-.app-shell-watermark-credit {
-  margin: 0.35rem 0 0;
-  max-width: 14rem;
-  text-align: center;
-  font-size: 0.68rem;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  line-height: 1.35;
-  color: var(--sky-deep);
-  opacity: 0.9;
-}
-
 @media (min-width: 1100px) {
-  .app-shell-watermark {
-    display: flex;
-  }
-
   .app-shell-sky {
     opacity: 0.32;
   }
@@ -356,7 +298,7 @@
 }
 
 .app-header-meta-label {
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -386,7 +328,7 @@
 
 .app-header-place-parts em {
   font-style: normal;
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -410,7 +352,7 @@
   padding: 0.32rem 0.55rem;
   border: 1px solid var(--outline);
   background: var(--surface);
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -472,8 +414,8 @@
   height: 1.85rem;
   flex-shrink: 0;
   border-radius: 999px !important;
-  background: var(--sky-deep);
-  color: #fff;
+  background: var(--primary);
+  color: var(--on-primary);
   font-size: 0.78rem;
   font-weight: 800;
 }
@@ -499,7 +441,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.62rem;
+  font-size: 0.72rem;
   font-weight: 650;
   color: color-mix(in srgb, var(--sky-deep) 78%, transparent);
 }
@@ -630,7 +572,7 @@
 }
 
 .lang-choice.is-active .lang-choice-short {
-  color: var(--sky);
+  color: var(--sky-deep);
 }
 
 .lang-choice:focus-visible {
@@ -1091,7 +1033,7 @@
   border-radius: 999px;
   background: #c62828;
   color: #fff;
-  font-size: 0.65rem;
+  font-size: 0.72rem;
   font-weight: 800;
   line-height: 1;
 }

@@ -109,7 +109,7 @@
 .lang-switch-btn.is-on {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
   background: var(--sky-soft);
-  color: var(--sky);
+  color: var(--sky-deep);
 }
 
 .lang-switch.is-inverse .lang-switch-btn {

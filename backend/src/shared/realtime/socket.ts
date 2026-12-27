@@ -131,6 +131,15 @@ function districtRoom(district: string) {
   return `district:${district.trim().toLowerCase()}`;
 }
 
+/** Admin review events reach super admins and the admins of that district only. */
+function adminRoom(district: string) {
+  return `admins:${district.trim().toLowerCase()}`;
+}
+
+function toDistrictAdmins(district: string | undefined) {
+  return getIO()?.to("admins:all").to(adminRoom(String(district || "")));
+}
+
 async function attachRedisAdapter(server: Server) {
   if (!env.redisUrl) return;
   try {
@@ -323,7 +332,8 @@ export function initSocket(httpServer: HttpServer) {
     socket.join(`user:${authedUserId}`);
     if (district) socket.join(districtRoom(district));
     socket.join("locals");
-    if (ADMIN_ROLES.has(role)) socket.join("admins");
+    if (role === "super_admin") socket.join("admins:all");
+    else if (ADMIN_ROLES.has(role) && district) socket.join(adminRoom(district));
     socket.emit("realtime:ready", { userId: authedUserId, role, district });
 
     async function registerPublisher(
@@ -653,22 +663,22 @@ export async function notifyDistrictUsers(opts: {
 }
 
 export function emitJobPending(job: Job & { posterName?: string; posterPhone?: string }) {
-  getIO()?.to("admins").emit("job:pending", { job });
+  toDistrictAdmins(job.location?.district)?.emit("job:pending", { job });
 }
 
 export function emitJobReviewed(job: Job) {
-  getIO()?.to("admins").emit("job:reviewed", { job });
+  toDistrictAdmins(job.location?.district)?.emit("job:reviewed", { job });
   if (job.postedBy) {
     getIO()?.to(`user:${job.postedBy}`).emit("job:status", { job });
   }
 }
 
 export function emitLivePending(session: LiveSession) {
-  getIO()?.to("admins").emit("live:pending", { session });
+  toDistrictAdmins(session.location?.district)?.emit("live:pending", { session });
 }
 
 export function emitLiveReviewed(session: LiveSession) {
-  getIO()?.to("admins").emit("live:reviewed", { session });
+  toDistrictAdmins(session.location?.district)?.emit("live:reviewed", { session });
   if (session.hostId) {
     getIO()?.to(`user:${session.hostId}`).emit("live:status", { session });
   }

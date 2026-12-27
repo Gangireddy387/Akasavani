@@ -38,17 +38,41 @@ export async function findValidRefreshToken(jti: string): Promise<{
   };
 }
 
+/** A rotated token stays redeemable this long, so a lost refresh response or a reload mid-refresh does not sign the user out. */
+export const REFRESH_ROTATION_GRACE_SEC = 30;
+
+export async function markRefreshTokenRotated(jti: string): Promise<void> {
+  await query(
+    `UPDATE refresh_tokens SET revoked_at = NOW(), rotated_at = NOW()
+     WHERE id = $1 AND revoked_at IS NULL`,
+    [jti],
+  );
+}
+
+export async function findRotatedInGrace(jti: string): Promise<{ userId: string } | null> {
+  const res = await query<{ user_id: string }>(
+    `SELECT user_id FROM refresh_tokens
+     WHERE id = $1
+       AND rotated_at IS NOT NULL
+       AND rotated_at > NOW() - make_interval(secs => $2)
+       AND expires_at > NOW()`,
+    [jti, REFRESH_ROTATION_GRACE_SEC],
+  );
+  return res.rowCount ? { userId: String(res.rows[0].user_id) } : null;
+}
+
 export async function revokeRefreshTokenJti(jti: string): Promise<void> {
   await query(
-    `UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = $1 AND revoked_at IS NULL`,
+    `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW()), rotated_at = NULL
+     WHERE id = $1`,
     [jti],
   );
 }
 
 export async function revokeAllRefreshTokensForUser(userId: string): Promise<void> {
   await query(
-    `UPDATE refresh_tokens SET revoked_at = NOW()
-     WHERE user_id = $1 AND revoked_at IS NULL`,
+    `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW()), rotated_at = NULL
+     WHERE user_id = $1 AND (revoked_at IS NULL OR rotated_at IS NOT NULL)`,
     [userId],
   );
 }

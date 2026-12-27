@@ -228,11 +228,10 @@ export default function ProfilePage() {
     }
   }
 
-  const avatarPreview = useMemo(() => {
-    if (form.avatar.trim()) return mediaUrl(form.avatar.trim());
-    if (user) return `https://i.pravatar.cc/150?u=${user.id}`;
-    return "";
-  }, [form.avatar, user]);
+  const avatarPreview = useMemo(
+    () => (form.avatar.trim() ? mediaUrl(form.avatar.trim()) : ""),
+    [form.avatar],
+  );
 
   function onPickPhoto(file: File | null) {
     if (!file || !token) return;
@@ -369,12 +368,14 @@ export default function ProfilePage() {
         <Panel>
           <div className="profile-hero flex flex-wrap items-center gap-4">
             <div className="profile-photo-wrap">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={avatarPreview}
-                alt=""
-                className="profile-photo-img"
-              />
+              {avatarPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={avatarPreview} alt="" className="profile-photo-img" />
+              ) : (
+                <span className="profile-photo-img profile-photo-initial" aria-hidden>
+                  {(form.name || user.name || "?").trim().charAt(0).toUpperCase()}
+                </span>
+              )}
               <input
                 ref={photoRef}
                 type="file"
@@ -446,9 +447,6 @@ export default function ProfilePage() {
                   {t(locale, "manageReporters")}
                 </Link>
               )}
-              <p className="meta mt-2">
-                {t(locale, "photoSaveHint")}
-              </p>
             </div>
           </div>
 

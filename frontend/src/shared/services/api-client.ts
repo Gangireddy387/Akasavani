@@ -124,7 +124,6 @@ async function refreshAccessToken(): Promise<boolean> {
       authBridge?.onTokensRefreshed(data.token, data.refreshToken || "");
       return true;
     } catch {
-      authBridge?.onSessionExpired();
       return false;
     } finally {
       refreshInFlight = null;

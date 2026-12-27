@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { query } from "../../shared/database/postgres.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import { mapCivic, mapCivicUpdate } from "../../shared/database/mappers.js";
 import {
   optionalAuth,
@@ -38,10 +39,16 @@ function normalizeMediaUrls(data: {
   return single ? [canonicalizeUploadRef(single)] : [];
 }
 
-async function actorRole(userId?: string | null) {
-  if (!userId) return "";
-  const actor = await query(`SELECT role FROM users WHERE id = $1`, [userId]);
-  return actor.rowCount ? String(actor.rows[0].role) : "";
+/** Admin of the report's district, or a super admin. */
+async function managesReport(userId: string | null | undefined, reportDistrict: unknown) {
+  if (!userId) return false;
+  const actor = await query(`SELECT role, district FROM users WHERE id = $1`, [userId]);
+  if (!actor.rowCount) return false;
+  const role = String(actor.rows[0].role || "");
+  return (
+    MANAGER_ROLES.has(role) &&
+    inAdminScope({ role, district: actor.rows[0].district }, reportDistrict)
+  );
 }
 
 async function notifyUser(userId: string, title: string, body: string, href: string) {
@@ -204,9 +211,8 @@ router.post("/:id/updates", requireAuth, async (req: AuthRequest, res) => {
     return res.status(404).json({ error: "Report not found" });
   }
 
-  const role = await actorRole(req.userId);
   const isOwner = String(row.user_id) === String(req.userId);
-  const isManager = MANAGER_ROLES.has(role);
+  const isManager = await managesReport(req.userId, row.district);
   if (!isOwner && !isManager) {
     return res.status(403).json({ error: "Only the reporter or an admin can add a follow-up" });
   }
@@ -253,14 +259,12 @@ router.patch("/:id/status", requireAuth, async (req: AuthRequest, res) => {
   const parsed = statusSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid status" });
 
-  const role = await actorRole(req.userId);
-  if (!MANAGER_ROLES.has(role)) {
-    return res.status(403).json({ error: "Admin access required" });
-  }
-
   const id = String(req.params.id);
   const before = await loadReportRow(id);
   if (!before) return res.status(404).json({ error: "Report not found" });
+  if (!(await managesReport(req.userId, before.district))) {
+    return res.status(403).json({ error: "Only an admin of this district can change the status" });
+  }
 
   const result = await query(
     `UPDATE civic_reports SET status = $2 WHERE id = $1 RETURNING *`,

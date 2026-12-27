@@ -20,6 +20,7 @@ import { emitLocalAlert, notifyDistrictUsers } from "../../shared/realtime/socke
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
@@ -40,16 +41,21 @@ const PUBLISHERS = new Set(["reporter", "admin", "super_admin", "politician"]);
 
 async function loadAlertActor(userId: string | undefined) {
   if (!userId) return null;
-  const actor = await query(`SELECT id, role FROM users WHERE id = $1`, [userId]);
+  const actor = await query(`SELECT id, role, district FROM users WHERE id = $1`, [userId]);
   if (!actor.rowCount) return null;
   return {
     id: String(actor.rows[0].id),
     role: String(actor.rows[0].role || ""),
+    district: String(actor.rows[0].district || ""),
   };
 }
 
-function canMutateAlert(actor: { id: string; role: string }, authorId: unknown) {
-  return String(authorId || "") === actor.id || isManagerRole(actor.role);
+function canMutateAlert(
+  actor: { id: string; role: string; district: string },
+  alert: Record<string, unknown>,
+) {
+  if (String(alert.author_id || "") === actor.id) return true;
+  return isManagerRole(actor.role) && inAdminScope(actor, alert.district);
 }
 
 function mapAlert(row: Record<string, unknown>) {
@@ -215,7 +221,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
 
   const actor = await loadAlertActor(req.userId);
   if (!actor) return res.status(401).json({ error: "Unauthorized" });
-  if (!canMutateAlert(actor, existing.rows[0].author_id)) {
+  if (!canMutateAlert(actor, existing.rows[0])) {
     return res.status(403).json({ error: "You can only edit your own alerts" });
   }
 
@@ -251,7 +257,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
 
   const actor = await loadAlertActor(req.userId);
   if (!actor) return res.status(401).json({ error: "Unauthorized" });
-  if (!canMutateAlert(actor, existing.rows[0].author_id)) {
+  if (!canMutateAlert(actor, existing.rows[0])) {
     return res.status(403).json({ error: "You can only delete your own alerts" });
   }
 

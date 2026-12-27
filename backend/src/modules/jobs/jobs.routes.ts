@@ -2,6 +2,7 @@ import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { query } from "../../shared/database/postgres.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import { mapJob } from "../../shared/database/mappers.js";
 import {
   optionalAuth,
@@ -231,13 +232,15 @@ router.post("/:id/apply", requireAuth, async (req: AuthRequest, res) => {
 
 router.get("/:id/applications", requireAuth, async (req: AuthRequest, res) => {
   const jobId = String(req.params.id);
-  const jobRes = await query(`SELECT posted_by FROM jobs WHERE id = $1`, [jobId]);
+  const jobRes = await query(`SELECT posted_by, district FROM jobs WHERE id = $1`, [jobId]);
   if (!jobRes.rowCount) return res.status(404).json({ error: "Job not found" });
 
-  const actor = await query(`SELECT role FROM users WHERE id = $1`, [req.userId]);
+  const actor = await query(`SELECT role, district FROM users WHERE id = $1`, [req.userId]);
   const role = String(actor.rows[0]?.role || "citizen");
   const isOwner = String(jobRes.rows[0].posted_by) === req.userId;
-  const isAdmin = role === "admin" || role === "super_admin";
+  const isAdmin =
+    (role === "admin" || role === "super_admin") &&
+    inAdminScope({ role, district: actor.rows[0]?.district }, jobRes.rows[0].district);
   if (!isOwner && !isAdmin) {
     return res.status(403).json({ error: "Only the poster can see applications" });
   }

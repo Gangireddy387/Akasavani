@@ -15,7 +15,9 @@ import {
   type AuthRequest,
 } from "../../shared/middleware/auth.middleware.js";
 import {
+  findRotatedInGrace,
   findValidRefreshToken,
+  markRefreshTokenRotated,
   persistRefreshToken,
   revokeAllRefreshTokensForUser,
   revokeRefreshTokenJti,
@@ -35,6 +37,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "../../shared/auth/password.js";
 import { normalizeIndianPhone } from "../../shared/auth/phone.js";
 import { issuePhoneOtp, verifyPhoneOtp } from "../../shared/sms/phoneOtp.js";
 import {
+  beginAdminMfa,
   consumeAdminMfaChallenge,
   isAdminRole,
   peekAdminMfaChallenge,
@@ -49,6 +52,9 @@ import {
 } from "./removedAccounts.js";
 
 const router = Router();
+
+const ADMIN_CODE_ONLY_ERROR =
+  "Admin accounts sign in with email and password, then the emailed code.";
 router.use(authRateLimit);
 
 const locationSchema = z
@@ -249,6 +255,16 @@ router.post("/login", async (req, res) => {
     return res.status(403).json({ error: "This account is banned" });
   }
 
+  // Admin desks need a second factor: the password alone only starts an email-code challenge
+  if (isAdminRole(row.role)) {
+    try {
+      return res.json(await beginAdminMfa(String(row.id), String(row.email)));
+    } catch (err) {
+      console.error("[admin-mfa] send failed", err);
+      return res.status(502).json({ error: "Could not send the admin sign-in code. Try again." });
+    }
+  }
+
   await saveLoginLocation(String(row.id), location);
 
   const user = await loadUserWithCircles(String(row.id));
@@ -407,6 +423,9 @@ router.post("/otp/verify", async (req, res) => {
   const row = found.rows[0];
   if (Boolean(row.banned)) {
     return res.status(403).json({ error: "This account is banned" });
+  }
+  if (isAdminRole(row.role)) {
+    return res.status(403).json({ error: ADMIN_CODE_ONLY_ERROR });
   }
   // OTP proves the mailbox. It does not grant the Verified local-voice badge.
   await saveLoginLocation(String(row.id), parsed.data.location);
@@ -585,6 +604,9 @@ router.post("/phone-otp/verify", async (req, res) => {
   if (Boolean(row.banned)) {
     return res.status(403).json({ error: "This account is banned" });
   }
+  if (isAdminRole(row.role)) {
+    return res.status(403).json({ error: ADMIN_CODE_ONLY_ERROR });
+  }
   await saveLoginLocation(String(row.id), parsed.data.location);
 
   const user = await loadUserWithCircles(String(row.id));
@@ -611,12 +633,13 @@ router.post("/refresh", async (req, res) => {
   if (!(await userStillExists(claims.sub))) {
     return res.status(401).json(accountRemovedBody());
   }
-  const row = await findValidRefreshToken(claims.jti);
+  const row =
+    (await findValidRefreshToken(claims.jti)) ?? (await findRotatedInGrace(claims.jti));
   if (!row || row.userId !== claims.sub) {
     return res.status(401).json({ error: "Refresh token revoked or expired" });
   }
 
-  await revokeRefreshTokenJti(claims.jti);
+  await markRefreshTokenRotated(claims.jti);
   if (await isUserBanned(claims.sub)) {
     await revokeAllRefreshTokensForUser(claims.sub);
     return res.status(403).json({ error: "This account is banned" });

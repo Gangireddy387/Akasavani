@@ -9,6 +9,7 @@ import {
   toPublicFeedPosts,
 } from "../../shared/cache/feedCache.js";
 import { query, withTransaction } from "../../shared/database/postgres.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import {
   mapCivic,
   mapEvent,
@@ -1418,10 +1419,12 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   if (!postRes.rowCount) return res.status(404).json({ error: "Post not found" });
   const row = postRes.rows[0];
 
-  const actorRes = await query(`SELECT role FROM users WHERE id = $1`, [req.userId]);
+  const actorRes = await query(`SELECT role, district FROM users WHERE id = $1`, [req.userId]);
   const role = String(actorRes.rows[0]?.role || "citizen");
   const isAuthor = String(row.author_id) === req.userId;
-  const isAdmin = role === "admin" || role === "super_admin";
+  const isAdmin =
+    (role === "admin" || role === "super_admin") &&
+    inAdminScope({ role, district: actorRes.rows[0]?.district }, row.district);
   if (!isAuthor && !isAdmin) {
     return res.status(403).json({ error: "Only the author or an admin can delete this post" });
   }

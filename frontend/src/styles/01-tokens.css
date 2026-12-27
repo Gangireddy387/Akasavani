@@ -75,7 +75,7 @@ html[data-appearance="coastal"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #6b7c84;
+  --text-soft: #5b6c74;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -171,7 +171,7 @@ html[data-appearance="monsoon"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #6b8174;
+  --text-soft: #5a6f63;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -229,7 +229,7 @@ html[data-appearance="leaf"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #6b8174;
+  --text-soft: #5a6f63;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -287,7 +287,7 @@ html[data-appearance="classic"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #7a7168;
+  --text-soft: #655d55;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -345,7 +345,7 @@ html[data-appearance="ocean"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #6d8496;
+  --text-soft: #5a7082;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -403,7 +403,7 @@ html[data-appearance="dusk"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #7a7190;
+  --text-soft: #655d7b;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -461,7 +461,7 @@ html[data-appearance="warm"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #8a6f5c;
+  --text-soft: #715a49;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -578,7 +578,7 @@ html[data-appearance="harbor"] {
   --ink: var(--on-background);
   --text: var(--on-surface);
   --text-muted: var(--on-surface-variant);
-  --text-soft: #6d7b8c;
+  --text-soft: #5b697a;
   --amber: var(--tertiary);
   --amber-soft: var(--tertiary-container);
   --leaf: var(--success);
@@ -702,6 +702,10 @@ html[data-scheme="dark"] {
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+}
+
+html:root {
+  font-size: 100%;
 }
 
 html,

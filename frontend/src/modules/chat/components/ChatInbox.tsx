@@ -318,14 +318,7 @@ export function ChatInbox({
             </>
           ) : groupOpen || sideTab === "people" ? (
             <>
-              {!groupOpen && (
-                <>
-                  <ChatHow locale={locale} />
-                  <p className="chat-side-hint chat-request-lead">
-                    {t(locale, "peopleRequestHint")}
-                  </p>
-                </>
-              )}
+              {!groupOpen && <ChatHow locale={locale} />}
               {busyPeople && !people.length ? (
                 <div className="chat-loading">
                   <Spinner label={t(locale, "loadingPeople")} />

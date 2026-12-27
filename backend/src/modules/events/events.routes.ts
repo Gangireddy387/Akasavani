@@ -20,6 +20,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { isManagerRole } from "../admin/admin.moderation.service.js";
+import { inAdminScope } from "../../shared/auth/adminScope.js";
 import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
 
 const router = Router();
@@ -67,16 +68,21 @@ async function attachRsvp(events: EventItem[], viewerId?: string) {
 
 async function loadEventActor(userId: string | undefined) {
   if (!userId) return null;
-  const actor = await query(`SELECT id, role FROM users WHERE id = $1`, [userId]);
+  const actor = await query(`SELECT id, role, district FROM users WHERE id = $1`, [userId]);
   if (!actor.rowCount) return null;
   return {
     id: String(actor.rows[0].id),
     role: String(actor.rows[0].role || ""),
+    district: String(actor.rows[0].district || ""),
   };
 }
 
-function canMutateEvent(actor: { id: string; role: string }, organizerId: unknown) {
-  return String(organizerId || "") === actor.id || isManagerRole(actor.role);
+function canMutateEvent(
+  actor: { id: string; role: string; district: string },
+  event: Record<string, unknown>,
+) {
+  if (String(event.organizer_id || "") === actor.id) return true;
+  return isManagerRole(actor.role) && inAdminScope(actor, event.district);
 }
 
 router.get("/", optionalAuth, requireDistrictQuery, async (req: AuthRequest, res) => {
@@ -185,7 +191,7 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
   if (!existing.rowCount) return res.status(404).json({ error: "Event not found" });
   const actor = await loadEventActor(req.userId);
   if (!actor) return res.status(401).json({ error: "Unauthorized" });
-  if (!canMutateEvent(actor, existing.rows[0].organizer_id)) {
+  if (!canMutateEvent(actor, existing.rows[0])) {
     return res.status(403).json({ error: "You can only edit your own events" });
   }
 
@@ -227,7 +233,7 @@ router.delete("/:id", requireAuth, async (req: AuthRequest, res) => {
   if (!existing.rowCount) return res.status(404).json({ error: "Event not found" });
   const actor = await loadEventActor(req.userId);
   if (!actor) return res.status(401).json({ error: "Unauthorized" });
-  if (!canMutateEvent(actor, existing.rows[0].organizer_id)) {
+  if (!canMutateEvent(actor, existing.rows[0])) {
     return res.status(403).json({ error: "You can only delete your own events" });
   }
   await query(`DELETE FROM events WHERE id = $1`, [id]);

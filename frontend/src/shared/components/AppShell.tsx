@@ -17,7 +17,6 @@ import {
 } from "@/shared/utils/roles";
 import { ICON_SM } from "@/shared/appearance/icons";
 import { trustBadgeLabel } from "@/shared/utils/trustBadge";
-import { BrandLogo } from "@/shared/components/BrandLogo";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { NotificationCenter } from "@/shared/components/NotificationCenter";
@@ -394,14 +393,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <span className="app-shell-orb app-shell-orb--a" />
         <span className="app-shell-orb app-shell-orb--b" />
         <span className="app-shell-wash" />
-        <div className="app-shell-watermark">
-          <BrandLogo className="app-shell-watermark-logo" title="" />
-          <p className="app-shell-watermark-name">{t(locale, "brand")}</p>
-          <p className="app-shell-watermark-tag">{t(locale, "localVoicesAcrossIndia")}</p>
-          <p className="app-shell-watermark-credit">
-            {t(locale, "developedByCredit")}
-          </p>
-        </div>
       </div>
       <header className="glass app-header">
         <div className="app-header-top">
@@ -697,6 +688,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             {t(locale, "reportIssue")}
           </Link>
+          <p className="side-nav-credit">{t(locale, "developedByCredit")}</p>
         </aside>
 
         <a className="skip-link" href="#main-content">

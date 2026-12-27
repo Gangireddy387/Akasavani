@@ -96,7 +96,8 @@ describe.skipIf(!dbUp)("admin desk APIs", () => {
       email: citizen.user.email,
       password: "testpass123",
     });
-    expect(login.status).toBe(401);
+    expect(login.status).toBe(403);
+    expect(login.body.code).toBe("ACCOUNT_REMOVED");
 
     await query(`DELETE FROM users WHERE id = ANY($1::text[])`, [[admin.user.id, owner.user.id]]);
   });

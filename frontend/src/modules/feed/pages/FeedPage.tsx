@@ -86,6 +86,7 @@ export default function FeedPage() {
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
   const [photoUploadReset, setPhotoUploadReset] = useState(0);
   const [scope, setScope] = useState<FeedScope>("district");
+  const [browsingAll, setBrowsingAll] = useState(false);
   const [feedMode, setFeedMode] = useState<FeedMode>("forYou");
   const [searchDraft, setSearchDraft] = useState("");
   const [searchQ, setSearchQ] = useState("");
@@ -241,6 +242,20 @@ export default function FeedPage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [filterSheetOpen]);
+
+  const districtIsQuiet =
+    scope !== "all" && !searchQ.trim() && feedMode !== "following" && Boolean(user?.location.district);
+
+  /** Session-only: the saved feed scope in Profile stays as it is. */
+  function browseAllIndia() {
+    setBrowsingAll(true);
+    setScope("all");
+  }
+
+  function backToMyDistrict() {
+    setBrowsingAll(false);
+    setScope(readFeedScope());
+  }
 
   function buildFeedQuery(nextScope: FeedScope, cursor?: string | null, nextMode = feedMode) {
     const query = new URLSearchParams();
@@ -1304,6 +1319,14 @@ export default function FeedPage() {
             document.body,
           )
         : null}
+      {browsingAll && scope === "all" && !error && !composeOpen && !liveSheetOpen && feedIndex === 0 && (
+        <div className="feed-scope-pill" role="status">
+          <span>{t(locale, "showingAllIndia")}</span>
+          <button type="button" onClick={backToMyDistrict}>
+            {tf(locale, "backToDistrict", { district: user?.location.district || "" })}
+          </button>
+        </div>
+      )}
       {error && !composeOpen && !liveSheetOpen && (
         <div className="feed-shell-error">
           <Banner tone="danger" size="sm" title={t(locale, "feed")}>
@@ -1362,22 +1385,35 @@ export default function FeedPage() {
           <div className="swipe-slide">
             <EmptyState
               className="w2-empty glass"
-              title={t(locale, "nothingInFeed")}
+              title={
+                districtIsQuiet
+                  ? tf(locale, "feedEmptyDistrictTitle", { district: user?.location.district || "" })
+                  : t(locale, "nothingInFeed")
+              }
               description={
                 searchQ
                   ? t(locale, "noFeedSearchResults")
                   : feedMode === "following"
                     ? t(locale, "followingEmpty")
-                    : t(locale, "feedEmptyHint")
+                    : districtIsQuiet
+                      ? t(locale, "feedEmptyDistrictHint")
+                      : t(locale, "feedEmptyHint")
               }
               action={
-                canPost ? (
-                  <Button size="sm" variant="primary" onClick={() => setComposeOpen(true)}>
-                    {t(locale, "writeAPost")}
-                  </Button>
-                ) : (
-                  <p className="meta !mt-0">{t(locale, "signInToShare")}</p>
-                )
+                <div className="feed-empty-actions">
+                  {canPost ? (
+                    <Button size="sm" variant="primary" onClick={() => setComposeOpen(true)}>
+                      {t(locale, "writeAPost")}
+                    </Button>
+                  ) : (
+                    <p className="meta !mt-0">{t(locale, "signInToShare")}</p>
+                  )}
+                  {districtIsQuiet && (
+                    <Button size="sm" variant="tonal" onClick={browseAllIndia}>
+                      {t(locale, "browseAllIndia")}
+                    </Button>
+                  )}
+                </div>
               }
             />
           </div>
