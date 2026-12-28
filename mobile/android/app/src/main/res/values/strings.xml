@@ -13,10 +13,16 @@
     <string name="splash_radio">Radio</string>
     <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
     <string name="splash_opening">Opening Akasavani…</string>
-    <string name="splash_offline_title">You are offline</string>
-    <string name="splash_offline_body">Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.</string>
-    <string name="splash_cant_open_title">Can’t open Akasavani</string>
-    <string name="splash_cant_open_body">The app could not reach Akasavani. Check mobile data or Wi-Fi, then tap Try again.</string>
+    <string name="splash_offline_title">You’re offline</string>
+    <string name="splash_offline_body">Turn on mobile data or Wi-Fi to hear what’s happening around you.</string>
+    <string name="splash_cant_open_title">Can’t reach Akasavani</string>
+    <string name="splash_cant_open_body">Your connection is on, but Akasavani isn’t responding right now. Please try again in a moment.</string>
     <string name="splash_retry">Try again</string>
+    <string name="splash_retrying">Connecting…</string>
+    <string name="splash_settings">Open Wi-Fi settings</string>
+    <string name="splash_auto_retry">We’ll reconnect automatically when you’re back online.</string>
+    <string name="splash_reason_certificate">Secure connection not trusted</string>
+    <string name="splash_reason_timeout">No response from the server</string>
+    <string name="splash_reason_server">Server error %1$d</string>
     <string name="splash_credit">Developed by: Gangireddy Yerrmreddy</string>
 </resources>

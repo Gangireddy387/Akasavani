@@ -1,4 +1,4 @@
-const CACHE = "akasavani-shell-v5";
+const CACHE = "akasavani-shell-v6";
 const PRECACHE = [
   "/",
   "/offline.html",

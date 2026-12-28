@@ -146,19 +146,22 @@
 .landing-hero-bottom {
   position: relative;
   z-index: 3;
+  flex: 1 1 auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem 2rem;
-  padding-bottom: clamp(1.25rem, 5vh, 3rem);
+  align-items: center;
+  justify-content: center;
+  padding-block: clamp(1.5rem, 6vh, 3.5rem);
 }
 
 .landing-hero-copy {
   position: relative;
   z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
   max-width: 44rem;
-  flex: 1 1 18rem;
+  text-align: center;
 }
 
 .landing-credit {
@@ -255,8 +258,13 @@
   animation: brandMarkIn 0.95s var(--ease-emphasized) 0.05s both;
 }
 
+.landing-brand {
+  justify-content: center;
+  align-items: center;
+}
+
 .landing-brand .brand-wordmark-text {
-  width: 100%;
+  width: auto;
   text-shadow: 0 2px 28px color-mix(in srgb, var(--inverse-surface) 45%, transparent);
 }
 
@@ -273,7 +281,7 @@
 }
 
 .landing-tagline {
-  margin: clamp(0.85rem, 2vw, 1.35rem) 0 0;
+  margin: clamp(0.85rem, 2vw, 1.35rem) auto 0;
   max-width: 28rem;
   font-size: clamp(1rem, 0.4vw + 0.95rem, 1.25rem);
   font-weight: 550;
@@ -285,7 +293,10 @@
 .landing-cta {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.65rem;
+  width: 100%;
+  max-width: 26rem;
   margin-top: clamp(1.25rem, 3vw, 2rem);
   animation: brandCaptionIn 0.75s var(--ease-standard) 0.42s both;
 }
@@ -413,9 +424,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .brand-splash-photo--sky,
-  .brand-splash-sky,
-  .brand-splash-glow,
   .brand-splash-logo,
   .brand-splash-mark,
   .brand-splash-line,

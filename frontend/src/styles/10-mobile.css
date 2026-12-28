@@ -1029,7 +1029,7 @@
   }
 
   body .landing-hero-bottom {
-    padding-bottom: 3.5rem;
+    padding-block: 1.5rem 3.5rem;
   }
 
   body .landing-signin,

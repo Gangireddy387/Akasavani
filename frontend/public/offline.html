@@ -2,59 +2,112 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b3d4a" />
     <title>Akasavani</title>
     <style>
-      html { background: #0a3540; }
+      html { background: #0b3d4a; }
       body {
         margin: 0;
         min-height: 100vh;
         min-height: 100dvh;
         display: grid;
         place-items: center;
+        overflow: hidden;
         font-family: Manrope, system-ui, sans-serif;
         color: #f7fbfc;
-        background:
-          radial-gradient(ellipse 62% 38% at 50% 48%, rgba(10, 53, 64, 0.48), transparent 78%),
-          linear-gradient(180deg, rgba(10, 53, 64, 0.42) 0%, rgba(10, 53, 64, 0.28) 40%, rgba(10, 53, 64, 0.82) 100%),
-          url("/brand/auth-sky.jpg") center 30% / cover no-repeat,
-          #0a3540;
+        background-color: #0b3d4a;
+        background-image:
+          radial-gradient(ellipse 85% 55% at 50% 30%, #14627a 0%, transparent 70%),
+          linear-gradient(180deg, #0e4655 0%, #0b3d4a 55%, #0b3d4a 100%);
+      }
+      .art {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 44%;
+        background: url("/brand/auth-sky.jpg") center bottom / cover no-repeat;
+        opacity: 0.85;
+        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 55%);
+        mask-image: linear-gradient(to bottom, transparent 0%, #000 55%);
+        pointer-events: none;
       }
       main {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
-        padding: 24px;
-        max-width: 24rem;
+        width: min(100% - 2.5rem, 22rem);
+        padding: max(1.25rem, env(safe-area-inset-top)) 0 max(1.25rem, env(safe-area-inset-bottom));
       }
       .logo {
-        width: 76px;
-        height: 76px;
-        border-radius: 20px;
-        box-shadow: 0 10px 28px rgba(3, 24, 32, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.16);
+        width: 72px;
+        height: 72px;
+        padding: 4px;
+        border-radius: 22px;
+        background: rgba(255, 255, 255, 0.1);
+        box-shadow: 0 14px 36px rgba(3, 24, 32, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.26);
       }
       .brand {
-        margin: 14px 0 18px;
+        margin: 12px 0 0;
         font-family: Fraunces, Georgia, serif;
-        font-size: 2.3rem;
+        font-size: 2.1rem;
         font-weight: 700;
         letter-spacing: -0.04em;
-        text-shadow: 0 2px 20px rgba(10, 53, 64, 0.6);
       }
-      h1 { font-size: 1.3rem; margin: 0 0 8px; text-shadow: 0 2px 14px rgba(10, 53, 64, 0.7); }
-      p { margin: 0; line-height: 1.45; font-weight: 600; text-shadow: 0 1px 10px rgba(10, 53, 64, 0.8); }
+      .card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 22px;
+        padding: 26px 22px 22px;
+        border-radius: 28px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: linear-gradient(180deg, rgba(20, 98, 122, 0.62), rgba(7, 42, 51, 0.82));
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        box-shadow: 0 24px 48px rgba(3, 24, 32, 0.35);
+      }
+      .icon {
+        display: grid;
+        place-items: center;
+        width: 68px;
+        height: 68px;
+        margin-bottom: 6px;
+        border-radius: 50%;
+        color: #e0a04a;
+        background: rgba(224, 160, 74, 0.14);
+        border: 1px solid rgba(224, 160, 74, 0.35);
+      }
+      h1 {
+        margin: 0;
+        font-family: Fraunces, Georgia, serif;
+        font-size: 1.5rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      p { margin: 0; line-height: 1.5; font-weight: 600; color: rgba(215, 238, 242, 0.92); }
+      .hint { margin-top: 6px; font-size: 0.8rem; color: rgba(215, 238, 242, 0.72); }
       button {
-        margin-top: 18px;
-        min-height: 44px;
-        padding: 8px 18px;
+        width: 100%;
+        min-height: 52px;
+        margin-top: 14px;
         border: 0;
         border-radius: 999px;
         background: #e0a04a;
         color: #0a3540;
         font: inherit;
+        font-size: 1rem;
         font-weight: 800;
+        box-shadow: 0 10px 24px rgba(224, 160, 74, 0.28);
+        cursor: pointer;
       }
+      button:active { transform: scale(0.98); }
     </style>
     <script>
       (function () {
@@ -62,19 +115,22 @@
           var l = localStorage.getItem("akasavani_locale");
           var copy = {
             en: {
-              title: "You are offline",
-              body: "Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.",
+              title: "You’re offline",
+              body: "Turn on mobile data or Wi-Fi to hear what’s happening around you.",
               retry: "Try again",
+              hint: "We’ll reconnect automatically when you’re back online.",
             },
             te: {
               title: "మీరు ఆఫ్‌లైన్‌లో ఉన్నారు",
-              body: "ఆకాశవాణికి ఇంటర్నెట్ కావాలి. మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేసి, మళ్లీ ప్రయత్నించండి నొక్కండి.",
+              body: "మీ చుట్టూ జరుగుతున్న వార్తల కోసం మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేయండి.",
               retry: "మళ్లీ ప్రయత్నించండి",
+              hint: "మీరు మళ్లీ ఆన్‌లైన్‌కి రాగానే ఆటోమేటిక్‌గా కనెక్ట్ అవుతాం.",
             },
             hi: {
               title: "आप ऑफ़लाइन हैं",
-              body: "आकाशवाणी के लिए इंटरनेट चाहिए। मोबाइल डेटा या वाई-फ़ाई चालू करें, फिर कोशिश करें दबाएँ।",
+              body: "अपने आस-पास की ख़बरों के लिए मोबाइल डेटा या वाई-फ़ाई चालू करें।",
               retry: "फिर कोशिश करें",
+              hint: "ऑनलाइन होते ही हम अपने-आप फिर से जुड़ जाएँगे।",
             },
           };
           var pack = copy[l === "te" || l === "hi" ? l : "en"];
@@ -86,23 +142,31 @@
     </script>
   </head>
   <body>
+    <div class="art" aria-hidden="true"></div>
     <main>
-      <img class="logo" src="/brand-logo.svg" alt="" width="76" height="76" />
+      <img class="logo" src="/brand-logo.svg" alt="" width="72" height="72" />
       <div class="brand">Akasavani</div>
-      <h1 id="offline-title">You are offline</h1>
-      <p id="offline-body">Akasavani needs internet. Turn on mobile data or Wi-Fi, then tap Try again.</p>
-      <button id="offline-retry" type="button">Try again</button>
+      <section class="card">
+        <span class="icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor">
+            <path d="M23.64 7c-.45-.34-4.93-4-11.64-4-1.5 0-2.89.19-4.15.48L18.18 13.8 23.64 7zm-6.6 8.22L3.27 1.44 2 2.72l2.05 2.06C1.91 5.76.59 6.82.36 7l11.63 14.49.01.01.01-.01 3.9-4.86 3.32 3.32 1.27-1.27-3.46-3.46z" />
+          </svg>
+        </span>
+        <h1 id="offline-title">You’re offline</h1>
+        <p id="offline-body">Turn on mobile data or Wi-Fi to hear what’s happening around you.</p>
+        <button id="offline-retry" type="button">Try again</button>
+        <p class="hint" id="offline-hint">We’ll reconnect automatically when you’re back online.</p>
+      </section>
     </main>
     <script>
       (function () {
         var pack = window.__offlineCopy;
         if (pack) {
-          var title = document.getElementById("offline-title");
-          var body = document.getElementById("offline-body");
-          var retry = document.getElementById("offline-retry");
-          if (title) title.textContent = pack.title;
-          if (body) body.textContent = pack.body;
-          if (retry) retry.textContent = pack.retry;
+          var ids = { "offline-title": pack.title, "offline-body": pack.body, "offline-retry": pack.retry, "offline-hint": pack.hint };
+          for (var id in ids) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = ids[id];
+          }
         }
         var button = document.getElementById("offline-retry");
         if (button) button.addEventListener("click", function () { location.reload(); });

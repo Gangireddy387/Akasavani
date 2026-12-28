@@ -10,9 +10,12 @@
     <string name="splash_languages">English  ·  తెలుగు  ·  हिन्दी</string>
     <string name="splash_opening">ఆకాశవాణి తెరుస్తోంది…</string>
     <string name="splash_offline_title">మీరు ఆఫ్‌లైన్‌లో ఉన్నారు</string>
-    <string name="splash_offline_body">ఆకాశవాణికి ఇంటర్నెట్ కావాలి. మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేసి, మళ్లీ ప్రయత్నించండి నొక్కండి.</string>
-    <string name="splash_cant_open_title">ఆకాశవాణి తెరవలేకపోయాం</string>
-    <string name="splash_cant_open_body">ఆకాశవాణిని చేరుకోలేకపోయాం. మొబైల్ డేటా లేదా వై-ఫై చూసి, మళ్లీ ప్రయత్నించండి నొక్కండి.</string>
+    <string name="splash_offline_body">మీ చుట్టూ జరుగుతున్న వార్తల కోసం మొబైల్ డేటా లేదా వై-ఫై ఆన్ చేయండి.</string>
+    <string name="splash_cant_open_title">ఆకాశవాణిని చేరుకోలేకపోయాం</string>
+    <string name="splash_cant_open_body">మీ కనెక్షన్ ఆన్‌లోనే ఉంది, కానీ ఆకాశవాణి ఇప్పుడు స్పందించడం లేదు. కొద్దిసేపటి తర్వాత మళ్లీ ప్రయత్నించండి.</string>
     <string name="splash_retry">మళ్లీ ప్రయత్నించండి</string>
+    <string name="splash_retrying">కనెక్ట్ అవుతోంది…</string>
+    <string name="splash_settings">వై-ఫై సెట్టింగ్‌లు తెరవండి</string>
+    <string name="splash_auto_retry">మీరు మళ్లీ ఆన్‌లైన్‌కి రాగానే ఆటోమేటిక్‌గా కనెక్ట్ అవుతాం.</string>
     <string name="splash_credit">అభివృద్ధి చేసినవారు: గంగిరెడ్డి ఎర్రంరెడ్డి</string>
 </resources>

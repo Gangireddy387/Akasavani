@@ -1,20 +1,32 @@
 package com.nitya.akasavani;
 
 import android.Manifest;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -23,25 +35,70 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
+    private static final String TAG = "Akasavani";
     private static final int MEDIA_PERMISSIONS = 1001;
     private static final long SPLASH_MIN_MS = 1200;
-    private static final long SPLASH_MAX_MS = 8000;
+    private static final long SPLASH_MAX_MS = 20000;
 
     private final Handler splashHandler = new Handler(Looper.getMainLooper());
     private View splashOverlay;
     private long splashShownAt;
     private boolean splashHidden;
     private boolean showingProblem;
+    private boolean problemOffline;
+    private boolean loadFailed;
+    private String loadFailure;
+    private int barTop;
+    private int barBottom;
     private ConnectivityManager.NetworkCallback networkCallback;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        watchPageErrors();
         fitSystemBars();
         showSplashOverlay();
         watchNetwork();
+    }
+
+    /** Main-frame failures (server down, untrusted certificate, 5xx) go to the splash instead of the WebView error page. */
+    private void watchPageErrors() {
+        if (this.bridge == null) return;
+        this.bridge.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                super.onReceivedError(view, request, error);
+                if (request.isForMainFrame()) onPageFailed(String.valueOf(error.getDescription()));
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                super.onReceivedHttpError(view, request, response);
+                if (request.isForMainFrame() && response.getStatusCode() >= 500) {
+                    onPageFailed(getString(R.string.splash_reason_server, response.getStatusCode()));
+                }
+            }
+
+            @Override
+            public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
+                super.onReceivedSslError(view, handler, error);
+                if (!splashHidden) onPageFailed(getString(R.string.splash_reason_certificate));
+            }
+        });
+    }
+
+    private void onPageFailed(String reason) {
+        loadFailed = true;
+        loadFailure = reason;
+        if (splashHidden || splashOverlay == null) {
+            showSplashOverlay();
+            return;
+        }
+        splashHandler.removeCallbacksAndMessages(null);
+        splashHandler.post(this::watchSplash);
     }
 
     /** Splash copy stays clear of the bars. The website handles its own header inset. */
@@ -52,28 +109,40 @@ public class MainActivity extends BridgeActivity {
             Insets bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
             );
-            if (splashOverlay != null) {
-                View copy = splashOverlay.findViewById(R.id.splash_copy);
-                if (copy != null) {
-                    copy.setPadding(
-                        copy.getPaddingLeft(),
-                        bars.top + dp(12),
-                        copy.getPaddingRight(),
-                        bars.bottom + dp(28)
-                    );
-                }
-            }
+            barTop = bars.top;
+            barBottom = bars.bottom;
+            applyCopyPadding();
             return insets;
         });
         ViewCompat.requestApplyInsets(content);
     }
 
+    /** The brand sits above the village art while loading; the problem card needs the full height. */
+    private void applyCopyPadding() {
+        if (splashOverlay == null) return;
+        View copy = splashOverlay.findViewById(R.id.splash_copy);
+        if (copy == null) return;
+        copy.setPadding(
+            copy.getPaddingLeft(),
+            barTop + dp(12),
+            copy.getPaddingRight(),
+            barBottom + dp(showingProblem ? 24 : 140)
+        );
+    }
+
     /** Hold the brand screen until the website has painted, or explain a connection problem. */
     private void showSplashOverlay() {
+        if (splashOverlay != null) {
+            splashOverlay.animate().cancel();
+            ViewGroup oldParent = (ViewGroup) splashOverlay.getParent();
+            if (oldParent != null) oldParent.removeView(splashOverlay);
+        }
+        splashHidden = false;
+        showingProblem = false;
+        problemOffline = false;
         getWindow().setBackgroundDrawable(new ColorDrawable(0xFF0A3540));
         ViewGroup decor = (ViewGroup) getWindow().getDecorView();
         splashOverlay = getLayoutInflater().inflate(R.layout.splash_overlay, decor, false);
-        splashOverlay.setBackgroundColor(0xFF0A3540);
         splashOverlay.setElevation(64f);
         decor.addView(
             splashOverlay,
@@ -88,7 +157,10 @@ public class MainActivity extends BridgeActivity {
         splashShownAt = SystemClock.uptimeMillis();
         Button retry = splashOverlay.findViewById(R.id.splash_retry);
         if (retry != null) retry.setOnClickListener((view) -> retryOpen());
-        if (!hasNetwork()) showProblem(true);
+        Button settings = splashOverlay.findViewById(R.id.splash_settings);
+        if (settings != null) settings.setOnClickListener((view) -> openNetworkSettings());
+        applyCopyPadding();
+        splashHandler.removeCallbacksAndMessages(null);
         splashHandler.post(this::watchSplash);
         ViewCompat.requestApplyInsets(findViewById(android.R.id.content));
     }
@@ -97,12 +169,16 @@ public class MainActivity extends BridgeActivity {
         if (splashHidden || splashOverlay == null) return;
         splashOverlay.bringToFront();
         if (!hasNetwork()) {
-            showProblem(true);
+            showProblem(true, null);
             splashHandler.postDelayed(this::watchSplash, 400);
             return;
         }
         if (showingProblem) {
-            retryOpen();
+            if (problemOffline) retryOpen();
+            return;
+        }
+        if (loadFailed) {
+            showProblem(false, loadFailure);
             return;
         }
         long elapsed = SystemClock.uptimeMillis() - splashShownAt;
@@ -117,48 +193,90 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         if (elapsed >= SPLASH_MAX_MS) {
-            showProblem(false);
+            showProblem(false, getString(R.string.splash_reason_timeout));
             return;
         }
         splashHandler.postDelayed(this::watchSplash, 180);
     }
 
-    private void showProblem(boolean offline) {
+    private void showProblem(boolean offline, String reason) {
         if (splashOverlay == null || splashHidden) return;
+        boolean wasShowing = showingProblem;
         showingProblem = true;
+        problemOffline = offline;
         setVisible(R.id.splash_progress, false);
         setVisible(R.id.splash_status, false);
-        TextView title = splashOverlay.findViewById(R.id.splash_offline_title);
-        TextView body = splashOverlay.findViewById(R.id.splash_offline_body);
-        if (title != null) {
-            title.setText(offline ? R.string.splash_offline_title : R.string.splash_cant_open_title);
-            title.setVisibility(View.VISIBLE);
+
+        ImageView icon = splashOverlay.findViewById(R.id.splash_problem_icon);
+        if (icon != null) icon.setImageResource(offline ? R.drawable.ic_splash_wifi_off : R.drawable.ic_splash_cloud_off);
+        TextView title = splashOverlay.findViewById(R.id.splash_problem_title);
+        if (title != null) title.setText(offline ? R.string.splash_offline_title : R.string.splash_cant_open_title);
+        TextView body = splashOverlay.findViewById(R.id.splash_problem_body);
+        if (body != null) body.setText(offline ? R.string.splash_offline_body : R.string.splash_cant_open_body);
+
+        // Server address and raw errors stay out of the UI; developers read them with adb logcat.
+        if (!offline && reason != null && isDebugBuild()) Log.w(TAG, "Could not open the site: " + reason);
+        setVisible(R.id.splash_problem_hint, offline);
+
+        View card = splashOverlay.findViewById(R.id.splash_problem);
+        if (card != null && !wasShowing) {
+            card.setAlpha(0f);
+            card.setTranslationY(dp(18));
+            card.setVisibility(View.VISIBLE);
+            card.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(320)
+                .setInterpolator(new DecelerateInterpolator())
+                .start();
         }
-        if (body != null) {
-            body.setText(offline ? R.string.splash_offline_body : R.string.splash_cant_open_body);
-            body.setVisibility(View.VISIBLE);
-        }
-        setVisible(R.id.splash_retry, true);
+        applyCopyPadding();
     }
 
     private void retryOpen() {
         if (splashOverlay == null) return;
         if (!hasNetwork()) {
-            showProblem(true);
+            showProblem(true, null);
+            splashHandler.removeCallbacksAndMessages(null);
+            splashHandler.postDelayed(this::watchSplash, 400);
             return;
         }
         showingProblem = false;
+        problemOffline = false;
+        loadFailed = false;
+        loadFailure = null;
         splashHidden = false;
         splashShownAt = SystemClock.uptimeMillis();
-        setVisible(R.id.splash_offline_title, false);
-        setVisible(R.id.splash_offline_body, false);
-        setVisible(R.id.splash_retry, false);
+        setVisible(R.id.splash_problem, false);
         setVisible(R.id.splash_progress, true);
         setVisible(R.id.splash_status, true);
+        TextView status = splashOverlay.findViewById(R.id.splash_status);
+        if (status != null) status.setText(R.string.splash_retrying);
+        applyCopyPadding();
         WebView webView = this.bridge != null ? this.bridge.getWebView() : null;
-        if (webView != null) webView.reload();
+        if (webView != null) {
+            String url = webView.getUrl();
+            boolean webUrl = url != null && (url.startsWith("https://") || url.startsWith("http://"));
+            webView.loadUrl(webUrl ? url : this.bridge.getAppUrl());
+        }
         splashHandler.removeCallbacksAndMessages(null);
         splashHandler.post(this::watchSplash);
+    }
+
+    private void openNetworkSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        } catch (ActivityNotFoundException wifiMissing) {
+            try {
+                startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
+            } catch (ActivityNotFoundException ignored) {
+                /* no settings screen on this device */
+            }
+        }
+    }
+
+    private boolean isDebugBuild() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
     private void hideSplashOverlay() {
@@ -192,7 +310,7 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void onLost(Network network) {
                 splashHandler.post(() -> {
-                    if (!splashHidden && !hasNetwork()) showProblem(true);
+                    if (!splashHidden && !hasNetwork()) showProblem(true, null);
                 });
             }
         };

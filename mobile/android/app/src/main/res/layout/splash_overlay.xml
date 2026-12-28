@@ -3,41 +3,61 @@
     android:id="@+id/splash_overlay"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#FF0A3540"
+    android:background="@drawable/splash_bg"
     android:clickable="true"
     android:focusable="true">
 
-    <ImageView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#FF0A3540"
-        android:contentDescription="@null"
-        android:scaleType="centerCrop"
-        android:src="@drawable/splash_sky" />
+        android:orientation="vertical">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/splash_wash" />
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="56" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="44">
+
+            <ImageView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0.85"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                android:src="@drawable/splash_sky" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/splash_wash" />
+        </FrameLayout>
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/splash_copy"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@android:color/transparent"
         android:gravity="center"
         android:orientation="vertical"
-        android:paddingLeft="28dp"
-        android:paddingRight="28dp"
+        android:paddingLeft="24dp"
+        android:paddingRight="24dp"
         android:paddingBottom="48dp">
 
         <ImageView
-            android:layout_width="84dp"
-            android:layout_height="84dp"
+            android:id="@+id/splash_logo"
+            android:layout_width="92dp"
+            android:layout_height="92dp"
+            android:background="@drawable/splash_logo_frame"
             android:contentDescription="@string/app_name"
+            android:padding="4dp"
             android:src="@drawable/splash_logo" />
 
         <TextView
+            android:id="@+id/splash_brand"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -64,8 +84,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:gravity="center"
             android:fontFamily="@font/manrope_semibold"
+            android:gravity="center"
             android:shadowColor="#E60A3540"
             android:shadowDx="0"
             android:shadowDy="1"
@@ -74,53 +94,93 @@
             android:textColor="#FFFFFFFF"
             android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/splash_offline_title"
+        <LinearLayout
+            android:id="@+id/splash_problem"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center"
-            android:fontFamily="@font/manrope_bold"
-            android:shadowColor="#E60A3540"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="6"
-            android:text="@string/splash_offline_title"
-            android:textColor="#FFFFFFFF"
-            android:textSize="22sp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/splash_offline_body"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:fontFamily="@font/manrope_semibold"
-            android:lineSpacingExtra="3dp"
-            android:shadowColor="#E60A3540"
-            android:shadowDx="0"
-            android:shadowDy="1"
-            android:shadowRadius="6"
-            android:text="@string/splash_offline_body"
-            android:textColor="#FFFFFFFF"
-            android:textSize="16sp"
-            android:visibility="gone" />
-
-        <Button
-            android:id="@+id/splash_retry"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:backgroundTint="#FFE0A04A"
-            android:fontFamily="@font/manrope_bold"
-            android:minHeight="48dp"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/splash_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
             android:paddingLeft="22dp"
+            android:paddingTop="26dp"
             android:paddingRight="22dp"
-            android:text="@string/splash_retry"
-            android:textAllCaps="false"
-            android:textColor="#FF0A3540"
-            android:textSize="16sp"
-            android:visibility="gone" />
+            android:paddingBottom="22dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/splash_icon_halo">
+
+                <ImageView
+                    android:id="@+id/splash_problem_icon"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_splash_wifi_off" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/splash_problem_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:fontFamily="@font/fraunces_bold"
+                android:gravity="center"
+                android:text="@string/splash_offline_title"
+                android:textColor="#FFFFFFFF"
+                android:textSize="24sp" />
+
+            <TextView
+                android:id="@+id/splash_problem_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:fontFamily="@font/manrope_semibold"
+                android:gravity="center"
+                android:lineSpacingExtra="4dp"
+                android:text="@string/splash_offline_body"
+                android:textColor="#E6D7EEF2"
+                android:textSize="15sp" />
+
+            <Button
+                android:id="@+id/splash_retry"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/splash_button_primary"
+                android:fontFamily="@font/manrope_bold"
+                android:stateListAnimator="@null"
+                android:text="@string/splash_retry"
+                android:textAllCaps="false"
+                android:textColor="#FF0A3540"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/splash_settings"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/splash_button_ghost"
+                android:fontFamily="@font/manrope_bold"
+                android:stateListAnimator="@null"
+                android:text="@string/splash_settings"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/splash_problem_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/manrope_semibold"
+                android:gravity="center"
+                android:text="@string/splash_auto_retry"
+                android:textColor="#B3D7EEF2"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>
