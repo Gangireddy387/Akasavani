@@ -12,6 +12,8 @@ import type { Locale } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
+import { track } from "@/shared/analytics/analytics";
 import {
   Banner,
   Button,
@@ -199,9 +201,8 @@ function PostCardView({
   const isRealPost = Boolean(post.id && !post.id.includes(":"));
   // Author or admin can delete from the feed (including live)
   const canDelete = Boolean(token && isRealPost && (isHost || isAdmin));
-  const canFollow = Boolean(
-    token && post.authorId && !isHost && post.authorId !== user?.id,
-  );
+  // Visitors see Follow too; tapping it asks them to join.
+  const canFollow = Boolean(post.authorId && !isHost && post.authorId !== user?.id);
   const joiners = post.approvedJoiners || [];
   const myJoin = post.myJoinStatus;
 
@@ -294,7 +295,11 @@ function PostCardView({
     .join(" · ");
 
   async function requestJoin() {
-    if (!token || busy || isHost) return;
+    if (!token) {
+      promptSignIn("join_live");
+      return;
+    }
+    if (busy || isHost) return;
     setBusy(true);
     setStatus("");
     try {
@@ -312,7 +317,11 @@ function PostCardView({
   }
 
   async function setLiked(wantLiked: boolean) {
-    if (!token || busy) return;
+    if (!token) {
+      promptSignIn("like");
+      return;
+    }
+    if (busy) return;
     if (Boolean(post.likedByMe) === wantLiked) return;
     setBusy(true);
     setStatus("");
@@ -376,6 +385,7 @@ function PostCardView({
   }
 
   async function sharePost() {
+    track("share_click", { module: "post", district: post.location.district || null });
     const result = await shareAkasavaniItem({
       module: "post",
       id: post.id,
@@ -417,8 +427,20 @@ function PostCardView({
     }
   }
 
+  function openReport() {
+    if (!token) {
+      promptSignIn("report");
+      return;
+    }
+    setReportOpen(true);
+  }
+
   async function toggleFollow() {
-    if (!token || !canFollow || busy) return;
+    if (!token) {
+      promptSignIn("follow");
+      return;
+    }
+    if (!canFollow || busy) return;
     setBusy(true);
     setStatus("");
     try {
@@ -480,7 +502,7 @@ function PostCardView({
         type="button"
         className={`post-icon-btn ${post.likedByMe ? "is-liked" : ""}`}
         onClick={() => void setLiked(true)}
-        disabled={busy || !token || !!post.likedByMe}
+        disabled={busy || !!post.likedByMe}
         aria-label={t(locale, "like")}
         title={t(locale, "like")}
       >
@@ -492,7 +514,7 @@ function PostCardView({
         type="button"
         className={`post-icon-btn ${post.likedByMe ? "is-unlike-active" : ""}`}
         onClick={() => void setLiked(false)}
-        disabled={busy || !token || !post.likedByMe}
+        disabled={busy || !post.likedByMe}
         aria-label={t(locale, "unlike")}
         title={t(locale, "unlike")}
       >
@@ -503,7 +525,6 @@ function PostCardView({
         type="button"
         className={`post-icon-btn ${commentOpen ? "is-active" : ""}`}
         onClick={toggleComments}
-        disabled={!token}
         aria-expanded={commentOpen}
         aria-label={t(locale, "comment")}
         title={t(locale, "comment")}
@@ -515,8 +536,8 @@ function PostCardView({
       <button
         type="button"
         className={`post-icon-btn post-icon-flag ${post.reportedByMe ? "is-reported" : ""}`}
-        onClick={() => setReportOpen(true)}
-        disabled={busy || !token || !!post.reportedByMe}
+        onClick={openReport}
+        disabled={busy || !!post.reportedByMe}
         aria-label={t(locale, "report")}
         title={t(locale, "report")}
       >
@@ -542,7 +563,7 @@ function PostCardView({
         type="button"
         className={`w2-live-float-btn is-like ${post.likedByMe ? "is-on" : ""}`}
         onClick={() => void setLiked(!post.likedByMe)}
-        disabled={busy || !token}
+        disabled={busy}
         aria-pressed={!!post.likedByMe}
         aria-label={post.likedByMe ? t(locale, "unlike") : t(locale, "like")}
         title={post.likedByMe ? t(locale, "unlike") : t(locale, "like")}
@@ -557,7 +578,6 @@ function PostCardView({
         type="button"
         className={`w2-live-float-btn is-comment ${commentOpen ? "is-on" : ""}`}
         onClick={toggleComments}
-        disabled={!token}
         aria-expanded={commentOpen}
         aria-label={t(locale, "comment")}
         title={t(locale, "comment")}
@@ -584,8 +604,8 @@ function PostCardView({
       <button
         type="button"
         className={`w2-live-float-btn is-flag ${post.reportedByMe ? "is-on" : ""}`}
-        onClick={() => setReportOpen(true)}
-        disabled={busy || !token || !!post.reportedByMe}
+        onClick={openReport}
+        disabled={busy || !!post.reportedByMe}
         aria-label={t(locale, "report")}
         title={t(locale, "report")}
       >
@@ -691,23 +711,31 @@ function PostCardView({
         ))}
       </div>
 
-      <form className="w2-comment-form" onSubmit={submitComment}>
-        <input
-          value={commentText}
-          onChange={(e) => setCommentText(e.target.value)}
-          placeholder={
-            user
-              ? tf(locale, "writeCommentAs", { name: user.name.split(" ")[0] })
-              : t(locale, "writeComment")
-          }
-          maxLength={400}
-          disabled={busy || !token}
-          autoFocus
-        />
-        <Button type="submit" size="sm" disabled={busy || !commentText.trim() || !token}>
-          {t(locale, "post")}
-        </Button>
-      </form>
+      {token ? (
+        <form className="w2-comment-form" onSubmit={submitComment}>
+          <input
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            placeholder={
+              user
+                ? tf(locale, "writeCommentAs", { name: user.name.split(" ")[0] })
+                : t(locale, "writeComment")
+            }
+            maxLength={400}
+            disabled={busy}
+            autoFocus
+          />
+          <Button type="submit" size="sm" disabled={busy || !commentText.trim()}>
+            {t(locale, "post")}
+          </Button>
+        </form>
+      ) : (
+        <div className="w2-comment-form">
+          <Button type="button" size="sm" onClick={() => promptSignIn("comment")}>
+            {t(locale, "guestJoinToComment")}
+          </Button>
+        </div>
+      )}
     </div>
   );
 
@@ -790,7 +818,12 @@ function PostCardView({
           {!commentOpen && (
             <div className="w2-live-identity">
               <span className="w2-live-avatar" aria-hidden>
-                {hostAvatar ? <img src={hostAvatar} alt="" /> : hostInitial}
+                {hostAvatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={hostAvatar} alt="" />
+                ) : (
+                  hostInitial
+                )}
               </span>
               <div className="w2-live-identity-copy">
                 <p className="w2-live-host">
@@ -824,7 +857,7 @@ function PostCardView({
               commentPanel
             )}
 
-            {isOnAirLive && token && !isHost && (
+            {isOnAirLive && !isHost && (
               <div className="w2-join-row">
                 {myJoin === "approved" ? (
                   <Chip tone="success">{t(locale, "onLiveWithHost")}</Chip>

@@ -124,6 +124,18 @@ export const env = {
     },
   },
 
+  /**
+   * Firebase Cloud Messaging for the Android app. Set FCM_SERVICE_ACCOUNT_JSON to the
+   * service-account JSON (raw or base64), or FCM_SERVICE_ACCOUNT_FILE to its path.
+   */
+  fcm: {
+    serviceAccountJson: (process.env.FCM_SERVICE_ACCOUNT_JSON || "").trim(),
+    serviceAccountFile: (process.env.FCM_SERVICE_ACCOUNT_FILE || "").trim(),
+    get configured() {
+      return Boolean(this.serviceAccountJson || this.serviceAccountFile);
+    },
+  },
+
   redisUrl: (process.env.REDIS_URL || "").trim(),
   sentryDsn: (process.env.SENTRY_DSN || "").trim(),
   /** Shared feed page TTL (seconds). Short = fresher likes; long = less DB. */

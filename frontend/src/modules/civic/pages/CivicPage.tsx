@@ -11,6 +11,7 @@ import { t, tf } from "@/shared/i18n/translations";
 import { canManageReporters } from "@/shared/utils/roles";
 import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
 import type { Locale } from "@/shared/types/models";
 import {
   Banner,
@@ -105,7 +106,7 @@ function CivicCardBody({
 }
 
 export default function CivicPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
   const categories = categoryValues.map((value) => ({ value, label: t(locale, value) }));
   const statusOptions = statusValues.map((value) => ({
     value,
@@ -138,7 +139,7 @@ export default function CivicPage() {
   const isManager = canManageReporters(user);
 
   async function load() {
-    const district = user?.location.district;
+    const district = place?.district;
     if (board === "mine") {
       if (!token) {
         setReports([]);
@@ -184,7 +185,7 @@ export default function CivicPage() {
   }
 
   async function loadMoreReports() {
-    const district = user?.location.district;
+    const district = place?.district;
     const cursor = nextCursorRef.current;
     if (board !== "nearby" || !district || !cursor || loadingMore) return;
     setLoadingMore(true);
@@ -208,7 +209,7 @@ export default function CivicPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.location.district, board, token]);
+  }, [place?.district, board, token]);
 
   useServiceBoardShareDeepLink(reports, loading, {
     onOpenId: (id) => {
@@ -334,10 +335,7 @@ export default function CivicPage() {
     }
   }
 
-  const placeLabel = [
-    user?.location.village || user?.location.mandal,
-    user?.location.district,
-  ]
+  const placeLabel = [place?.village || place?.mandal, place?.district]
     .filter(Boolean)
     .join(", ");
 
@@ -347,11 +345,13 @@ export default function CivicPage() {
         title={t(locale, "civic")}
         subtitle={t(locale, "civicSubtitle")}
         actions={
-          token ? (
-            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-              {`+ ${t(locale, "openIssue")}`}
-            </Button>
-          ) : undefined
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => (token ? setComposeOpen(true) : promptSignIn("post"))}
+          >
+            {`+ ${t(locale, "openIssue")}`}
+          </Button>
         }
         toolbar={
           <div className="service-board-toolbar">
@@ -464,8 +464,12 @@ export default function CivicPage() {
               : t(locale, "civicEmptyHint")
         }
         emptyAction={
-          token && !reports.length ? (
-            <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+          !reports.length ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => (token ? setComposeOpen(true) : promptSignIn("post"))}
+            >
               {`+ ${t(locale, "openIssue")}`}
             </Button>
           ) : reports.length ? (

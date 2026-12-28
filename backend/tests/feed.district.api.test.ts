@@ -61,4 +61,33 @@ describe.skipIf(!dbUp)("feed district isolation", () => {
 
     await query(`DELETE FROM posts WHERE id = ANY($1::text[])`, [[localId, remoteId]]);
   });
+
+  it("lets a guest read a chosen district without private author fields", async () => {
+    const author = await registerTestUser(app, { district: "Guntur" });
+    await setUserRole(String(author.user.id), "reporter");
+    const phone = `9${Date.now().toString().slice(-9)}`;
+    await query(`UPDATE users SET phone = $2 WHERE id = $1`, [author.user.id, phone]);
+    const postId = nanoid();
+    await query(
+      `INSERT INTO posts
+        (id, author_id, type, title, body, state, district, mandal, village, language, verified_local)
+       VALUES ($1,$2,'general','Guest browse post','Readable before sign-in.',
+               'Andhra Pradesh','Guntur','Guntur','Test Village','en',true)`,
+      [postId, String(author.user.id)],
+    );
+
+    const res = await request(app).get("/api/posts?district=Guntur&mode=latest&q=Guest%20browse");
+    expect(res.status).toBe(200);
+    const post = (res.body.posts as Array<Record<string, unknown>>).find((p) => p.id === postId);
+    expect(post).toBeTruthy();
+    const serialized = JSON.stringify(post);
+    expect(serialized).not.toContain(phone);
+    expect(serialized).not.toContain(String(author.user.email));
+    expect(post?.likedByMe).toBeFalsy();
+
+    const following = await request(app).get("/api/posts?district=Guntur&mode=following");
+    expect(following.status).toBe(401);
+
+    await query(`DELETE FROM posts WHERE id = $1`, [postId]);
+  });
 });

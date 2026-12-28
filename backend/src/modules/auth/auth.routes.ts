@@ -33,6 +33,8 @@ import { isUserBanned } from "../../shared/auth/banned.js";
 import { authRateLimit } from "../../shared/middleware/rateLimit.js";
 import { issueEmailOtp, normalizeEmail, verifyEmailOtp } from "../../shared/mail/otp.js";
 import { sendWelcomeEmail } from "../../shared/mail/sendgrid.js";
+import { trackServerEvent } from "../../shared/analytics/track.js";
+import { sendPushToUser } from "../../shared/notifications/webPush.js";
 import { PASSWORD_MAX, PASSWORD_MIN } from "../../shared/auth/password.js";
 import { normalizeIndianPhone } from "../../shared/auth/phone.js";
 import { issuePhoneOtp, verifyPhoneOtp } from "../../shared/sms/phoneOtp.js";
@@ -214,7 +216,21 @@ router.post("/register", async (req, res) => {
         "account",
       ],
     ).catch(() => undefined);
+    void sendPushToUser(admin.id, {
+      title: "New account waiting for approval",
+      body: `${data.name} · ${data.district}`,
+      href: "/app/admin#team",
+      tag: "account-approval",
+    }).catch(() => undefined);
   }
+
+  const anonId = typeof req.body?.anonId === "string" ? req.body.anonId : "";
+  trackServerEvent("account_registered", {
+    userId: id,
+    anonId: /^[A-Za-z0-9_-]{8,64}$/.test(anonId) ? anonId : null,
+    district: data.district,
+    props: { requestedRole: requestedRole || "citizen", hasPhone: Boolean(phone) },
+  });
 
   const user = await loadUserWithCircles(id);
   if (!user) return res.status(500).json({ error: "Could not create user" });

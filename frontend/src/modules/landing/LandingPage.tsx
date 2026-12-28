@@ -12,6 +12,7 @@ import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
 import { safeNextPath } from "@/shared/utils/safeNextPath";
 import { Banner } from "@/shared/components/ui";
+import { track } from "@/shared/analytics/analytics";
 
 export default function LandingPage() {
   const { user, loading, locale, setLocale } = useAuth();
@@ -70,10 +71,14 @@ export default function LandingPage() {
             <BrandWordmark className="landing-brand" locale={locale} />
             <p className="landing-tagline">{t(locale, "tagline")}</p>
             <div className="landing-cta">
-              <Link href={registerHref} className="landing-cta-primary">
+              <Link
+                href={registerHref}
+                className="landing-cta-primary"
+                onClick={() => track("signup_started", { from: "landing" })}
+              >
                 {t(locale, "register")}
               </Link>
-              <Link href={loginHref} className="landing-cta-secondary">
+              <Link href="/app" className="landing-cta-secondary">
                 {t(locale, "explore")}
               </Link>
             </div>

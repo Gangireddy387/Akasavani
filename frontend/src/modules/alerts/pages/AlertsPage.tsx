@@ -38,7 +38,7 @@ type AlertItem = {
 };
 
 export default function AlertsPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
   const canPost = canPostAlerts(user);
   const isAdmin = canManageReporters(user);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
@@ -84,8 +84,7 @@ export default function AlertsPage() {
   }
 
   async function load() {
-    if (!user) return;
-    if (!user.location.district) {
+    if (!place?.district) {
       setAlerts([]);
       nextCursorRef.current = null;
       setHasMore(false);
@@ -95,8 +94,8 @@ export default function AlertsPage() {
     setLoading(true);
     try {
       const data = await api.alerts(token, {
-        district: user.location.district,
-        mandal: user.location.mandal,
+        district: place.district,
+        mandal: place.mandal,
       });
       setAlerts(data.alerts as AlertItem[]);
       nextCursorRef.current = data.nextCursor || null;
@@ -110,12 +109,12 @@ export default function AlertsPage() {
 
   async function loadMoreAlerts() {
     const cursor = nextCursorRef.current;
-    if (!user || !cursor || loadingMore) return;
+    if (!place?.district || !cursor || loadingMore) return;
     setLoadingMore(true);
     try {
       const data = await api.alerts(token, {
-        district: user.location.district,
-        mandal: user.location.mandal,
+        district: place.district,
+        mandal: place.mandal,
         cursor,
       });
       setAlerts((prev) => {
@@ -135,7 +134,7 @@ export default function AlertsPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, user?.location.district]);
+  }, [user?.id, place?.district, place?.mandal]);
 
   useServiceBoardShareDeepLink(alerts, loading, {
     onOpenId: () => undefined,
@@ -225,7 +224,7 @@ export default function AlertsPage() {
               {loading
                 ? t(locale, "loading")
                 : `${alerts.length} ${alerts.length === 1 ? t(locale, "alertSingular") : t(locale, "alertsCount")}`}
-              {user?.location.district ? ` · ${user.location.district}` : ""}
+              {place?.district ? ` · ${place.district}` : ""}
             </p>
           </div>
         }

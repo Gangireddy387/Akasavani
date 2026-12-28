@@ -6,10 +6,15 @@ import {
   pageResult,
   parseLimit,
 } from "../../shared/http/keysetCursor.js";
-import { requireAuth, type AuthRequest } from "../../shared/middleware/auth.middleware.js";
+import {
+  requireAuth,
+  requireAuthAllowPending,
+  type AuthRequest,
+} from "../../shared/middleware/auth.middleware.js";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { vapidPublicKey } from "../../shared/notifications/webPush.js";
+import { fcmConfigured } from "../../shared/notifications/fcmPush.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 
 const router = Router();
@@ -65,6 +70,43 @@ router.post("/push/unsubscribe", requireAuth, async (req: AuthRequest, res) => {
     ]);
   } else {
     await query(`DELETE FROM push_subscriptions WHERE user_id = $1`, [req.userId]);
+  }
+  res.json({ ok: true });
+});
+
+const deviceTokenSchema = z.object({
+  token: z.string().min(20).max(4096),
+  platform: z.enum(["android", "ios"]).default("android"),
+});
+
+// Pending accounts register too, so the approval itself can reach the phone.
+router.post("/push/device", requireAuthAllowPending, async (req: AuthRequest, res) => {
+  const parsed = deviceTokenSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid device token" });
+  }
+  // A phone can change hands between accounts; the token follows the latest sign-in.
+  await query(
+    `INSERT INTO device_push_tokens (id, user_id, token, platform, updated_at)
+     VALUES ($1,$2,$3,$4,NOW())
+     ON CONFLICT (token) DO UPDATE
+       SET user_id = EXCLUDED.user_id,
+           platform = EXCLUDED.platform,
+           updated_at = NOW()`,
+    [nanoid(), req.userId, parsed.data.token, parsed.data.platform],
+  );
+  res.json({ ok: true, configured: fcmConfigured() });
+});
+
+router.post("/push/device/unregister", requireAuthAllowPending, async (req: AuthRequest, res) => {
+  const token = typeof req.body?.token === "string" ? req.body.token : "";
+  if (token) {
+    await query(`DELETE FROM device_push_tokens WHERE user_id = $1 AND token = $2`, [
+      req.userId,
+      token,
+    ]);
+  } else {
+    await query(`DELETE FROM device_push_tokens WHERE user_id = $1`, [req.userId]);
   }
   res.json({ ok: true });
 });

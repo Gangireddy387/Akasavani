@@ -2,6 +2,7 @@ import { sendNotification, setVapidDetails } from "web-push";
 import { env } from "../../config/env.js";
 import { query } from "../database/postgres.js";
 import { logger } from "../logging/logger.js";
+import { sendFcmToUser } from "./fcmPush.js";
 
 let configured = false;
 
@@ -17,10 +18,19 @@ export function vapidPublicKey() {
   return env.vapid.configured ? env.vapid.publicKey : "";
 }
 
-export async function sendPushToUser(
-  userId: string,
-  payload: { title: string; body?: string; href?: string; tag?: string },
-) {
+type PushPayload = { title: string; body?: string; href?: string; tag?: string };
+
+/** Closed-app notification to every browser subscription and Android device of the user. */
+export async function sendPushToUser(userId: string, payload: PushPayload) {
+  await Promise.all([
+    sendWebPushToUser(userId, payload),
+    sendFcmToUser(userId, payload).catch((err) => {
+      logger.warn({ err, userId }, "fcm push failed");
+    }),
+  ]);
+}
+
+async function sendWebPushToUser(userId: string, payload: PushPayload) {
   if (!ensureConfigured()) return;
   const rows = await query<{
     id: string;

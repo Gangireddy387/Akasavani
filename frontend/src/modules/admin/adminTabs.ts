@@ -20,6 +20,7 @@ export const ADMIN_TABS: {
   titleKey: DictKey;
   subtitleKey: DictKey;
   countKey?: "jobs" | "broadcasts" | "civic" | "classifieds" | "alerts" | "events" | "chat" | "reports";
+  superAdminOnly?: boolean;
 }[] = [
   {
     id: "jobs",
@@ -101,6 +102,13 @@ export const ADMIN_TABS: {
     titleKey: "adminAudit",
     subtitleKey: "auditDeskHint",
   },
+  {
+    id: "insights",
+    labelKey: "adminInsights",
+    titleKey: "adminInsights",
+    subtitleKey: "insightsHint",
+    superAdminOnly: true,
+  },
 ];
 
 export function readAdminTab(): AdminTab {
@@ -118,6 +126,7 @@ export function readAdminTab(): AdminTab {
     h === "members" ||
     h === "team" ||
     h === "audit" ||
+    h === "insights" ||
     h === "jobs"
   ) {
     return h;

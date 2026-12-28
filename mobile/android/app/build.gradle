@@ -6,6 +6,19 @@ def keystoreFile = rootProject.file('keystore.properties')
 if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProperties.load(it) }
 def prop = { String name, String fallback -> project.findProperty(name) ?: keystoreProperties.getProperty(name) ?: System.getenv(name) ?: fallback }
 
+// Links on this host open in the app (Android App Links). The site must serve
+// /.well-known/assetlinks.json with this app's signing fingerprint.
+def appLinkHost = {
+    def raw = (prop('AKASAVANI_APP_LINK_HOST', null) ?: prop('AKASAVANI_APP_URL', '')).trim()
+    if (!raw) return 'akasavani.app'
+    try {
+        def host = new URI(raw.contains('://') ? raw : "https://${raw}").host
+        return host ?: 'akasavani.app'
+    } catch (Exception ignored) {
+        return 'akasavani.app'
+    }
+}()
+
 android {
     namespace = "com.nitya.akasavani"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,6 +29,7 @@ android {
         versionCode Integer.parseInt(prop('AKASAVANI_VERSION_CODE', '1'))
         versionName prop('AKASAVANI_VERSION_NAME', '1.0.0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [appLinkHost: appLinkHost]
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }

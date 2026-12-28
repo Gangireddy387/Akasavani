@@ -38,6 +38,7 @@ import {
 } from "@/shared/utils/roles";
 import { Banner, Button, EmptyState, SearchField, Skeleton } from "@/shared/components/ui";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
 import { t, tf } from "@/shared/i18n/translations";
 import {
   readFeedContentPrefs,
@@ -74,7 +75,8 @@ const VIDEO_EXT_MIME: Record<string, string> = {
 };
 
 export default function FeedPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
+  const guest = !user;
   const [posts, setPosts] = useState<Post[]>([]);
   const [contentPrefs, setContentPrefs] = useState<FeedContentPrefs>(readFeedContentPrefs);
   const [title, setTitle] = useState("");
@@ -160,11 +162,11 @@ export default function FeedPage() {
   });
 
   const placeLine = useMemo(() => {
-    if (!user) return "";
-    return [user.location.village || user.location.mandal, user.location.district, user.location.state]
+    if (!place) return "";
+    return [place.village || place.mandal, place.district, place.state]
       .filter(Boolean)
       .join(", ");
-  }, [user]);
+  }, [place]);
 
   useEffect(() => {
     setScope(readFeedScope());
@@ -245,7 +247,7 @@ export default function FeedPage() {
   }, [filterSheetOpen]);
 
   const districtIsQuiet =
-    scope !== "all" && !searchQ.trim() && feedMode !== "following" && Boolean(user?.location.district);
+    scope !== "all" && !searchQ.trim() && feedMode !== "following" && Boolean(place?.district);
 
   /** Session-only: the saved feed scope in Profile stays as it is. */
   function browseAllIndia() {
@@ -258,19 +260,22 @@ export default function FeedPage() {
     setScope(readFeedScope());
   }
 
-  function buildFeedQuery(nextScope: FeedScope, cursor?: string | null, nextMode = feedMode) {
+  function buildFeedQuery(requestedScope: FeedScope, cursor?: string | null, requestedMode = feedMode) {
+    // Visitors only get district lists; Following and All India need an account.
+    const nextScope = guest && requestedScope === "all" ? "district" : requestedScope;
+    const nextMode = guest && requestedMode === "following" ? "forYou" : requestedMode;
     const query = new URLSearchParams();
     query.set("limit", "20");
     query.set("mode", nextMode);
     if (nextScope === "all") {
       query.set("scope", "all");
     }
-    if (nextScope === "district" && user?.location.district) {
-      query.set("district", user.location.district);
+    if (nextScope === "district" && place?.district) {
+      query.set("district", place.district);
     }
-    if (nextScope === "mandal" && user?.location.mandal) {
-      query.set("mandal", user.location.mandal);
-      if (user.location.district) query.set("district", user.location.district);
+    if (nextScope === "mandal" && place?.district) {
+      if (place.mandal) query.set("mandal", place.mandal);
+      query.set("district", place.district);
     }
     if (cursor) query.set("cursor", cursor);
     if (searchQ.trim()) query.set("q", searchQ.trim());
@@ -285,7 +290,7 @@ export default function FeedPage() {
   }
 
   async function load(nextScope = scope, nextMode = feedMode) {
-    if (!token) {
+    if (!token && !place?.district) {
       setLoading(false);
       return;
     }
@@ -316,7 +321,9 @@ export default function FeedPage() {
    */
   async function loadMore(opts?: { silent?: boolean }) {
     const cursor = nextCursorRef.current;
-    if (!token || !cursor || !hasMoreRef.current || loadingMoreRef.current) return;
+    if ((!token && !place?.district) || !cursor || !hasMoreRef.current || loadingMoreRef.current) {
+      return;
+    }
     const silent = Boolean(opts?.silent);
     const gen = feedGenRef.current;
     loadingMoreRef.current = true;
@@ -348,11 +355,11 @@ export default function FeedPage() {
       setLoading(false);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.location.district, user?.location.mandal, scope, searchQ, feedMode]);
+  }, [token, place?.district, place?.mandal, scope, searchQ, feedMode]);
 
   // Deep link from WhatsApp /share → /app?post=ID
   useEffect(() => {
-    if (!token || loading) return;
+    if (loading) return;
     const params = new URLSearchParams(window.location.search);
     const postId = params.get("post");
     if (!postId) return;
@@ -1199,7 +1206,7 @@ export default function FeedPage() {
       ["latest", "feedLatest"],
       ["following", "feedFollowing"],
     ] as [FeedMode, "feedForYou" | "feedLatest" | "feedFollowing"][]
-  );
+  ).filter(([key]) => !guest || key !== "following");
 
   function chooseFeedMode(key: FeedMode) {
     setFeedMode(key);
@@ -1317,7 +1324,7 @@ export default function FeedPage() {
         <div className="feed-scope-pill" role="status">
           <span>{t(locale, "showingAllIndia")}</span>
           <button type="button" onClick={backToMyDistrict}>
-            {tf(locale, "backToDistrict", { district: user?.location.district || "" })}
+            {tf(locale, "backToDistrict", { district: place?.district || "" })}
           </button>
         </div>
       )}
@@ -1382,13 +1389,15 @@ export default function FeedPage() {
               className="w2-empty glass"
               title={
                 districtIsQuiet
-                  ? tf(locale, "feedEmptyDistrictTitle", { district: user?.location.district || "" })
+                  ? tf(locale, "feedEmptyDistrictTitle", { district: place?.district || "" })
                   : t(locale, "nothingInFeed")
               }
               description={
                 searchQ
                   ? t(locale, "noFeedSearchResults")
-                  : feedMode === "following"
+                  : guest
+                    ? t(locale, "guestFeedEmptyHint")
+                    : feedMode === "following"
                     ? t(locale, "followingEmpty")
                     : districtIsQuiet
                       ? t(locale, "feedEmptyDistrictHint")
@@ -1400,10 +1409,14 @@ export default function FeedPage() {
                     <Button size="sm" variant="primary" onClick={() => setComposeOpen(true)}>
                       {t(locale, "writeAPost")}
                     </Button>
+                  ) : guest ? (
+                    <Button size="sm" variant="primary" onClick={() => promptSignIn("post")}>
+                      {t(locale, "guestJoin")}
+                    </Button>
                   ) : (
                     <p className="meta !mt-0">{t(locale, "signInToShare")}</p>
                   )}
-                  {districtIsQuiet && (
+                  {districtIsQuiet && !guest && (
                     <Button size="sm" variant="tonal" onClick={browseAllIndia}>
                       {t(locale, "browseAllIndia")}
                     </Button>

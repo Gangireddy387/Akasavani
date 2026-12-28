@@ -10,9 +10,12 @@ import {
   type ReactNode,
 } from "react";
 import { api, bindApiAuth } from "@/shared/services/api-client";
-import type { Locale, User } from "@/shared/types/models";
+import type { Locale, Location, User } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { useAppearance } from "@/shared/providers/AppearanceProvider";
+import { readGuestPlace, writeGuestPlace } from "@/shared/guest/guestPlace";
+import { readNativePushToken } from "@/shared/native/nativePushToken";
+import { anonymousId } from "@/shared/analytics/analytics";
 
 const TOKEN_KEY = "akasavani_token";
 const REFRESH_KEY = "akasavani_refresh";
@@ -83,6 +86,11 @@ interface AuthState {
   deleteAccount: (password: string) => Promise<void>;
   setLocale: (locale: Locale) => void;
   refresh: () => Promise<void>;
+  /** Area a signed-out visitor picked to browse. */
+  guestPlace: Location | null;
+  setGuestPlace: (place: Location | null) => void;
+  /** The member's home area, or the guest's chosen area. */
+  place: Location | null;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -99,6 +107,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [locale, setLocaleState] = useState<Locale>("en");
   const [loading, setLoading] = useState(true);
+  const [guestPlace, setGuestPlaceState] = useState<Location | null>(null);
+
+  useEffect(() => {
+    setGuestPlaceState(readGuestPlace());
+  }, []);
+
+  const setGuestPlace = useCallback((next: Location | null) => {
+    writeGuestPlace(next);
+    setGuestPlaceState(next);
+  }, []);
 
   const applyUserSession = useCallback(
     (nextUser: User) => {
@@ -288,7 +306,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (payload: Record<string, string>) => {
     const location = await getDeviceLocation();
     const { token, refreshToken: nextRefresh, user } = await api.register(
-      payload,
+      { ...payload, anonId: anonymousId() },
       location,
     );
     writeSessionCookie();
@@ -305,7 +323,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const access = token;
     const refresh = refreshToken;
     if (access) {
-      void api.logout(access, refresh).catch(() => undefined);
+      // Drop this phone's push token first so the next person on the device gets no alerts for this account.
+      const deviceToken = readNativePushToken();
+      const unregister = deviceToken
+        ? api.unregisterDevicePush(access, deviceToken).catch(() => undefined)
+        : Promise.resolve();
+      void unregister.then(() => api.logout(access, refresh)).catch(() => undefined);
     }
     clearLegacyTokenStorage();
     clearSessionCookie();
@@ -359,12 +382,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyUserSession(user);
   }, [token, applyUserSession]);
 
+  const place = user?.location ?? guestPlace;
+
   const value = useMemo(
     () => ({
       user,
       token,
       locale,
       loading,
+      guestPlace,
+      setGuestPlace,
+      place,
       login,
       loginWithOtp,
       requestLoginOtp,
@@ -385,6 +413,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       locale,
       loading,
+      guestPlace,
+      setGuestPlace,
+      place,
       login,
       loginWithOtp,
       requestLoginOtp,

@@ -18,6 +18,7 @@ import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation"
 import { PlaceSearch } from "@/shared/components/PlaceSearch";
 import { safeNextPath } from "@/shared/utils/safeNextPath";
 import { api } from "@/shared/services/api-client";
+import { track } from "@/shared/analytics/analytics";
 import {
   EMPTY_PRESS,
   ID_PHOTO_TYPES,
@@ -96,6 +97,10 @@ export default function RegisterPage() {
   useEffect(() => {
     void captureLocation(true);
   }, [captureLocation]);
+
+  useEffect(() => {
+    track("signup_started", { from: "register_page" });
+  }, []);
 
   useEffect(() => {
     setForm((prev) => (prev.language === locale ? prev : { ...prev, language: locale }));

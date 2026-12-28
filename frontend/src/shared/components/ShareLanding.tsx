@@ -37,7 +37,7 @@ export function ShareLanding({
   mandal: string;
   title: string;
 }) {
-  const { locale } = useAuth();
+  const { locale, user, guestPlace, setGuestPlace } = useAuth();
   const shareModule = asModule(rawModule);
   const brand = districtBrandLine(district || null, shareModule, locale);
   const href = id
@@ -55,7 +55,16 @@ export function ShareLanding({
           {t(locale, "shareLandingCopy")}
         </p>
         <div className="share-landing-actions">
-          <Link href={href} className="share-landing-cta">
+          <Link
+            href={href}
+            className="share-landing-cta"
+            onClick={() => {
+              // Visitors land in the shared item's district so it is in their list.
+              if (!user && !guestPlace && district) {
+                setGuestPlace({ state: "", district, mandal: mandal || "", village: "" });
+              }
+            }}
+          >
             {t(locale, "openInApp")}
           </Link>
           <Link

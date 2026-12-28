@@ -5,6 +5,8 @@ import { AppearanceProvider } from "@/shared/providers/AppearanceProvider";
 import { RealtimeProvider } from "@/shared/providers/RealtimeProvider";
 import { SentryRegister } from "@/shared/observability/SentryRegister";
 import { PwaRegister } from "@/shared/pwa/PwaRegister";
+import { AnalyticsRegister } from "@/shared/analytics/AnalyticsRegister";
+import { NativeBridge } from "@/shared/native/NativeBridge";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -63,6 +65,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <RealtimeProvider>
               <PwaRegister />
               <SentryRegister />
+              <AnalyticsRegister />
+              <NativeBridge />
               {children}
             </RealtimeProvider>
           </AuthProvider>

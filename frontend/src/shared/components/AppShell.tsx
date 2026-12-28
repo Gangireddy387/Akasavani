@@ -27,6 +27,10 @@ import { useRealtime } from "@/shared/providers/RealtimeProvider";
 import { useChatUnread } from "@/shared/chat/chatUnread";
 import { ADMIN_TABS } from "@/modules/admin/adminTabs";
 import { backToHub, openHashOnSamePage } from "@/shared/utils/samePageHash";
+import { track } from "@/shared/analytics/analytics";
+import { GuestPlacePicker } from "@/shared/guest/GuestPlacePicker";
+import { GuestSignInSheet } from "@/shared/guest/GuestSignInSheet";
+import { Button } from "@/shared/components/ui";
 
 const PREFETCH_ROUTES = [
   "/app",
@@ -42,6 +46,8 @@ const PREFETCH_ROUTES = [
   "/app/admin",
   "/app/profile",
 ];
+
+const GUEST_PREFETCH_ROUTES = ["/app", "/app/services", "/app/jobs", "/app/events", "/app/alerts"];
 
 const SERVICE_PATHS = [
   "/app/services",
@@ -106,6 +112,13 @@ const profileTab: NavTab = {
   href: "/app/profile",
   key: "profile",
   shortKey: "navMe",
+  glyph: "profile",
+};
+
+const guestSignInTab: NavTab = {
+  href: "/login?next=/app",
+  key: "login",
+  shortKey: "login",
   glyph: "profile",
 };
 
@@ -252,7 +265,9 @@ function pageContext(pathname: string, locale: Locale, hash: string): string {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { locale, user, token, logout } = useAuth();
+  const { locale, user, token, logout, guestPlace } = useAuth();
+  const guest = !user;
+  const [placeSheetOpen, setPlaceSheetOpen] = useState(false);
   const { connected } = useRealtime();
   const chatUnread = useChatUnread(token, user?.id ?? null, connected);
   const [hash, setHash] = useState("");
@@ -323,9 +338,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   // Phone bottom bar: Services stays reachable for every role (Admin replaces Radio).
-  const mobileTabs: NavTab[] = isAdmin
-    ? [discoverTabs[0], discoverTabs[1], servicesTab, manageTab, profileTab]
-    : [discoverTabs[0], discoverTabs[1], servicesTab, radioTab, profileTab];
+  const mobileTabs: NavTab[] = guest
+    ? [discoverTabs[0], servicesTab, guestSignInTab]
+    : isAdmin
+      ? [discoverTabs[0], discoverTabs[1], servicesTab, manageTab, profileTab]
+      : [discoverTabs[0], discoverTabs[1], servicesTab, radioTab, profileTab];
   // Tab destinations are top level on phones, so only deeper pages get a back button.
   const onAdmin = pathname === "/app/admin";
   const inAdminSection = onAdmin && Boolean(hash);
@@ -375,10 +392,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pendingHref]);
 
   useEffect(() => {
-    for (const route of PREFETCH_ROUTES) {
+    for (const route of guest ? GUEST_PREFETCH_ROUTES : PREFETCH_ROUTES) {
       router.prefetch(route);
     }
-  }, [router]);
+  }, [router, guest]);
+
+  const guestActions = guest ? (
+    <div className="guest-header-actions">
+      <button
+        type="button"
+        className="guest-place-chip"
+        onClick={() => setPlaceSheetOpen(true)}
+        title={t(locale, "guestChangeArea")}
+      >
+        <span className="guest-place-chip-label">{t(locale, "yourArea")}</span>
+        <strong>{guestPlace?.district || t(locale, "guestChooseArea")}</strong>
+      </button>
+      <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="guest-signin-link">
+        {t(locale, "login")}
+      </Link>
+      <Link
+        href={`/register?next=${encodeURIComponent(pathname)}`}
+        onClick={() => track("signup_started", { from: "header" })}
+      >
+        <Button type="button" size="sm">
+          {t(locale, "guestJoin")}
+        </Button>
+      </Link>
+    </div>
+  ) : null;
 
   return (
     <div className="app-shell">
@@ -454,6 +496,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="app-header-right">
+            {!phoneChrome ? guestActions : null}
             {user && !onFeed && (
               <>
                 {!phoneChrome ? <NotificationCenter /> : null}
@@ -545,91 +588,92 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {user && onFeed && (
+        {onFeed && (
           <div className="app-header-meta">
             <div className="feed-toolbar-slot" />
 
-            {!phoneChrome ? <NotificationCenter /> : null}
+            {user && !phoneChrome ? <NotificationCenter /> : null}
 
-            <div
-              className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
-              title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
-            >
-              <span className="app-header-live-dot" aria-hidden />
-              <span className="app-header-live-label">
-                {connected ? t(locale, "online") : t(locale, "offline")}
-              </span>
-            </div>
+            {user && (
+              <div
+                className={`app-header-live ${connected ? "is-live" : "is-offline"}`}
+                title={connected ? t(locale, "realtimeOn") : t(locale, "reconnecting")}
+              >
+                <span className="app-header-live-dot" aria-hidden />
+                <span className="app-header-live-label">
+                  {connected ? t(locale, "online") : t(locale, "offline")}
+                </span>
+              </div>
+            )}
           </div>
         )}
       </header>
 
-      {user && (
-        <div className={`mobile-topbar ${mobileBack ? "has-back" : ""}`}>
-          {mobileBack && (
+      <div className={`mobile-topbar ${mobileBack ? "has-back" : ""}`}>
+        {mobileBack && (
+          <button
+            type="button"
+            className="nav-back"
+            aria-label={t(locale, "back")}
+            onClick={inAdminSection ? backToHub : goBack}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+              <path
+                d="M15 5.5 8.5 12 15 18.5"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        )}
+        <div className="mobile-topbar-title">
+          {onFeed && !pendingHref ? (
+            <span className="app-brand">
+              <BrandWordmark locale={locale} />
+            </span>
+          ) : onAdmin && !hash && !pendingHref ? (
+            t(locale, "manage")
+          ) : (
+            contextLabel
+          )}
+        </div>
+        {onFeed ? <div className="feed-toolbar-slot" /> : null}
+        {phoneChrome && user ? <NotificationCenter /> : null}
+        {phoneChrome ? guestActions : null}
+        {canPost && onFeed && (
+          <div className="mobile-publish" aria-label={t(locale, "publish")}>
+            {showInstantLive && (
+              <button
+                type="button"
+                className="header-publish-btn is-live"
+                onClick={openComposeLive}
+                aria-label={t(locale, "goLive")}
+                title={t(locale, "goLive")}
+              >
+                {t(locale, "goLiveShort")}
+              </button>
+            )}
             <button
               type="button"
-              className="nav-back"
-              aria-label={t(locale, "back")}
-              onClick={inAdminSection ? backToHub : goBack}
+              className="header-publish-btn is-post"
+              onClick={openComposePost}
+              aria-label={t(locale, "composePost")}
+              title={t(locale, "newPost")}
             >
-              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden>
                 <path
-                  d="M15 5.5 8.5 12 15 18.5"
+                  d="M12 5v14M5 12h14"
                   stroke="currentColor"
                   strokeWidth="2.2"
                   strokeLinecap="round"
-                  strokeLinejoin="round"
                 />
               </svg>
             </button>
-          )}
-          <div className="mobile-topbar-title">
-            {onFeed && !pendingHref ? (
-              <span className="app-brand">
-                <BrandWordmark locale={locale} />
-              </span>
-            ) : onAdmin && !hash && !pendingHref ? (
-              t(locale, "manage")
-            ) : (
-              contextLabel
-            )}
           </div>
-          {onFeed ? <div className="feed-toolbar-slot" /> : null}
-          {phoneChrome ? <NotificationCenter /> : null}
-          {canPost && onFeed && (
-            <div className="mobile-publish" aria-label={t(locale, "publish")}>
-              {showInstantLive && (
-                <button
-                  type="button"
-                  className="header-publish-btn is-live"
-                  onClick={openComposeLive}
-                  aria-label={t(locale, "goLive")}
-                  title={t(locale, "goLive")}
-                >
-                  {t(locale, "goLiveShort")}
-                </button>
-              )}
-              <button
-                type="button"
-                className="header-publish-btn is-post"
-                onClick={openComposePost}
-                aria-label={t(locale, "composePost")}
-                title={t(locale, "newPost")}
-              >
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden>
-                  <path
-                    d="M12 5v14M5 12h14"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="app-layout">
         <aside className="glass side-nav hidden md:flex" aria-label={t(locale, "primaryNav")}>
@@ -639,7 +683,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <nav className="side-nav-list" aria-label={t(locale, "browse")}>
             <NavItems
-              tabs={discoverTabs}
+              tabs={guest ? [discoverTabs[0]] : discoverTabs}
               pathname={pathname}
               locale={locale}
               pendingHref={pendingHref}
@@ -672,7 +716,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <SideGroup label={t(locale, "account")}>
             <NavItems
-              tabs={[profileTab]}
+              tabs={[guest ? guestSignInTab : profileTab]}
               pathname={pathname}
               locale={locale}
               pendingHref={pendingHref}
@@ -708,6 +752,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <OnboardingGuide />
+      {guest ? <GuestSignInSheet /> : null}
+      {guest && placeSheetOpen ? (
+        <div
+          className="onboard-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guest-place-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPlaceSheetOpen(false);
+          }}
+        >
+          <div className="onboard-card guest-place-card">
+            <GuestPlacePicker onDone={() => setPlaceSheetOpen(false)} />
+            <div className="onboard-actions">
+              <Button type="button" variant="ghost" onClick={() => setPlaceSheetOpen(false)}>
+                {t(locale, "close")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <nav className="bottom-nav" aria-label={t(locale, "primaryNav")}>
         {mobileTabs.map((tab) => {

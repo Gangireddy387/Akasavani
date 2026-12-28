@@ -50,6 +50,34 @@ export type NotificationItem = {
   createdAt: string;
 };
 
+type RetentionPoint = { eligible: number; rate: number | null };
+
+export type AnalyticsSummary = {
+  days: number;
+  active: {
+    dau: number;
+    wau: number;
+    mau: number;
+    dauMembers: number;
+    wauMembers: number;
+    mauMembers: number;
+  };
+  daily: Array<{ day: string; visitors: number; members: number; signups: number; posts: number }>;
+  funnel: {
+    landing: number;
+    guestBrowse: number;
+    signupStarted: number;
+    registered: number;
+    approved: number;
+    pendingNow: number;
+    avgApprovalMinutes: number | null;
+  };
+  retention: { d1: RetentionPoint; d7: RetentionPoint; d30: RetentionPoint };
+  platforms: Array<{ platform: string; visitors: number }>;
+  topEvents: Array<{ name: string; count: number }>;
+  districts: Array<{ district: string; visitors: number }>;
+};
+
 export const REFRESH_TOKEN_STORAGE_KEY = "akasavani_refresh";
 const REFRESH_HEADER = "X-Akasavani-Refresh";
 
@@ -1012,6 +1040,25 @@ export const api = {
   markAllNotificationsRead: (token: string) =>
     request<{ ok: boolean }>("/notifications/read-all", {
       method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  registerDevicePush: (token: string, deviceToken: string, platform: "android" | "ios" = "android") =>
+    request<{ ok: boolean; configured: boolean }>("/notifications/push/device", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ token: deviceToken, platform }),
+    }),
+
+  unregisterDevicePush: (token: string, deviceToken: string) =>
+    request<{ ok: boolean }>("/notifications/push/device/unregister", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ token: deviceToken }),
+    }),
+
+  analyticsSummary: (token: string, days = 30) =>
+    request<AnalyticsSummary>(`/analytics/summary?days=${days}`, {
       headers: authHeaders(token),
     }),
 

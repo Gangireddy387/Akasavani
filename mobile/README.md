@@ -61,3 +61,20 @@ Before the first Play upload:
 1. Host the website and API on public HTTPS.
 2. Publish `/privacy` and `/delete-account` on that site.
 3. Create the Play listing, screenshots, and data-safety form in Play Console. See `PLAY_STORE.md`.
+
+## Push notifications (Firebase Cloud Messaging)
+
+The app gets native push for chat messages, approvals, alerts and job updates. Without Firebase the app still works, just without phone notifications.
+
+1. In the [Firebase console](https://console.firebase.google.com/), add an Android app with package `com.nitya.akasavani` (or your `AKASAVANI_APP_ID`).
+2. Download `google-services.json` into `mobile/android/app/`. Gradle applies the Google Services plugin only when this file exists. Keep it out of git.
+3. In Firebase → Project settings → Service accounts, generate a private key. Put its JSON in the API's `FCM_SERVICE_ACCOUNT_JSON` (raw or base64) or point `FCM_SERVICE_ACCOUNT_FILE` at it.
+4. Rebuild the app. After sign-in the app asks for notification permission and registers the phone with the API. Pending accounts get a push as soon as a super admin approves them.
+
+## Shared links open the app (Android App Links)
+
+Links such as `https://<your-site>/share?...` and `https://<your-site>/app?post=...` open in the app when it is installed.
+
+1. The host comes from `AKASAVANI_APP_URL` (or `AKASAVANI_APP_LINK_HOST`) at build time.
+2. On the website set `ANDROID_CERT_SHA256` to the app's SHA-256 signing fingerprints (Play Console → App integrity: the app signing key and the upload key, comma-separated). The site then serves `/.well-known/assetlinks.json`.
+3. Check with `adb shell pm get-app-links com.nitya.akasavani` after installing from Play. The host should show `verified`.

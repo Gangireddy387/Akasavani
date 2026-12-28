@@ -30,6 +30,7 @@ const LISTS: { titleKey: DictKey; items: Item[] }[] = [
       { id: "events", glyph: "events" },
       { id: "circles", glyph: "circles" },
       { id: "audit", glyph: "audit" },
+      { id: "insights", glyph: "insights" },
     ],
   },
 ];
@@ -44,10 +45,15 @@ type Props = {
   loading: boolean;
   counts: Partial<Record<AdminTab, number>>;
   onOpen: (id: AdminTab) => void;
+  isSuperAdmin: boolean;
 };
 
+function visibleTo(id: AdminTab, isSuperAdmin: boolean) {
+  return isSuperAdmin || !ADMIN_TABS.find((tab) => tab.id === id)?.superAdminOnly;
+}
+
 /** Phone home screen for Admin. Tablet and desktop use the tab strip instead. */
-export function AdminHub({ locale, loading, counts, onOpen }: Props) {
+export function AdminHub({ locale, loading, counts, onOpen, isSuperAdmin }: Props) {
   return (
     <nav className="admin-hub" aria-label={t(locale, "adminSections")}>
       <h2 className="admin-hub-title">{t(locale, "adminGroupReview")}</h2>
@@ -75,7 +81,7 @@ export function AdminHub({ locale, loading, counts, onOpen }: Props) {
         <section key={group.titleKey}>
           <h2 className="admin-hub-title">{t(locale, group.titleKey)}</h2>
           <div className="services-hub-list">
-            {group.items.map(({ id, glyph }) => {
+            {group.items.filter(({ id }) => visibleTo(id, isSuperAdmin)).map(({ id, glyph }) => {
               const count = counts[id];
               return (
                 <button

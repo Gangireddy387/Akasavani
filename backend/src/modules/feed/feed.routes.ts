@@ -9,6 +9,7 @@ import {
   toPublicFeedPosts,
 } from "../../shared/cache/feedCache.js";
 import { query, withTransaction } from "../../shared/database/postgres.js";
+import { trackServerEvent } from "../../shared/analytics/track.js";
 import { inAdminScope } from "../../shared/auth/adminScope.js";
 import {
   mapCivic,
@@ -1288,6 +1289,11 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   const post = await enrichPost(id, req.userId);
   await invalidateFeedCache(String(user.district || ""));
   void recalculateTrustScore(String(user.id)).catch(() => undefined);
+  trackServerEvent("post_created", {
+    userId: String(user.id),
+    district: user.district ? String(user.district) : null,
+    props: { type: postType, hasMedia: Boolean(parsed.data.mediaUrl || parsed.data.mediaUrls?.length) },
+  });
 
   if (post) {
     emitPostCreated(post);
@@ -1465,6 +1471,7 @@ router.post("/:id/like", requireAuth, async (req: AuthRequest, res) => {
     recentAppreciations: result.recentAppreciations,
   });
   void recalculateAuthorTrust(postId).catch(() => undefined);
+  if (result.liked) trackServerEvent("post_liked", { userId: String(req.userId) });
   res.json({
     likedByMe: result.liked,
     likeCount: result.likeCount,
@@ -1525,6 +1532,7 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
     author: author.rowCount ? publicUserFromRow(author.rows[0]) : null,
   };
   emitPostCommented({ postId, comment, commentCount });
+  trackServerEvent("comment_created", { userId: String(req.userId) });
   res.status(201).json({ comment, commentCount });
 });
 

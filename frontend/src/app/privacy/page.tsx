@@ -29,6 +29,7 @@ export default function PrivacyPage() {
       <p>{t(locale, "privacyP11")}</p>
       <p>{t(locale, "privacyP12")}</p>
       <p>{t(locale, "privacyP13")}</p>
+      <p>{t(locale, "privacyAnalytics")}</p>
     </LegalPage>
   );
 }

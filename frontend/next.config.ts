@@ -127,6 +127,9 @@ const nextConfig: NextConfig = {
   images: {
     remotePatterns,
   },
+  async rewrites() {
+    return [{ source: "/.well-known/assetlinks.json", destination: "/well-known/assetlinks" }];
+  },
   async headers() {
     return [
       {

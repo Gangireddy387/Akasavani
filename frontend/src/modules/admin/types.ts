@@ -12,7 +12,8 @@ export type AdminTab =
   | "reports"
   | "members"
   | "team"
-  | "audit";
+  | "audit"
+  | "insights";
 
 export type ReportedPost = {
   postId: string;

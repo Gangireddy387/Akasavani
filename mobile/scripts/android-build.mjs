@@ -2,8 +2,11 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadMobileEnv } from "./loadEnv.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Gradle reads AKASAVANI_APP_URL for the App Links host, so it needs .env too.
+loadMobileEnv(root);
 const task = process.argv[2] || "assembleDebug";
 const onOneDrive = /onedrive/i.test(root);
 const localRoot = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || "", "AppData", "Local");

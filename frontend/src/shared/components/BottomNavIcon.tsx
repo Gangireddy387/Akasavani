@@ -3,6 +3,7 @@
 import {
   BriefcaseBusiness,
   CalendarDays,
+  ChartNoAxesColumn,
   CircleUserRound,
   Flag,
   House,
@@ -35,6 +36,7 @@ const ICONS: Record<string, LucideIcon> = {
   members: UserPlus,
   profile: CircleUserRound,
   audit: ScrollText,
+  insights: ChartNoAxesColumn,
 };
 
 /** Nav and tile icons; stroke follows currentColor so every appearance and dark mode stay visible. */

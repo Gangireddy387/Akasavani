@@ -14,6 +14,7 @@ import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
 import type { Locale } from "@/shared/types/models";
 import {
   Button,
@@ -68,7 +69,7 @@ function classifiedCategoryLabel(locale: Locale, category: string) {
 }
 
 export default function ClassifiedsPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
   const router = useRouter();
   const isAdmin = canManageReporters(user);
   const categoryOptions = CATEGORY_VALUES.map((value) => ({
@@ -104,6 +105,10 @@ export default function ClassifiedsPage() {
   }
 
   function openCreate() {
+    if (!token) {
+      promptSignIn("post");
+      return;
+    }
     setEditingId(null);
     setForm(emptyForm);
     setFramedUrls([]);
@@ -132,8 +137,7 @@ export default function ClassifiedsPage() {
   }
 
   async function load(search = q) {
-    if (!user) return;
-    if (!user.location.district) {
+    if (!place?.district) {
       setItems([]);
       nextCursorRef.current = null;
       setHasMore(false);
@@ -151,7 +155,7 @@ export default function ClassifiedsPage() {
     setLoading(true);
     try {
       const data = await api.classifieds(token, {
-        district: user.location.district,
+        district: place.district,
         q: search,
         category: category || undefined,
       });
@@ -173,11 +177,11 @@ export default function ClassifiedsPage() {
 
   async function loadMoreClassifieds() {
     const cursor = nextCursorRef.current;
-    if (!user || !cursor || loadingMore) return;
+    if (!place?.district || !cursor || loadingMore) return;
     setLoadingMore(true);
     try {
       const data = await api.classifieds(token, {
-        district: user.location.district,
+        district: place.district,
         q,
         category: category || undefined,
         cursor,
@@ -199,7 +203,7 @@ export default function ClassifiedsPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id, user?.location.district, category, token]);
+  }, [user?.id, place?.district, category, token]);
 
   useServiceBoardShareDeepLink(board === "mine" ? mine : items, loading, {
     onOpenId: () => undefined,
@@ -208,7 +212,7 @@ export default function ClassifiedsPage() {
   });
 
   useEffect(() => {
-    if (loading || !user) return;
+    if (loading) return;
     const id = new URLSearchParams(window.location.search).get("id");
     if (!id) return;
     const pool = board === "mine" ? mine : items;
@@ -221,7 +225,7 @@ export default function ClassifiedsPage() {
         if (cancelled) return;
         const row = classified as Classified;
         setItems((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
-        if (row.postedBy && row.postedBy === user.id) {
+        if (user && row.postedBy && row.postedBy === user.id) {
           setMine((prev) => [row, ...prev.filter((item) => item.id !== row.id)]);
         }
       })
@@ -303,7 +307,11 @@ export default function ClassifiedsPage() {
   }
 
   async function onMessageSeller(item: Classified) {
-    if (!token || !item.postedBy) return;
+    if (!token) {
+      promptSignIn("contact");
+      return;
+    }
+    if (!item.postedBy) return;
     setBusy(true);
     setError("");
     try {
@@ -432,7 +440,7 @@ export default function ClassifiedsPage() {
             {loading
               ? t(locale, "loading")
               : `${items.length} ${t(locale, "listings")}`}
-            {user?.location.district ? ` · ${user.location.district}` : ""}
+            {place?.district ? ` · ${place.district}` : ""}
           </p>
         </div>
       }
@@ -625,7 +633,7 @@ export default function ClassifiedsPage() {
                     >
                       {t(locale, "whatsapp")}
                     </Button>
-                    {!mineItem && token && item.postedBy && (
+                    {!mineItem && item.postedBy && item.postedBy !== user?.id && (
                       <Button
                         type="button"
                         size="sm"

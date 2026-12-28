@@ -9,6 +9,7 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, type DictKey } from "@/shared/i18n/translations";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { PageHeader } from "@/shared/components/ui";
+import { isGuestPath } from "@/shared/guest/guestRoutes";
 
 const SERVICES: {
   href: string;
@@ -35,8 +36,9 @@ const SERVICES: {
 ];
 
 export default function ServicesHubPage() {
-  const { locale, user } = useAuth();
-  const place = user?.location.district || "";
+  const { locale, user, place: area } = useAuth();
+  const place = area?.district || "";
+  const services = user ? SERVICES : SERVICES.filter((service) => isGuestPath(service.href));
 
   return (
     <div className="page-stack service-board services-hub">
@@ -45,7 +47,7 @@ export default function ServicesHubPage() {
         subtitle={t(locale, "servicesHint")}
         toolbar={
           <div className="services-hub-list" role="list">
-            {SERVICES.map((service) => (
+            {services.map((service) => (
               <Link
                 key={service.href}
                 href={service.href}

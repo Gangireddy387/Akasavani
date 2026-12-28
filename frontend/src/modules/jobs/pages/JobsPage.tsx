@@ -14,6 +14,7 @@ import { t, tf } from "@/shared/i18n/translations";
 import { canManageReporters } from "@/shared/utils/roles";
 import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
 import type { Locale } from "@/shared/types/models";
 import {
   Button,
@@ -99,9 +100,9 @@ function JobCardBody({
 }
 
 export default function JobsPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
   const router = useRouter();
-  const district = user?.location.district;
+  const district = place?.district;
   const [jobs, setJobs] = useState<Job[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -281,7 +282,10 @@ export default function JobsPage() {
   }
 
   async function onApply(job: Job) {
-    if (!token) return;
+    if (!token) {
+      promptSignIn("apply");
+      return;
+    }
     setBusy(true);
     setActionError("");
     try {
@@ -298,7 +302,11 @@ export default function JobsPage() {
   }
 
   async function onContact(job: Job) {
-    if (!token || !job.postedBy) return;
+    if (!token) {
+      promptSignIn("contact");
+      return;
+    }
+    if (!job.postedBy) return;
     setBusy(true);
     setActionError("");
     try {
@@ -344,8 +352,12 @@ export default function JobsPage() {
       onRetry={() => void load()}
       retryLabel={t(locale, "retry")}
       actions={
-        canSubmit ? (
-          <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
+        canSubmit || !user ? (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => (canSubmit ? setComposeOpen(true) : promptSignIn("post"))}
+          >
             {t(locale, "postJob")}
           </Button>
         ) : undefined
@@ -365,7 +377,7 @@ export default function JobsPage() {
             {loading
               ? t(locale, "loading")
               : `${jobs.length} ${t(locale, "jobsOpen")}`}
-            {user?.location.district ? ` · ${user.location.district}` : ""}
+            {district ? ` · ${district}` : ""}
           </p>
         </div>
       }
@@ -472,7 +484,7 @@ export default function JobsPage() {
                   >
                     {t(locale, "share")}
                   </Button>
-                  {token && job.postedBy && job.postedBy !== user?.id ? (
+                  {job.postedBy && job.postedBy !== user?.id ? (
                     <>
                       <Button
                         type="button"

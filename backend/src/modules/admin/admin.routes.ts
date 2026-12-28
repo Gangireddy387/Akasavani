@@ -37,6 +37,8 @@ import {
 import { getIdPhotoFile, mapPress, pressIdDir } from "../press/press.service.js";
 import { assertAccountCanBeDeleted, deleteUserAccount } from "../auth/deleteAccount.js";
 import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
+import { trackServerEvent } from "../../shared/analytics/track.js";
+import { sendPushToUser } from "../../shared/notifications/webPush.js";
 
 const router = Router();
 
@@ -320,6 +322,27 @@ router.patch("/users/:id/account-approval", requireAuth, async (req: AuthRequest
       "account",
     ],
   ).catch(() => undefined);
+  if (parsed.data.action === "approve") {
+    void sendPushToUser(targetId, {
+      title: "Account approved",
+      body: "Your Akasavani account is ready. Open the app to see your local feed.",
+      href: "/app",
+      tag: "account",
+    }).catch(() => undefined);
+  }
+  const createdAt = Date.parse(String(target.created_at || ""));
+  trackServerEvent(
+    parsed.data.action === "approve" ? "account_approved" : "account_rejected",
+    {
+      userId: targetId,
+      district: target.district ? String(target.district) : null,
+      props: {
+        waitMinutes: Number.isFinite(createdAt)
+          ? Math.max(0, Math.round((Date.now() - createdAt) / 60_000))
+          : null,
+      },
+    },
+  );
   await writeAuditEvent({
     actorId: actor.id,
     action:

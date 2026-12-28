@@ -62,6 +62,16 @@ export function publicReadRateLimit(req: Request, res: Response, next: NextFunct
   return publicReadLimiter(req, res, next);
 }
 
+/** Analytics batches from the app — keyed by IP so guests share the same budget. */
+export const analyticsIngestRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  max: env.isProd ? 60 : 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many analytics events — slow down" },
+  ...withOptionalRedisStore("analytics"),
+});
+
 /** Cap live radio stream opens — keyed by IP (HTML audio cannot send Bearer). */
 export const radioListenRateLimit = rateLimit({
   windowMs: 60 * 1000,

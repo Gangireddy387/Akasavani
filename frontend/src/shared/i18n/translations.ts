@@ -3,6 +3,9 @@ import { extra } from "./extra";
 import { extra2 } from "./extra2";
 import { extra2Hi } from "./extra2Hi";
 import { extra2Te } from "./extra2Te";
+import { extra3 } from "./extra3";
+import { extra3Hi } from "./extra3Hi";
+import { extra3Te } from "./extra3Te";
 import { extraHi } from "./extraHi";
 import { extraTe } from "./extraTe";
 
@@ -1369,9 +1372,9 @@ const baseDict = {
 } as const;
 
 export const dict = {
-  en: { ...baseDict.en, ...extra.en, ...extra2.en },
-  te: { ...baseDict.te, ...extraTe, ...extra2Te },
-  hi: { ...baseDict.hi, ...extraHi, ...extra2Hi },
+  en: { ...baseDict.en, ...extra.en, ...extra2.en, ...extra3.en },
+  te: { ...baseDict.te, ...extraTe, ...extra2Te, ...extra3Te },
+  hi: { ...baseDict.hi, ...extraHi, ...extra2Hi, ...extra3Hi },
 };
 
 export type DictKey = keyof typeof dict.en;

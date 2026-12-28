@@ -42,6 +42,7 @@ import { AdminEventsTab, type AdminEvent } from "../components/AdminEventsTab";
 import { AdminCirclesTab, type AdminCircle } from "../components/AdminCirclesTab";
 import { AdminChatTab, type AdminChatReport } from "../components/AdminChatTab";
 import { AdminAuditTab, type AdminAuditEvent } from "../components/AdminAuditTab";
+import { AdminInsightsTab } from "../components/AdminInsightsTab";
 
 type DeskPage = { nextCursor: string | null; hasMore: boolean };
 
@@ -74,6 +75,7 @@ function adminCivicStatus(locale: Locale, status: string) {
 
 export default function AdminPage() {
   const { token, user, locale } = useAuth();
+  const isSuperAdmin = user?.role === "super_admin";
   const router = useRouter();
   const [tab, setTab] = useState<AdminTab>("jobs");
   // No #section in the URL: phones show the hub, wider screens show the first tab
@@ -1078,6 +1080,7 @@ export default function AdminPage() {
           loading={loading}
           counts={{ ...tabCounts, team: pendingRoleUsers.length }}
           onOpen={(id) => openHashOnSamePage(`/app/admin#${id}`)}
+          isSuperAdmin={isSuperAdmin}
         />
       )}
       <PageHeader
@@ -1189,7 +1192,7 @@ export default function AdminPage() {
       )}
 
       <div className="admin-tab-strip" role="tablist" aria-label={t(locale, "adminSections")}>
-        {ADMIN_TABS.map((item) => {
+        {ADMIN_TABS.filter((item) => isSuperAdmin || !item.superAdminOnly).map((item) => {
           const count =
             item.countKey != null ? tabCounts[item.countKey] : item.id === "members" ? "+" : null;
           const active = tab === item.id;
@@ -1441,6 +1444,12 @@ export default function AdminPage() {
                 onLoadMore={() => void loadMoreDesk("audit")}
                 locale={locale}
               />
+            </div>
+          )}
+
+          {tab === "insights" && isSuperAdmin && token && (
+            <div id="admin-panel-insights" role="tabpanel" aria-labelledby="admin-tab-insights">
+              <AdminInsightsTab locale={locale} token={token} />
             </div>
           )}
 

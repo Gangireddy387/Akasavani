@@ -16,6 +16,7 @@ import { t } from "@/shared/i18n/translations";
 import { canManageReporters } from "@/shared/utils/roles";
 import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { promptSignIn } from "@/shared/guest/signInPrompt";
 import type { Locale } from "@/shared/types/models";
 import {
   Banner,
@@ -109,7 +110,7 @@ function EventCardBody({
 }
 
 export default function EventsPage() {
-  const { token, user, locale } = useAuth();
+  const { token, user, locale, place } = useAuth();
   const [events, setEvents] = useState<EventItem[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -156,7 +157,7 @@ export default function EventsPage() {
   }
 
   async function load() {
-    const district = user?.location.district;
+    const district = place?.district;
     if (!district) {
       setEvents([]);
       nextCursorRef.current = null;
@@ -180,7 +181,7 @@ export default function EventsPage() {
   }
 
   async function loadMoreEvents() {
-    const district = user?.location.district;
+    const district = place?.district;
     const cursor = nextCursorRef.current;
     if (!district || !cursor || loadingMore) return;
     setLoadingMore(true);
@@ -213,7 +214,7 @@ export default function EventsPage() {
     );
   }, [events, q]);
 
-  useServiceBoardDistrictScope(user?.location.district, () => void load());
+  useServiceBoardDistrictScope(place?.district, () => void load());
 
   useServiceBoardShareDeepLink(events, loading, {
     onOpenId: setExpandedId,
@@ -298,7 +299,10 @@ export default function EventsPage() {
   }
 
   async function onRsvp(event: EventItem, status: "going" | "maybe" | "none") {
-    if (!token) return;
+    if (!token) {
+      promptSignIn("rsvp");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -328,7 +332,7 @@ export default function EventsPage() {
     }
   }
 
-  const placeLabel = user?.location.village || user?.location.district || "";
+  const placeLabel = place?.village || place?.district || "";
 
   return (
     <ServiceBoardPage
@@ -339,11 +343,13 @@ export default function EventsPage() {
       status={status}
       onRetry={() => void load()}
       actions={
-        token ? (
-          <Button type="button" size="sm" onClick={() => setComposeOpen(true)}>
-            {t(locale, "createEvent")}
-          </Button>
-        ) : undefined
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => (token ? setComposeOpen(true) : promptSignIn("post"))}
+        >
+          {t(locale, "createEvent")}
+        </Button>
       }
       toolbar={
         <div className="service-board-toolbar">
@@ -421,28 +427,24 @@ export default function EventsPage() {
                       {open ? t(locale, "showLess") : t(locale, "readMore")}
                     </Button>
                   )}
-                  {token && (
-                    <>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={event.myRsvp === "going" ? "primary" : "tonal"}
-                        disabled={busy}
-                        onClick={() => void onRsvp(event, "going")}
-                      >
-                        {t(locale, "going")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={event.myRsvp === "maybe" ? "primary" : "ghost"}
-                        disabled={busy}
-                        onClick={() => void onRsvp(event, "maybe")}
-                      >
-                        {t(locale, "maybeGoing")}
-                      </Button>
-                    </>
-                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={event.myRsvp === "going" ? "primary" : "tonal"}
+                    disabled={busy}
+                    onClick={() => void onRsvp(event, "going")}
+                  >
+                    {t(locale, "going")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={event.myRsvp === "maybe" ? "primary" : "ghost"}
+                    disabled={busy}
+                    onClick={() => void onRsvp(event, "maybe")}
+                  >
+                    {t(locale, "maybeGoing")}
+                  </Button>
                   {canManageEvent(event) && (
                     <Button type="button" size="sm" variant="tonal" onClick={() => startEdit(event)}>
                       {t(locale, "editEvent")}
