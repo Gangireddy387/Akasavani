@@ -1,14 +1,17 @@
 /**
  * Small in-memory cache for upstream lookups. Serves the last good value when the
- * upstream fails, and shares one in-flight request between concurrent callers.
+ * upstream fails, shares one in-flight request between concurrent callers, and
+ * (with `failCooldownMs`) stops retrying a failing upstream on every request.
  */
 export class TtlCache<T> {
   private entries = new Map<string, { value: T; at: number }>();
   private inflight = new Map<string, Promise<T>>();
+  private failures = new Map<string, { err: unknown; at: number }>();
 
   constructor(
     private ttlMs: number,
     private maxEntries = 500,
+    private failCooldownMs = 0,
   ) {}
 
   async get(key: string, load: () => Promise<T>): Promise<T> {
@@ -16,13 +19,23 @@ export class TtlCache<T> {
     if (hit && Date.now() - hit.at < this.ttlMs) return hit.value;
     const pending = this.inflight.get(key);
     if (pending) return pending;
+    const failed = this.failures.get(key);
+    if (failed && Date.now() - failed.at < this.failCooldownMs) {
+      if (hit) return hit.value;
+      throw failed.err;
+    }
 
     const run = load()
       .then((value) => {
+        this.failures.delete(key);
         this.set(key, value);
         return value;
       })
       .catch((err) => {
+        if (this.failCooldownMs > 0) {
+          if (this.failures.size >= this.maxEntries) this.failures.clear();
+          this.failures.set(key, { err, at: Date.now() });
+        }
         if (hit) return hit.value;
         throw err;
       })
@@ -34,6 +47,7 @@ export class TtlCache<T> {
   clear() {
     this.entries.clear();
     this.inflight.clear();
+    this.failures.clear();
   }
 
   private set(key: string, value: T) {

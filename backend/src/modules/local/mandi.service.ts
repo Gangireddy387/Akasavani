@@ -29,7 +29,7 @@ export type MandiResult = {
   records: MandiPrice[];
 };
 
-const cache = new TtlCache<MandiPrice[]>(env.mandi.cacheTtlSec * 1000);
+const cache = new TtlCache<MandiPrice[]>(env.mandi.cacheTtlSec * 1000, 500, 5 * 60 * 1000);
 
 export const mandiConfigured = () => Boolean(env.mandi.apiKey);
 

@@ -171,6 +171,7 @@ const en = {
   adCopied: "Copied",
   weatherHint: "Today and the next few days in your district",
   mandiHint: "Today's crop prices at nearby markets",
+  browseAsGuest: "Just looking? Browse as a guest",
 };
 
 type Keys = keyof typeof en;
@@ -344,6 +345,7 @@ const te: Record<Keys, string> = {
   adCopied: "కాపీ అయింది",
   weatherHint: "మీ జిల్లాలో ఈరోజు, రాబోయే రోజుల వాతావరణం",
   mandiHint: "సమీప మార్కెట్లలో ఈరోజు పంట ధరలు",
+  browseAsGuest: "చూడాలనుకుంటున్నారా? అతిథిగా చూడండి",
 };
 
 const hi: Record<Keys, string> = {
@@ -515,6 +517,7 @@ const hi: Record<Keys, string> = {
   adCopied: "कॉपी हो गया",
   weatherHint: "आपके ज़िले में आज और अगले कुछ दिनों का मौसम",
   mandiHint: "पास की मंडियों में आज के फ़सल भाव",
+  browseAsGuest: "बस देखना है? मेहमान के रूप में देखें",
 };
 
 const ta: Record<Keys, string> = {
@@ -686,6 +689,7 @@ const ta: Record<Keys, string> = {
   adCopied: "நகலெடுக்கப்பட்டது",
   weatherHint: "உங்கள் மாவட்டத்தில் இன்றும் அடுத்த சில நாட்களும் வானிலை",
   mandiHint: "அருகிலுள்ள சந்தைகளில் இன்றைய பயிர் விலைகள்",
+  browseAsGuest: "சும்மா பார்க்கவா? விருந்தினராகப் பாருங்கள்",
 };
 
 const kn: Record<Keys, string> = {
@@ -857,6 +861,7 @@ const kn: Record<Keys, string> = {
   adCopied: "ನಕಲಿಸಲಾಗಿದೆ",
   weatherHint: "ನಿಮ್ಮ ಜಿಲ್ಲೆಯಲ್ಲಿ ಇಂದು ಮತ್ತು ಮುಂದಿನ ಕೆಲವು ದಿನಗಳ ಹವಾಮಾನ",
   mandiHint: "ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆಗಳಲ್ಲಿ ಇಂದಿನ ಬೆಳೆ ಬೆಲೆಗಳು",
+  browseAsGuest: "ಸುಮ್ಮನೆ ನೋಡಬೇಕೆ? ಅತಿಥಿಯಾಗಿ ನೋಡಿ",
 };
 
 const mr: Record<Keys, string> = {
@@ -1028,6 +1033,7 @@ const mr: Record<Keys, string> = {
   adCopied: "कॉपी झाले",
   weatherHint: "तुमच्या जिल्ह्यात आज आणि पुढील काही दिवसांचे हवामान",
   mandiHint: "जवळच्या बाजारांतील आजचे पिकांचे भाव",
+  browseAsGuest: "फक्त पाहायचे आहे? पाहुणे म्हणून पाहा",
 };
 
 const bn: Record<Keys, string> = {
@@ -1199,6 +1205,7 @@ const bn: Record<Keys, string> = {
   adCopied: "কপি হয়েছে",
   weatherHint: "আপনার জেলায় আজ ও আগামী কয়েক দিনের আবহাওয়া",
   mandiHint: "কাছের বাজারে আজকের ফসলের দাম",
+  browseAsGuest: "শুধু দেখতে চান? অতিথি হিসেবে দেখুন",
 };
 
 export const extra4 = { en, te, hi, ta, kn, mr, bn };

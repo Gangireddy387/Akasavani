@@ -2,6 +2,7 @@ import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { normalizeMandiRows } from "../src/modules/local/mandi.service.js";
+import { TtlCache, UpstreamError } from "../src/modules/local/ttlCache.js";
 import { geoNameCandidates, pickGeoResult } from "../src/modules/local/weather.service.js";
 
 const app = createApp();
@@ -29,6 +30,18 @@ function stubUpstream(handler: (url: URL) => Response) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("upstream cache", () => {
+  it("does not retry a failing upstream during the cool-down", async () => {
+    const cache = new TtlCache<number>(60_000, 10, 60_000);
+    const load = vi.fn(async () => {
+      throw new UpstreamError("upstream 429");
+    });
+    await expect(cache.get("k", load)).rejects.toThrow("429");
+    await expect(cache.get("k", load)).rejects.toThrow("429");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("local weather", () => {
   it("geocodes the district inside its state and returns a 3-day outlook", async () => {

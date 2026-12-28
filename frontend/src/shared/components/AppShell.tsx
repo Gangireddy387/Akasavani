@@ -399,11 +399,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     // Show skeleton almost immediately so navigation feels intentional.
     const showTimer = window.setTimeout(() => setShowRouteLoader(true), 40);
-    // Never leave the shell stuck on skeleton if route/hash events are missed.
+    // Never leave the shell stuck on skeleton if route/hash events are missed. Long enough
+    // for slow networks: clearing early flashes the old page back as if the tap was ignored.
     const clearTimer = window.setTimeout(() => {
       setPendingHref(null);
       setShowRouteLoader(false);
-    }, 2200);
+    }, 12_000);
     return () => {
       window.clearTimeout(showTimer);
       window.clearTimeout(clearTimer);

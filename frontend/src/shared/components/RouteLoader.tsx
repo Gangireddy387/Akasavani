@@ -14,6 +14,8 @@ function kindFromHref(href?: string | null): SkeletonKind {
     path.startsWith("/app/civic") ||
     path.startsWith("/app/alerts") ||
     path.startsWith("/app/classifieds") ||
+    path.startsWith("/app/weather") ||
+    path.startsWith("/app/mandi") ||
     path.startsWith("/app/radio")
   ) {
     return "board";

@@ -4,6 +4,7 @@ import "@/styles/04-auth-landing.css";
 import "@/styles/09-misc.css";
 
 import Link from "next/link";
+import { isGuestPath } from "@/shared/guest/guestRoutes";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
@@ -551,6 +552,14 @@ export default function RegisterPage() {
               className="font-semibold text-[var(--sky)]"
             >
               {t(locale, "login")}
+            </Link>
+          </p>
+          <p className="mt-2 text-center text-xs">
+            <Link
+              href={isGuestPath(nextPath) ? nextPath : "/app"}
+              className="font-semibold text-[var(--sky)]"
+            >
+              {t(locale, "browseAsGuest")}
             </Link>
           </p>
           <p className="mt-2 text-center text-xs text-[var(--text-muted)]">
