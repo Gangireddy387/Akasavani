@@ -5,13 +5,14 @@ import { api } from "@/shared/services/api-client";
 import { getRealtime } from "@/shared/realtime/socket";
 import { playMessageAlert, unlockMessageSound } from "@/shared/chat/messageAlert";
 import { showBrowserNotification } from "@/shared/notifications/browserNotify";
+import { isLocale } from "@/shared/i18n/locales";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 
 function currentLocale(): Locale {
   try {
     const stored = localStorage.getItem("akasavani_locale");
-    if (stored === "te" || stored === "hi" || stored === "en") return stored;
+    if (isLocale(stored)) return stored;
   } catch {
     /* ignore */
   }

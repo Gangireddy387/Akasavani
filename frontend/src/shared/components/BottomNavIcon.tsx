@@ -5,10 +5,13 @@ import {
   CalendarDays,
   ChartNoAxesColumn,
   CircleUserRound,
+  CloudSun,
   Flag,
   House,
+  IndianRupee,
   Landmark,
   LayoutGrid,
+  Megaphone,
   MessageCircle,
   Radio,
   ScrollText,
@@ -17,6 +20,7 @@ import {
   TriangleAlert,
   UserPlus,
   UsersRound,
+  Wheat,
   type LucideIcon,
 } from "lucide-react";
 
@@ -37,6 +41,10 @@ const ICONS: Record<string, LucideIcon> = {
   profile: CircleUserRound,
   audit: ScrollText,
   insights: ChartNoAxesColumn,
+  payouts: IndianRupee,
+  ads: Megaphone,
+  weather: CloudSun,
+  mandi: Wheat,
 };
 
 /** Nav and tile icons; stroke follows currentColor so every appearance and dark mode stay visible. */

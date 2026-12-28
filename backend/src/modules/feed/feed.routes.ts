@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { LOCALES } from "../../shared/types/models.js";
 import {
   feedCacheKey,
   getCachedFeed,
@@ -10,6 +11,14 @@ import {
 } from "../../shared/cache/feedCache.js";
 import { query, withTransaction } from "../../shared/database/postgres.js";
 import { trackServerEvent } from "../../shared/analytics/track.js";
+import { recordStoryEarning } from "../earnings/earnings.service.js";
+import {
+  autoFlagLabel,
+  notifyHeldPost,
+  screenComment,
+  screenPost,
+  screenText,
+} from "../moderation/moderation.service.js";
 import { inAdminScope } from "../../shared/auth/adminScope.js";
 import {
   mapCivic,
@@ -1204,7 +1213,7 @@ const createSchema = z.object({
   mediaUrl: mediaPath.optional(),
   mediaUrls: z.array(mediaPath).max(6).optional(),
   posterUrl: mediaPath.optional(),
-  language: z.enum(["en", "te", "hi"]).default("en"),
+  language: z.enum(LOCALES).default("en"),
 });
 
 const POSTING_ROLES = new Set(["citizen", "reporter", "admin", "super_admin", "politician"]);
@@ -1259,14 +1268,18 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
     return res.status(400).json({ error: "Video posts need a video file." });
   }
 
+  const screen = await screenPost(user, parsed.data.title, parsed.data.body);
+  if (!screen.ok) return res.status(screen.status).json({ error: screen.error, code: screen.code });
+  const held = screen.hold;
+
   const id = nanoid();
   const verifiedLocal = shouldMarkVerifiedLocal(user);
   const posterUrl = primaryMedia ? parsed.data.posterUrl || null : null;
 
   await query(
     `INSERT INTO posts
-      (id, author_id, circle_id, type, title, body, media_url, media_urls, state, district, mandal, village, language, verified_local, poster_url)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15)`,
+      (id, author_id, circle_id, type, title, body, media_url, media_urls, state, district, mandal, village, language, verified_local, poster_url, hidden, auto_flag)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
     [
       id,
       user.id,
@@ -1283,8 +1296,35 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
       parsed.data.language,
       verifiedLocal,
       posterUrl,
+      Boolean(held),
+      held ? autoFlagLabel(held) : null,
     ],
   );
+
+  if (held) {
+    await notifyHeldPost({
+      id,
+      title: parsed.data.title,
+      authorId: String(user.id),
+      district: String(user.district || ""),
+    }).catch(() => undefined);
+    trackServerEvent("post_created", {
+      userId: String(user.id),
+      district: user.district ? String(user.district) : null,
+      props: { type: postType, held: true },
+    });
+    return res.status(201).json({ post: await enrichPost(id, req.userId), held: true });
+  }
+
+  if (role === "reporter" && !parsed.data.circleId) {
+    await recordStoryEarning({
+      postId: id,
+      reporterId: String(user.id),
+      postType,
+      district: user.district ? String(user.district) : null,
+      title: parsed.data.title,
+    }).catch(() => undefined);
+  }
 
   const post = await enrichPost(id, req.userId);
   await invalidateFeedCache(String(user.district || ""));
@@ -1345,6 +1385,9 @@ router.patch("/:id/media", requireAuth, async (req: AuthRequest, res) => {
   const row = postRes.rows[0];
   const type = String(row.type || "");
   const isLiveType = type === "live" || type === "press_meet";
+
+  const screen = screenText(parsed.data.title, parsed.data.body);
+  if (!screen.ok) return res.status(screen.status).json({ error: screen.error, code: screen.code });
 
   await query(
     `UPDATE posts
@@ -1502,10 +1545,17 @@ router.post("/:id/comments", requireAuth, async (req: AuthRequest, res) => {
   const body = String(req.body.body || "").trim();
   if (body.length < 1) return res.status(400).json({ error: "Comment required" });
 
+  if (body.length > 2000) return res.status(400).json({ error: "Comment is too long" });
+
   const postId = String(req.params.id);
   if (!(await canAccessPost(req.userId, postId))) {
     return res.status(404).json({ error: "Post not found" });
   }
+
+  const commenter = await query(`SELECT id, role, created_at FROM users WHERE id = $1`, [req.userId]);
+  if (!commenter.rowCount) return res.status(401).json({ error: "Unauthorized" });
+  const screen = await screenComment(commenter.rows[0], postId, body);
+  if (!screen.ok) return res.status(screen.status).json({ error: screen.error, code: screen.code });
 
   const id = nanoid();
   const commentCount = await withTransaction(async (client) => {

@@ -6,6 +6,8 @@ const GUEST_SECTIONS = [
   "/app/civic",
   "/app/alerts",
   "/app/classifieds",
+  "/app/weather",
+  "/app/mandi",
 ];
 
 export function isGuestPath(pathname: string): boolean {

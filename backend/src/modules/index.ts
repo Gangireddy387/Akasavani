@@ -21,6 +21,9 @@ import safetyRoutes from "./safety/safety.routes.js";
 import followsRoutes from "./follows/follows.routes.js";
 import pressRoutes from "./press/press.routes.js";
 import analyticsRoutes from "./analytics/analytics.routes.js";
+import localRoutes from "./local/local.routes.js";
+import earningsRoutes from "./earnings/earnings.routes.js";
+import adsRoutes from "./ads/ads.routes.js";
 
 function mount(app: Express, base: string, router: Router) {
   app.use(base, wrapRouterAsync(router));
@@ -49,4 +52,7 @@ export function registerModules(app: Express): void {
   mount(app, "/api/admin", adminRoutes);
   mount(app, "/api/uploads", uploadsRoutes);
   mount(app, "/api/analytics", analyticsRoutes);
+  mount(app, "/api/local", localRoutes);
+  mount(app, "/api/earnings", earningsRoutes);
+  mount(app, "/api/ads", adsRoutes);
 }

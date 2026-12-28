@@ -17,7 +17,10 @@ export function isManagerRole(role: string | undefined | null): boolean {
 
 export async function hidePost(postId: string, hidden: boolean) {
   const result = await query(
-    `UPDATE posts SET hidden = $2 WHERE id = $1 RETURNING id, hidden, title, district`,
+    `UPDATE posts
+     SET hidden = $2, auto_flag = CASE WHEN $2 THEN auto_flag ELSE NULL END
+     WHERE id = $1
+     RETURNING id, hidden, title, district`,
     [postId, hidden],
   );
   if (!result.rowCount) return null;

@@ -1,3 +1,4 @@
+import { isLocale } from "@/shared/i18n/locales";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 
@@ -30,7 +31,7 @@ const MODULE_LABEL_KEY: Record<ShareModule, "shareLocalNews" | "shareJobs" | "sh
 function shareLocale(): Locale {
   if (typeof window === "undefined") return "en";
   const stored = localStorage.getItem("akasavani_locale");
-  return stored === "te" || stored === "hi" ? stored : "en";
+  return isLocale(stored) ? stored : "en";
 }
 
 /** Build a WhatsApp share URL (works on mobile + desktop wa.me). */

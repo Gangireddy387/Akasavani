@@ -36,7 +36,7 @@ import {
   canScheduleBroadcast,
   isPolitician,
 } from "@/shared/utils/roles";
-import { Banner, Button, EmptyState, SearchField, Skeleton } from "@/shared/components/ui";
+import { Banner, Button, EmptyState, SearchField, Skeleton, Toast } from "@/shared/components/ui";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
 import { promptSignIn } from "@/shared/guest/signInPrompt";
 import { t, tf } from "@/shared/i18n/translations";
@@ -47,6 +47,11 @@ import {
 import { getRealtime } from "@/shared/realtime/socket";
 import { startLivePublisher, startLiveRoom } from "@/shared/realtime/liveWebRtc";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
+import { track } from "@/shared/analytics/analytics";
+import type { LocalAd } from "@/shared/types/models";
+import { injectSponsored } from "@/shared/ads/sponsored";
+import { SponsoredCard } from "@/shared/ads/SponsoredCard";
+import { submitErrorMessage } from "@/shared/moderation/moderationError";
 import { cameraAccessError, getCameraStream } from "@/shared/utils/camera";
 
 function pickLiveRecorderMime() {
@@ -84,6 +89,7 @@ export default function FeedPage() {
   const [type, setType] = useState("news");
   const [mode, setMode] = useState<ComposeMode>("update");
   const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState("");
   const [videoPoster, setVideoPoster] = useState("");
   const [photoUrls, setPhotoUrls] = useState<string[]>([]);
@@ -136,10 +142,17 @@ export default function FeedPage() {
   const chunksRef = useRef<Blob[]>([]);
   const liveTimerRef = useRef<number | null>(null);
 
+  const [ads, setAds] = useState<LocalAd[]>([]);
+  const [heldNotice, setHeldNotice] = useState(false);
   const visiblePosts = useMemo(
-    () => filterFeedPosts(posts, contentPrefs),
-    [posts, contentPrefs],
+    () => injectSponsored(filterFeedPosts(posts, contentPrefs), ads),
+    [posts, contentPrefs, ads],
   );
+  const postNumbers = useMemo(() => {
+    let n = 0;
+    return visiblePosts.map((p) => (p.sponsored ? n : ++n));
+  }, [visiblePosts]);
+  const realPostCount = postNumbers[postNumbers.length - 1] || 0;
 
   // Stable so memoized cards skip re-render while the feed scrolls
   const handlePostChange = useCallback((next: Post) => {
@@ -357,6 +370,19 @@ export default function FeedPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, place?.district, place?.mandal, scope, searchQ, feedMode]);
 
+  const adDistrict = place?.district || "";
+  useEffect(() => {
+    if (!adDistrict) return;
+    let cancelled = false;
+    api
+      .localAds(adDistrict)
+      .then((res) => !cancelled && setAds(res.ads))
+      .catch(() => !cancelled && setAds([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [adDistrict]);
+
   // Deep link from WhatsApp /share → /app?post=ID
   useEffect(() => {
     if (loading) return;
@@ -379,7 +405,9 @@ export default function FeedPage() {
           return;
         }
       }
-      const visibleIdx = filterFeedPosts(list, contentPrefs).findIndex((p) => p.id === postId);
+      const visibleIdx = injectSponsored(filterFeedPosts(list, contentPrefs), ads).findIndex(
+        (p) => p.id === postId,
+      );
       if (visibleIdx < 0) return;
       setFeedIndex(visibleIdx);
       requestAnimationFrame(() => {
@@ -637,6 +665,7 @@ export default function FeedPage() {
     if (mediaPreview) URL.revokeObjectURL(mediaPreview);
     setMediaPreview("");
     setMediaFile(null);
+    setVoiceFile(null);
     setVideoPoster("");
     setPhotoUrls([]);
     setPhotoUploadReset((n) => n + 1);
@@ -1141,6 +1170,10 @@ export default function FeedPage() {
         posterUrl = await uploadPoster(
           videoPoster || (mediaPreview ? await captureCoverFrame(mediaPreview) : null),
         );
+      } else if (mode === "update" && voiceFile) {
+        const uploaded = await api.uploadVoice(token, voiceFile);
+        mediaUrl = uploaded.url;
+        track("voice_post", {});
       }
 
       const postType =
@@ -1172,14 +1205,16 @@ export default function FeedPage() {
               ? t(locale, "videoReportBody")
               : mode === "photo"
                 ? t(locale, "photoUpdateBody")
-                : "");
+                : voiceFile
+                  ? t(locale, "voiceNote")
+                  : "");
       if (headline.length < 3 || details.length < 3) {
         setError(t(locale, "addHeadlineDetail"));
         setBusy(false);
         return;
       }
 
-      const { post } = await api.createPost(token, {
+      const { post, held } = await api.createPost(token, {
         title: headline,
         body: details,
         type: postType,
@@ -1188,10 +1223,14 @@ export default function FeedPage() {
         ...(mediaUrls?.length ? { mediaUrls } : {}),
         ...(posterUrl ? { posterUrl } : {}),
       });
-      setPosts((prev) => dedupePostsById([post, ...prev.filter((p) => p.id !== post.id)]));
+      if (held) {
+        setHeldNotice(true);
+      } else {
+        setPosts((prev) => dedupePostsById([post, ...prev.filter((p) => p.id !== post.id)]));
+      }
       closeCompose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "couldNotPublish"));
+      setError(submitErrorMessage(locale, err, "couldNotPublish"));
     } finally {
       setBusy(false);
     }
@@ -1328,6 +1367,13 @@ export default function FeedPage() {
           </button>
         </div>
       )}
+      {heldNotice && (
+        <div className="feed-shell-error">
+          <Toast tone="info" onClose={() => setHeldNotice(false)}>
+            {t(locale, "postHeldForReview")}
+          </Toast>
+        </div>
+      )}
       {error && !composeOpen && !liveSheetOpen && (
         <div className="feed-shell-error">
           <Banner tone="danger" size="sm" title={t(locale, "feed")}>
@@ -1357,15 +1403,19 @@ export default function FeedPage() {
       >
         {visiblePosts.map((post, index) => (
           <div key={post.id} className="swipe-slide" data-post-id={post.id}>
-            <PostCard
-              post={post}
-              variant="story"
-              feedPosition={index + 1}
-              feedTotal={feedTotal}
-              onChange={handlePostChange}
-              onDelete={handlePostDelete}
-              onFollowChange={handleFollowChange}
-            />
+            {post.sponsored ? (
+              <SponsoredCard ad={post.sponsored} locale={locale} variant="story" />
+            ) : (
+              <PostCard
+                post={post}
+                variant="story"
+                feedPosition={postNumbers[index]}
+                feedTotal={realPostCount}
+                onChange={handlePostChange}
+                onDelete={handlePostDelete}
+                onFollowChange={handleFollowChange}
+              />
+            )}
           </div>
         ))}
         {loading && !visiblePosts.length && (
@@ -1513,6 +1563,8 @@ export default function FeedPage() {
           busy={busy}
           onClose={closeCompose}
           onSubmit={createPost}
+          voiceFile={voiceFile}
+          onVoiceChange={setVoiceFile}
         />
       )}
     </div>

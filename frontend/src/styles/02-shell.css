@@ -535,7 +535,7 @@
 
 .lang-choice-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
   gap: 0.55rem;
 }
 

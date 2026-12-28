@@ -6,6 +6,7 @@ import { extra2Te } from "./extra2Te";
 import { extra3 } from "./extra3";
 import { extra3Hi } from "./extra3Hi";
 import { extra3Te } from "./extra3Te";
+import { extra4 } from "./extra4";
 import { extraHi } from "./extraHi";
 import { extraTe } from "./extraTe";
 
@@ -1372,15 +1373,42 @@ const baseDict = {
 } as const;
 
 export const dict = {
-  en: { ...baseDict.en, ...extra.en, ...extra2.en, ...extra3.en },
-  te: { ...baseDict.te, ...extraTe, ...extra2Te, ...extra3Te },
-  hi: { ...baseDict.hi, ...extraHi, ...extra2Hi, ...extra3Hi },
+  en: { ...baseDict.en, ...extra.en, ...extra2.en, ...extra3.en, ...extra4.en },
+  te: { ...baseDict.te, ...extraTe, ...extra2Te, ...extra3Te, ...extra4.te },
+  hi: { ...baseDict.hi, ...extraHi, ...extra2Hi, ...extra3Hi, ...extra4.hi },
 };
 
 export type DictKey = keyof typeof dict.en;
 
+type LazyLocale = Exclude<Locale, keyof typeof dict>;
+type LocaleDict = Partial<Record<DictKey, string>>;
+
+/** Tamil, Kannada, Marathi and Bengali load on demand to keep the main bundle small. */
+const lazyLoaders: Record<LazyLocale, () => Promise<{ default: LocaleDict }>> = {
+  ta: () => import("./locales/ta.json"),
+  kn: () => import("./locales/kn.json"),
+  mr: () => import("./locales/mr.json"),
+  bn: () => import("./locales/bn.json"),
+};
+const lazyDicts: Partial<Record<LazyLocale, LocaleDict>> = {};
+
+function isLazyLocale(locale: Locale): locale is LazyLocale {
+  return locale in lazyLoaders;
+}
+
+export function isLocaleReady(locale: Locale): boolean {
+  return !isLazyLocale(locale) || Boolean(lazyDicts[locale]);
+}
+
+export async function loadLocale(locale: Locale): Promise<void> {
+  if (!isLazyLocale(locale) || lazyDicts[locale]) return;
+  const mod = await lazyLoaders[locale]();
+  lazyDicts[locale] = { ...mod.default, ...extra4[locale] };
+}
+
 export function t(locale: Locale, key: DictKey): string {
-  return dict[locale][key] || dict.en[key];
+  const table: LocaleDict | undefined = isLazyLocale(locale) ? lazyDicts[locale] : dict[locale];
+  return table?.[key] || dict.en[key];
 }
 
 export function tf(

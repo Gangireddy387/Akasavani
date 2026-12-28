@@ -14,6 +14,7 @@ import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { promptSignIn } from "@/shared/guest/signInPrompt";
 import { track } from "@/shared/analytics/analytics";
+import { submitErrorMessage } from "@/shared/moderation/moderationError";
 import {
   Banner,
   Button,
@@ -36,6 +37,8 @@ import { LiveViewer } from "./LiveViewer";
 import { LiveReplay } from "./LiveReplay";
 import { localVoiceChip, trustBadgeLabel } from "@/shared/utils/trustBadge";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
+import { useDataSaver } from "@/shared/media/dataSaver";
+import { ReadAloudButton } from "@/shared/voice/ReadAloudButton";
 
 const TYPE_TONE: Record<string, string> = {
   news: "var(--tone-news)",
@@ -50,6 +53,11 @@ const TYPE_TONE: Record<string, string> = {
   live: "#c62828",
   press_meet: "#6a1b9a",
 };
+
+function isAudioUrl(url?: string) {
+  if (!url) return false;
+  return /\.(m4a|mp3|wav|aac)(\?|#|$)/i.test(url) || /\/(aud|voice)-[^/]+$/.test(url.split(/[?#]/)[0]);
+}
 
 function isVideoUrl(url?: string) {
   if (!url) return false;
@@ -144,6 +152,7 @@ function PostCardView({
   feedTotal?: number;
 }) {
   const { token, locale, user } = useAuth();
+  const dataSaver = useDataSaver();
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -173,7 +182,7 @@ function PostCardView({
     post.id.startsWith("alert:") ||
     post.id.startsWith("classified:") ||
     post.id.startsWith("live:");
-  const mediaList = useMemo(() => {
+  const allMedia = useMemo(() => {
     const raw = post.mediaUrls?.length
       ? post.mediaUrls
       : post.mediaUrl
@@ -181,6 +190,9 @@ function PostCardView({
         : [];
     return raw.map((url) => resolveMediaUrl(url)).filter(Boolean);
   }, [post.mediaUrls, post.mediaUrl]);
+  const mediaList = useMemo(() => allMedia.filter((url) => !isAudioUrl(url)), [allMedia]);
+  const audioSrc = allMedia.find((url) => isAudioUrl(url)) || "";
+  const readAloudText = [post.title, post.body].filter(Boolean).join(". ");
   const isLive = post.type === "live" || post.type === "press_meet";
   const isVideoPost =
     post.type === "video" ||
@@ -378,7 +390,7 @@ function PostCardView({
       setCommentText("");
       setStatus(t(locale, "commentPosted"));
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : t(locale, "couldNotComment"));
+      setStatus(submitErrorMessage(locale, err, "couldNotComment"));
     } finally {
       setBusy(false);
     }
@@ -936,7 +948,7 @@ function PostCardView({
               poster={posterSrc || undefined}
               controls
               playsInline
-              preload={posterSrc ? "none" : "metadata"}
+              preload={posterSrc || dataSaver ? "none" : "metadata"}
               onLoadedMetadata={onVideoMetadata}
             />
           )}
@@ -1043,6 +1055,12 @@ function PostCardView({
               <div className="w2-copy">
                 {localMeta && <p className="w2-local-meta">{localMeta}</p>}
                 <p className="w2-summary">{summary}</p>
+                {audioSrc && (
+                  <audio className="post-voice-note" src={audioSrc} controls preload="none" />
+                )}
+                {!isLive && (
+                  <ReadAloudButton text={readAloudText} languageHint={post.language} locale={locale} />
+                )}
               </div>
               <div className="w2-time-row">
                 <p className="w2-time">
@@ -1159,6 +1177,8 @@ function PostCardView({
         {post.title}
       </h3>
       <p className="body-text !mt-2 whitespace-pre-wrap">{post.body}</p>
+      {audioSrc && <audio className="post-voice-note mt-3" src={audioSrc} controls preload="none" />}
+      <ReadAloudButton text={readAloudText} languageHint={post.language} locale={locale} className="mt-2" />
       {videoSrc && (
         <video
           className="w2-card-video mt-3 w-full rounded-[var(--radius-md)]"
@@ -1166,7 +1186,7 @@ function PostCardView({
           poster={posterSrc || undefined}
           controls
           playsInline
-          preload={posterSrc ? "none" : "metadata"}
+          preload={posterSrc || dataSaver ? "none" : "metadata"}
         />
       )}
       {!videoSrc && mediaList.length > 0 && (

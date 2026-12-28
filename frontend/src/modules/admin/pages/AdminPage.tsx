@@ -43,6 +43,8 @@ import { AdminCirclesTab, type AdminCircle } from "../components/AdminCirclesTab
 import { AdminChatTab, type AdminChatReport } from "../components/AdminChatTab";
 import { AdminAuditTab, type AdminAuditEvent } from "../components/AdminAuditTab";
 import { AdminInsightsTab } from "../components/AdminInsightsTab";
+import { AdminPayoutsTab } from "../components/AdminPayoutsTab";
+import { AdminAdsTab } from "../components/AdminAdsTab";
 
 type DeskPage = { nextCursor: string | null; hasMore: boolean };
 
@@ -1444,6 +1446,18 @@ export default function AdminPage() {
                 onLoadMore={() => void loadMoreDesk("audit")}
                 locale={locale}
               />
+            </div>
+          )}
+
+          {tab === "payouts" && token && (
+            <div id="admin-panel-payouts" role="tabpanel" aria-labelledby="admin-tab-payouts">
+              <AdminPayoutsTab locale={locale} token={token} isSuperAdmin={isSuperAdmin} />
+            </div>
+          )}
+
+          {tab === "ads" && isSuperAdmin && token && (
+            <div id="admin-panel-ads" role="tabpanel" aria-labelledby="admin-tab-ads">
+              <AdminAdsTab locale={locale} token={token} />
             </div>
           )}
 

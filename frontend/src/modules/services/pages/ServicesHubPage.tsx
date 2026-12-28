@@ -5,18 +5,33 @@ import "@/styles/09-misc.css";
 
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, type DictKey } from "@/shared/i18n/translations";
 import { BottomNavIcon } from "@/shared/components/BottomNavIcon";
 import { PageHeader } from "@/shared/components/ui";
 import { isGuestPath } from "@/shared/guest/guestRoutes";
+import { api } from "@/shared/services/api-client";
+import type { LocalAd } from "@/shared/types/models";
+import { SponsoredCard } from "@/shared/ads/SponsoredCard";
 
 const SERVICES: {
   href: string;
   key: DictKey;
   hint: DictKey;
-  glyph: "jobs" | "events" | "civic" | "alerts" | "classifieds" | "radio";
+  glyph:
+    | "jobs"
+    | "events"
+    | "civic"
+    | "alerts"
+    | "classifieds"
+    | "weather"
+    | "mandi"
+    | "radio"
+    | "ads";
 }[] = [
+  { href: "/app/weather", key: "weatherTitle", hint: "weatherHint", glyph: "weather" },
+  { href: "/app/mandi", key: "mandiTitle", hint: "mandiHint", glyph: "mandi" },
   { href: "/app/jobs", key: "jobs", hint: "jobsHint", glyph: "jobs" },
   { href: "/app/events", key: "events", hint: "eventsHint", glyph: "events" },
   { href: "/app/civic", key: "civic", hint: "civicHint", glyph: "civic" },
@@ -33,12 +48,26 @@ const SERVICES: {
     hint: "radioSubtitle",
     glyph: "radio",
   },
+  { href: "/app/ads", key: "advertiseTitle", hint: "advertiseRowHint", glyph: "ads" },
 ];
 
 export default function ServicesHubPage() {
   const { locale, user, place: area } = useAuth();
   const place = area?.district || "";
   const services = user ? SERVICES : SERVICES.filter((service) => isGuestPath(service.href));
+  const [ad, setAd] = useState<LocalAd | null>(null);
+
+  useEffect(() => {
+    if (!place) return;
+    let cancelled = false;
+    api
+      .localAds(place)
+      .then((res) => !cancelled && setAd(res.ads[0] || null))
+      .catch(() => !cancelled && setAd(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [place]);
 
   return (
     <div className="page-stack service-board services-hub">
@@ -75,6 +104,7 @@ export default function ServicesHubPage() {
           </div>
         }
       />
+      {ad ? <SponsoredCard ad={ad} locale={locale} /> : null}
     </div>
   );
 }

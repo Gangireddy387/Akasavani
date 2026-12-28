@@ -15,6 +15,7 @@ import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { ServiceBoardPage } from "@/shared/components/ServiceBoardPage";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
 import { promptSignIn } from "@/shared/guest/signInPrompt";
+import { submitErrorMessage } from "@/shared/moderation/moderationError";
 import type { Locale } from "@/shared/types/models";
 import {
   Button,
@@ -300,7 +301,7 @@ export default function ClassifiedsPage() {
       }
       closeEditor();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "couldNotSaveListing"));
+      setError(submitErrorMessage(locale, err, "couldNotSaveListing"));
     } finally {
       setBusy(false);
     }

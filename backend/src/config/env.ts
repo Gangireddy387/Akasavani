@@ -71,6 +71,46 @@ export const env = {
     .trim()
     .replace(/\/$/, ""),
 
+  /** Upload processing: photo recompression, video transcoding, object storage. */
+  media: {
+    /** Longest edge for feed photos after recompression */
+    imageMaxPx: Math.max(640, Number(process.env.MEDIA_IMAGE_MAX_PX) || 1600),
+    imageQuality: Math.min(95, Math.max(40, Number(process.env.MEDIA_IMAGE_QUALITY) || 80)),
+    /** Longest edge of the data-saver variant served for ?size=sm */
+    smallMaxPx: Math.max(240, Number(process.env.MEDIA_SMALL_MAX_PX) || 640),
+    /** Set MEDIA_VIDEO_TRANSCODE=false to keep uploaded videos untouched */
+    videoTranscode: (process.env.MEDIA_VIDEO_TRANSCODE || "true").trim().toLowerCase() !== "false",
+    /** Longest edge for transcoded videos (720p = 1280) */
+    videoMaxPx: Math.max(480, Number(process.env.MEDIA_VIDEO_MAX_PX) || 1280),
+    videoCrf: Math.min(35, Math.max(18, Number(process.env.MEDIA_VIDEO_CRF) || 28)),
+    /** Explicit ffmpeg binary; otherwise ffmpeg-static, then ffmpeg on PATH */
+    ffmpegPath: (process.env.FFMPEG_PATH || "").trim(),
+  },
+
+  /**
+   * S3-compatible object storage for feed media (AWS S3, Cloudflare R2, MinIO).
+   * Objects are written as uploads/<file>; /uploads/<file> redirects to
+   * S3_PUBLIC_BASE_URL once the local copy is gone. Chat attachments stay local.
+   */
+  s3: {
+    bucket: (process.env.S3_BUCKET || "").trim(),
+    region: (process.env.S3_REGION || "auto").trim(),
+    /** R2: https://<account>.r2.cloudflarestorage.com · MinIO: http://host:9000 */
+    endpoint: (process.env.S3_ENDPOINT || "").trim(),
+    accessKeyId: (process.env.S3_ACCESS_KEY_ID || "").trim(),
+    secretAccessKey: (process.env.S3_SECRET_ACCESS_KEY || "").trim(),
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === "true",
+    /** Public (CDN) origin that serves the bucket, no trailing slash */
+    publicBaseUrl: (process.env.S3_PUBLIC_BASE_URL || "").trim().replace(/\/$/, ""),
+    /** Keep the server copy after upload (default false: save disk) */
+    keepLocal: process.env.S3_KEEP_LOCAL === "true",
+    get configured() {
+      return Boolean(
+        this.bucket && this.accessKeyId && this.secretAccessKey && this.publicBaseUrl,
+      );
+    },
+  },
+
   // WebRTC TURN (needed for many mobile / CGNAT networks)
   turn: {
     urls: turnUrls,
@@ -135,6 +175,18 @@ export const env = {
       return Boolean(this.serviceAccountJson || this.serviceAccountFile);
     },
   },
+
+  /**
+   * Daily mandi prices from Agmarknet via data.gov.in. Register for a free key at
+   * https://data.gov.in (My Account → API key). Outside production the public sample
+   * key is used, which only returns 10 rows per request.
+   */
+  mandi: {
+    apiKey: (process.env.DATA_GOV_IN_API_KEY || (isProd ? "" : "579b464db66ec23bdd000001cdd3946e44ce4aad7209ff7b23ac571b")).trim(),
+    resourceId: (process.env.MANDI_RESOURCE_ID || "9ef84268-d588-465a-a308-a864a43d0070").trim(),
+    cacheTtlSec: Math.max(300, Number(process.env.MANDI_CACHE_TTL_SEC) || 60 * 60),
+  },
+  weatherCacheTtlSec: Math.max(300, Number(process.env.WEATHER_CACHE_TTL_SEC) || 30 * 60),
 
   redisUrl: (process.env.REDIS_URL || "").trim(),
   sentryDsn: (process.env.SENTRY_DSN || "").trim(),

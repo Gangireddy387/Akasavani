@@ -15,6 +15,8 @@ import {
 import type { ComposeMode } from "../utils/feedHelpers";
 import { postTypes } from "../utils/feedHelpers";
 import { VideoThumbnailPicker } from "./VideoThumbnailPicker";
+import { DictateButton } from "@/shared/voice/DictateButton";
+import { VoiceRecorder } from "@/shared/voice/VoiceRecorder";
 
 const POST_TYPE_KEYS = {
   news: "typeNews",
@@ -66,6 +68,8 @@ type Props = {
   busy: boolean;
   onClose: () => void;
   onSubmit: (e: FormEvent) => void;
+  voiceFile: File | null;
+  onVoiceChange: (file: File | null) => void;
 };
 
 export function FeedComposeSheet({
@@ -101,6 +105,8 @@ export function FeedComposeSheet({
   busy,
   onClose,
   onSubmit,
+  voiceFile,
+  onVoiceChange,
 }: Props) {
   const recordInputRef = useRef<HTMLInputElement>(null);
   return (
@@ -207,8 +213,16 @@ export function FeedComposeSheet({
                     ? t(locale, "detailsVideo")
                     : t(locale, "detailsUpdate")
               }
-              required={mode === "update" || mode === "photo"}
+              required={(mode === "update" && !voiceFile) || mode === "photo"}
             />
+            <DictateButton
+              locale={locale}
+              onText={(text) => onBodyChange(body.trim() ? `${body.trimEnd()} ${text}` : text)}
+            />
+
+            {mode === "update" && (
+              <VoiceRecorder locale={locale} file={voiceFile} onChange={onVoiceChange} />
+            )}
 
             {mode === "update" && (
               <Select

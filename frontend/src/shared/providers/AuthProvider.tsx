@@ -6,9 +6,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { isLocale } from "@/shared/i18n/locales";
+import { isLocaleReady, loadLocale } from "@/shared/i18n/translations";
 import { api, bindApiAuth } from "@/shared/services/api-client";
 import type { Locale, Location, User } from "@/shared/types/models";
 import { getDeviceLocation } from "@/shared/utils/geolocation";
@@ -108,6 +111,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>("en");
   const [loading, setLoading] = useState(true);
   const [guestPlace, setGuestPlaceState] = useState<Location | null>(null);
+  const localeRequest = useRef<Locale>("en");
+
+  /** Switch only once the dictionary is loaded so the UI never flashes English. */
+  const applyLocale = useCallback((next: unknown) => {
+    const target: Locale = isLocale(next) ? next : "en";
+    localeRequest.current = target;
+    if (isLocaleReady(target)) {
+      setLocaleState(target);
+      return;
+    }
+    void loadLocale(target).then(
+      () => {
+        if (localeRequest.current === target) setLocaleState(target);
+      },
+      () => undefined,
+    );
+  }, []);
 
   useEffect(() => {
     setGuestPlaceState(readGuestPlace());
@@ -132,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    document.documentElement.lang = locale === "te" ? "te" : locale === "hi" ? "hi" : "en";
+    document.documentElement.lang = locale;
   }, [locale]);
 
   useEffect(() => {
@@ -179,8 +199,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [token, refreshToken, syncAccount]);
 
   useEffect(() => {
-    const savedLocale = localStorage.getItem(LOCALE_KEY) as Locale | null;
-    if (savedLocale) setLocaleState(savedLocale);
+    const stored = localStorage.getItem(LOCALE_KEY);
+    const savedLocale = isLocale(stored) ? stored : null;
+    if (savedLocale) applyLocale(savedLocale);
 
     clearLegacyTokenStorage();
     if (!hasSessionFlag()) {
@@ -202,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (cancelled) return;
           applyUserSession(user);
           const next = (user.language as Locale) || savedLocale || "en";
-          setLocaleState(next);
+          applyLocale(next);
           localStorage.setItem(LOCALE_KEY, next);
           return;
         } catch (err) {
@@ -224,7 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [applyUserSession, syncAccount]);
+  }, [applyLocale, applyUserSession, syncAccount]);
 
   const applyAuthPayload = useCallback(
     (token: string, nextRefresh: string, user: User) => {
@@ -233,10 +254,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setRefreshToken(nextRefresh);
       applyUserSession(user);
       const next = (user.language as Locale) || "en";
-      setLocaleState(next);
+      applyLocale(next);
       localStorage.setItem(LOCALE_KEY, next);
     },
-    [applyUserSession],
+    [applyLocale, applyUserSession],
   );
 
   const login = useCallback(async (email: string, password: string) => {
@@ -262,9 +283,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
-    setLocaleState(next);
+    applyLocale(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, [applyUserSession]);
+  }, [applyLocale, applyUserSession]);
 
   const requestPhoneOtp = useCallback(async (phone: string) => {
     const result = await api.requestPhoneOtp(phone);
@@ -283,9 +304,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
-    setLocaleState(next);
+    applyLocale(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, [applyUserSession]);
+  }, [applyLocale, applyUserSession]);
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string) => {
@@ -314,10 +335,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRefreshToken(nextRefresh);
     applyUserSession(user);
     const next = (user.language as Locale) || "en";
-    setLocaleState(next);
+    applyLocale(next);
     localStorage.setItem(LOCALE_KEY, next);
     return token;
-  }, [applyUserSession]);
+  }, [applyLocale, applyUserSession]);
 
   const logout = useCallback(() => {
     const access = token;
@@ -358,17 +379,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { user } = await api.updateProfile(token, payload);
       applyUserSession(user);
       const nextLocale = (user.language as Locale) || payload.language || "en";
-      setLocaleState(nextLocale);
+      applyLocale(nextLocale);
       localStorage.setItem(LOCALE_KEY, nextLocale);
       return user;
     },
-    [token, applyUserSession],
+    [token, applyLocale, applyUserSession],
   );
 
   const setLocale = useCallback((next: Locale) => {
-    setLocaleState(next);
+    applyLocale(next);
     localStorage.setItem(LOCALE_KEY, next);
-  }, []);
+  }, [applyLocale]);
 
   const refresh = useCallback(async () => {
     if (!token) return;

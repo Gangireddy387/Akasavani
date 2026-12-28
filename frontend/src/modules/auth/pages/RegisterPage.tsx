@@ -12,6 +12,7 @@ import { BrandSplash } from "@/shared/components/BrandSplash";
 import { AuthStage } from "@/shared/components/AuthStage";
 import { BrandWordmark } from "@/shared/components/BrandWordmark";
 import { LanguageSwitch } from "@/shared/components/LanguageSwitch";
+import { LOCALE_OPTIONS, isLocale } from "@/shared/i18n/locales";
 import { tf } from "@/shared/i18n/translations";
 import { Banner, Button, Select, TextField } from "@/shared/components/ui";
 import { detectLocality, type DeviceLocation } from "@/shared/utils/geolocation";
@@ -500,15 +501,9 @@ export default function RegisterPage() {
               value={form.language}
               onChange={(e) => {
                 set("language", e.target.value);
-                if (e.target.value === "en" || e.target.value === "te" || e.target.value === "hi") {
-                  setLocale(e.target.value);
-                }
+                if (isLocale(e.target.value)) setLocale(e.target.value);
               }}
-              options={[
-                { value: "en", label: "English" },
-                { value: "te", label: "తెలుగు" },
-                { value: "hi", label: "हिन्दी" },
-              ]}
+              options={LOCALE_OPTIONS.map((o) => ({ value: o.code, label: o.label }))}
             />
           </div>
           ) : null}

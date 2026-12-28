@@ -1,11 +1,13 @@
 "use client";
 
 import Image from "next/image";
+import { smallMediaUrl, useDataSaver } from "@/shared/media/dataSaver";
 import { isAllowedMediaUrl, resolveMediaUrl } from "@/shared/utils/mediaUrl";
 
 /**
  * Prefer next/image for http(s) allowlisted media; fall back to <img> for
- * blob/data or when dimensions are fluid.
+ * blob/data or when dimensions are fluid. Data saver swaps in the small copy
+ * unless `full` is set (zoomed viewers).
  */
 export function SafeImage({
   src,
@@ -16,6 +18,7 @@ export function SafeImage({
   fill,
   sizes,
   unoptimized,
+  full = false,
 }: {
   src?: string | null;
   alt: string;
@@ -25,11 +28,14 @@ export function SafeImage({
   fill?: boolean;
   sizes?: string;
   unoptimized?: boolean;
+  full?: boolean;
 }) {
-  const resolved = resolveMediaUrl(src);
-  if (!resolved || !isAllowedMediaUrl(resolved)) {
+  const dataSaver = useDataSaver();
+  const base = resolveMediaUrl(src);
+  if (!base || !isAllowedMediaUrl(base)) {
     return <span className={`safe-image-empty ${className}`} aria-hidden />;
   }
+  const resolved = dataSaver && !full ? smallMediaUrl(base) : base;
 
   const sameOrigin =
     typeof window !== "undefined" &&

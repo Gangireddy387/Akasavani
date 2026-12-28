@@ -1,4 +1,4 @@
-export type Locale = "en" | "te" | "hi";
+export type Locale = "en" | "te" | "hi" | "ta" | "kn" | "mr" | "bn";
 
 export interface Location {
   state: string;
@@ -114,6 +114,21 @@ export interface Post {
   myJoinStatus?: "pending" | "approved" | "rejected" | "cancelled" | null;
   joinPendingCount?: number;
   approvedJoiners?: { id: string; name: string }[];
+  /** Set on the sponsored slides mixed into the feed; these are not real posts. */
+  sponsored?: LocalAd;
+}
+
+export type AdCtaKind = "call" | "whatsapp" | "link" | "none";
+
+export interface LocalAd {
+  id: string;
+  businessName: string;
+  headline: string;
+  body: string;
+  imageUrl: string | null;
+  ctaKind: AdCtaKind;
+  ctaValue: string | null;
+  district: string;
 }
 
 export interface LiveJoinRequest {

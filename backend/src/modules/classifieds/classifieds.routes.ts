@@ -20,6 +20,7 @@ import {
 } from "../../shared/http/keysetCursor.js";
 import { toIsoTimestamp } from "../../shared/time/isoTimestamp.js";
 import { syncServiceFeedItem } from "../feed/serviceFeedItems.js";
+import { screenText } from "../moderation/moderation.service.js";
 
 const router = Router();
 router.use(publicReadRateLimit);
@@ -184,6 +185,9 @@ router.post("/", requireAuth, async (req: AuthRequest, res) => {
   if (!userRes.rowCount) return res.status(404).json({ error: "User not found" });
   const user = userRes.rows[0];
 
+  const screen = screenText(parsed.data.title, parsed.data.description);
+  if (!screen.ok) return res.status(screen.status).json({ error: screen.error, code: screen.code });
+
   const mediaUrls = (parsed.data.mediaUrls || [])
     .map((u) => canonicalizeUploadRef(u.trim()))
     .filter(Boolean)
@@ -258,6 +262,9 @@ router.patch("/:id", requireAuth, async (req: AuthRequest, res) => {
   if (!isOwner && !isAdmin) {
     return res.status(403).json({ error: "You can only edit your own listings" });
   }
+
+  const screen = screenText(parsed.data.title, parsed.data.description);
+  if (!screen.ok) return res.status(screen.status).json({ error: screen.error, code: screen.code });
 
   const mediaUrls = (parsed.data.mediaUrls || [])
     .map((u) => canonicalizeUploadRef(u.trim()))

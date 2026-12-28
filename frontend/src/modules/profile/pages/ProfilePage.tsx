@@ -30,6 +30,9 @@ import {
 } from "@/shared/components/ui";
 
 import { resolveMediaUrl as mediaUrl } from "@/shared/utils/mediaUrl";
+import { DataSaverSettings } from "@/shared/media/DataSaverSettings";
+import { ReporterEarningsPanel } from "../components/ReporterEarningsPanel";
+import { LOCALE_OPTIONS } from "@/shared/i18n/locales";
 import {
   FEED_CONTENT_OPTIONS,
   readFeedContentPrefs,
@@ -542,6 +545,8 @@ export default function ProfilePage() {
           <ProfilePressPanel token={token} />
         ) : null}
 
+        {user.role === "reporter" ? <ReporterEarningsPanel token={token} /> : null}
+
         <Panel>
           <div className="panel-head">
             <h2 className="section-label">{t(locale, "chatPrivacy")}</h2>
@@ -877,13 +882,7 @@ export default function ProfilePage() {
             {t(locale, "languageHint")}
           </p>
           <div className="lang-choice-row mt-3" role="radiogroup" aria-label={t(locale, "appLanguage")}>
-            {(
-              [
-                ["en", "English", "EN"],
-                ["te", "తెలుగు", "తె"],
-                ["hi", "हिन्दी", "हि"],
-              ] as [Locale, string, string][]
-            ).map(([code, label, short]) => (
+            {LOCALE_OPTIONS.map(({ code, label, short }) => (
               <button
                 key={code}
                 type="button"
@@ -963,6 +962,10 @@ export default function ProfilePage() {
               />
             ))}
           </div>
+        </Panel>
+
+        <Panel>
+          <DataSaverSettings locale={locale} />
         </Panel>
 
         {error && (

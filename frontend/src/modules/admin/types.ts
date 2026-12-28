@@ -13,6 +13,8 @@ export type AdminTab =
   | "members"
   | "team"
   | "audit"
+  | "payouts"
+  | "ads"
   | "insights";
 
 export type ReportedPost = {
@@ -27,6 +29,7 @@ export type ReportedPost = {
   authorName: string;
   authorPhone: string;
   latestReason?: string | null;
+  autoFlag?: string | null;
 };
 
 export type PendingJob = {

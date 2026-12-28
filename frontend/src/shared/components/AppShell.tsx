@@ -43,11 +43,21 @@ const PREFETCH_ROUTES = [
   "/app/civic",
   "/app/alerts",
   "/app/classifieds",
+  "/app/weather",
+  "/app/mandi",
   "/app/admin",
   "/app/profile",
 ];
 
-const GUEST_PREFETCH_ROUTES = ["/app", "/app/services", "/app/jobs", "/app/events", "/app/alerts"];
+const GUEST_PREFETCH_ROUTES = [
+  "/app",
+  "/app/services",
+  "/app/weather",
+  "/app/mandi",
+  "/app/jobs",
+  "/app/events",
+  "/app/alerts",
+];
 
 const SERVICE_PATHS = [
   "/app/services",
@@ -69,6 +79,8 @@ type NavGlyph =
   | "civic"
   | "alerts"
   | "classifieds"
+  | "weather"
+  | "mandi"
   | "admin"
   | "members"
   | "profile";
@@ -93,6 +105,11 @@ const servicesTab: NavTab = {
   shortKey: "navServices",
   glyph: "services",
 };
+
+const localInfoTabs: NavTab[] = [
+  { href: "/app/weather", key: "weatherTitle", shortKey: "weatherTitle", glyph: "weather" },
+  { href: "/app/mandi", key: "mandiTitle", shortKey: "mandiTitle", glyph: "mandi" },
+];
 
 const radioTab: NavTab = {
   href: "/app/radio",
@@ -257,6 +274,8 @@ function pageContext(pathname: string, locale: Locale, hash: string): string {
   if (pathname.startsWith("/app/civic")) return t(locale, "civic");
   if (pathname.startsWith("/app/alerts")) return t(locale, "alerts");
   if (pathname.startsWith("/app/classifieds")) return t(locale, "classifieds");
+  if (pathname.startsWith("/app/weather")) return t(locale, "weatherTitle");
+  if (pathname.startsWith("/app/mandi")) return t(locale, "mandiTitle");
   if (pathname.startsWith("/app/radio")) return t(locale, "radio");
   if (pathname.startsWith("/app/profile")) return t(locale, "profile");
   return t(locale, "feed");
@@ -694,7 +713,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <SideGroup label={t(locale, "services")}>
             <NavItems
-              tabs={[servicesTab]}
+              tabs={[servicesTab, ...localInfoTabs]}
               pathname={pathname}
               locale={locale}
               pendingHref={pendingHref}

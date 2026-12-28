@@ -2,6 +2,7 @@ import { Router, type Response } from "express";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { LOCALES } from "../../shared/types/models.js";
 import { query } from "../../shared/database/postgres.js";
 import { mapUser } from "../../shared/database/mappers.js";
 import { recalculateTrustScore } from "../../shared/trust/trustScore.js";
@@ -72,7 +73,7 @@ const registerSchema = z.object({
   district: z.string().min(2),
   mandal: z.string().optional().default(""),
   village: z.string().optional().default(""),
-  language: z.enum(["en", "te", "hi"]).optional().default("en"),
+  language: z.enum(LOCALES).optional().default("en"),
   location: locationSchema,
   code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code from your email"),
 });
@@ -729,7 +730,7 @@ const updateProfileSchema = z.object({
   district: z.string().min(2).max(80),
   mandal: z.string().max(80).optional().default(""),
   village: z.string().max(80).optional().default(""),
-  language: z.enum(["en", "te", "hi"]).optional().default("en"),
+  language: z.enum(LOCALES).optional().default("en"),
   appearance: z.enum(APPEARANCES).optional(),
   colorScheme: z.enum(["light", "dark"]).optional(),
   chatTheme: z.enum(CHAT_THEMES).optional(),

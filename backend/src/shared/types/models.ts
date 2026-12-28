@@ -1,4 +1,5 @@
-export type Locale = "en" | "te" | "hi";
+export const LOCALES = ["en", "te", "hi", "ta", "kn", "mr", "bn"] as const;
+export type Locale = (typeof LOCALES)[number];
 
 export interface Location {
   state: string;

@@ -1,6 +1,7 @@
 import { Badge, Button, Chip, EmptyState, MediaGallery, Panel } from "@/shared/components/ui";
 import { t, tf } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { autoFlagReasons } from "@/shared/moderation/moderationError";
 import type { ReportedPost } from "../types";
 
 export type PendingAppeal = {
@@ -86,6 +87,7 @@ export function AdminReportsTab({
                   {tf(locale, "reportsCount", { n: r.reportCount })}
                 </Badge>
                 {r.hidden && <Chip tone="neutral">{t(locale, "hidden")}</Chip>}
+                {r.autoFlag && <Chip tone="error">{t(locale, "autoHeldSpam")}</Chip>}
               </div>
               <p className="meta !mt-0">
                 {r.authorName} · {r.authorPhone} · {r.district} ·{" "}
@@ -97,6 +99,11 @@ export function AdminReportsTab({
                 })}
               </p>
               <p className="body-text !mt-1 line-clamp-2">{r.body}</p>
+              {r.autoFlag && (
+                <p className="meta !mt-1">
+                  {tf(locale, "autoHeldReasons", { reasons: autoFlagReasons(locale, r.autoFlag) })}
+                </p>
+              )}
               {r.latestReason && (
                 <p className="meta !mt-1">{tf(locale, "latestReason", { reason: r.latestReason })}</p>
               )}

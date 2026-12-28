@@ -14,6 +14,8 @@ import { Button } from "./Button";
 import { SafeImage } from "./SafeImage";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, tf } from "@/shared/i18n/translations";
+import { isLocale } from "@/shared/i18n/locales";
+import type { Locale } from "@/shared/types/models";
 
 type MediaFit = "cover" | "contain";
 
@@ -221,10 +223,10 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-function uiLocale() {
-  if (typeof window === "undefined") return "en" as const;
+function uiLocale(): Locale {
+  if (typeof window === "undefined") return "en";
   const stored = localStorage.getItem("akasavani_locale");
-  return stored === "te" || stored === "hi" ? stored : ("en" as const);
+  return isLocale(stored) ? stored : "en";
 }
 
 function clamp(n: number, min: number, max: number) {

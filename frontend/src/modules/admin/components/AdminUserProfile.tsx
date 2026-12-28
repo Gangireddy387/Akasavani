@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Banner, Button, Select } from "@/shared/components/ui";
 import { t, tf, type DictKey } from "@/shared/i18n/translations";
+import { localeLabel } from "@/shared/i18n/locales";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { api } from "@/shared/services/api-client";
 import type { Locale } from "@/shared/types/models";
@@ -8,7 +9,6 @@ import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { roleLabel } from "@/shared/utils/roles";
 import type { User } from "../types";
 
-const LANGUAGES: Record<string, string> = { en: "English", te: "తెలుగు", hi: "हिन्दी" };
 
 /** The role to check someone against: the one they asked for, or the one they have. */
 function reviewRole(user: User) {
@@ -219,7 +219,7 @@ export function AdminUserProfile({
     [t(locale, "mandal"), user.location.mandal || missing],
     [t(locale, "district"), user.location.district || missing],
     [t(locale, "state"), user.location.state || missing],
-    [t(locale, "language"), LANGUAGES[user.language] || user.language],
+    [t(locale, "language"), localeLabel(user.language)],
     [t(locale, "teamMemberSince"), formatDay(user.createdAt, locale)],
     [t(locale, "teamLastLogin"), formatDay(user.lastLoginAt, locale) || t(locale, "teamNever")],
   ];

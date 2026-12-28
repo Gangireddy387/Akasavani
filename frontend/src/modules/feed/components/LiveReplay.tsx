@@ -4,12 +4,14 @@ import { useRef, useState } from "react";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
 import { SafeImage } from "@/shared/components/ui/SafeImage";
+import { useDataSaver } from "@/shared/media/dataSaver";
 
 export function LiveReplay({ src, poster }: { src: string; poster?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const { locale } = useAuth();
+  const dataSaver = useDataSaver();
 
   function togglePlay() {
     const el = ref.current;
@@ -29,7 +31,7 @@ export function LiveReplay({ src, poster }: { src: string; poster?: string }) {
         src={src}
         poster={poster || undefined}
         playsInline
-        preload={poster ? "none" : "metadata"}
+        preload={poster || dataSaver ? "none" : "metadata"}
         muted={muted}
         onClick={togglePlay}
         onPlay={() => setPlaying(true)}

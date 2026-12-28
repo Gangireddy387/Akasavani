@@ -7,23 +7,9 @@ import { Button, TextField } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 
-const PRESETS = [10, 20, 50, 100];
+import { buildUpiPayUrl } from "@/shared/utils/upi";
 
-export function buildUpiPayUrl(opts: {
-  vpa: string;
-  payee: string;
-  amount: number;
-  note: string;
-}) {
-  const params = new URLSearchParams({
-    pa: opts.vpa,
-    pn: opts.payee,
-    am: opts.amount.toFixed(2),
-    tn: opts.note,
-    cu: "INR",
-  });
-  return `upi://pay?${params.toString()}`;
-}
+const PRESETS = [10, 20, 50, 100];
 
 export function TipAuthorSheet({
   locale,

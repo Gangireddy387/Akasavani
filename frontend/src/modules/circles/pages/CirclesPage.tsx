@@ -10,6 +10,7 @@ import { useAuth } from "@/shared/providers/AuthProvider";
 import { t, tf } from "@/shared/i18n/translations";
 import { canCreateCircle } from "@/shared/utils/roles";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
+import { submitErrorMessage } from "@/shared/moderation/moderationError";
 import type { Locale } from "@/shared/types/models";
 import {
   Banner,
@@ -293,21 +294,23 @@ export default function CirclesPage() {
     setBulletinBusy(true);
     setError("");
     try {
-      const { post } = await api.createPost(token, {
+      const { post, held } = await api.createPost(token, {
         title: bulletinTitle.trim(),
         body: bulletinBody.trim(),
         type: "general",
         circleId,
       });
-      setPostsByCircle((prev) => ({
-        ...prev,
-        [circleId]: [post, ...(prev[circleId] || [])],
-      }));
+      if (!held) {
+        setPostsByCircle((prev) => ({
+          ...prev,
+          [circleId]: [post, ...(prev[circleId] || [])],
+        }));
+      }
       setBulletinTitle("");
       setBulletinBody("");
-      setStatus(t(locale, "bulletinPosted"));
+      setStatus(t(locale, held ? "postHeldForReview" : "bulletinPosted"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : t(locale, "couldNotPostBulletin"));
+      setError(submitErrorMessage(locale, err, "couldNotPostBulletin"));
     } finally {
       setBulletinBusy(false);
     }

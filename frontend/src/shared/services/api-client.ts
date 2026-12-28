@@ -1,6 +1,8 @@
 import { apiBaseUrl } from "@/shared/utils/apiBase";
 import type {
   ActionLocation,
+  AdCtaKind,
+  LocalAd,
   ChatConversation,
   ChatMessage,
   ChatPerson,
@@ -19,6 +21,8 @@ import type {
 
 export type {
   ActionLocation,
+  AdCtaKind,
+  LocalAd,
   ChatConversation,
   ChatMessage,
   ChatPerson,
@@ -48,6 +52,129 @@ export type NotificationItem = {
   kind: string;
   readAt: string | null;
   createdAt: string;
+};
+
+export type LocalWeather = {
+  place: { name: string; state: string; lat: number; lon: number };
+  current: {
+    tempC: number;
+    feelsLikeC: number;
+    humidity: number;
+    windKmh: number;
+    precipitationMm: number;
+    code: number;
+    time: string;
+  };
+  daily: { date: string; code: number; maxC: number; minC: number; rainChance: number | null }[];
+};
+
+export type MandiPrice = {
+  market: string;
+  district: string;
+  commodity: string;
+  variety: string;
+  minPrice: number;
+  maxPrice: number;
+  modalPrice: number;
+  arrivalDate: string;
+};
+
+export type OwnAd = LocalAd & {
+  advertiserId: string;
+  advertiserName: string | null;
+  state: string;
+  days: number;
+  amountPaise: number;
+  paymentRef: string | null;
+  status: "awaiting_payment" | "pending_review" | "active" | "rejected" | "cancelled";
+  running: boolean;
+  reviewNote: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  impressions: number;
+  clicks: number;
+  createdAt: string;
+};
+
+export type AdSettings = {
+  pricePerDayPaise: number;
+  upiVpa: string;
+  upiName: string;
+  upiQrUrl: string;
+};
+
+export type AdPlans = {
+  plans: { days: number; amountPaise: number }[];
+  pricePerDayPaise: number;
+  upiVpa: string;
+  upiName: string;
+  upiQrUrl: string;
+};
+
+export type PayoutSettings = {
+  storyPaise: number;
+  viewsBonusThreshold: number;
+  viewsBonusPaise: number;
+  minPayoutPaise: number;
+  updatedAt: string | null;
+};
+
+export type ReporterEarning = {
+  id: string;
+  reporterId: string;
+  postId: string | null;
+  kind: "story" | "views_bonus";
+  amountPaise: number;
+  status: "pending" | "approved" | "rejected" | "paid";
+  district: string;
+  postTitle: string;
+  note: string | null;
+  reviewedAt: string | null;
+  payoutId: string | null;
+  createdAt: string;
+  viewCount: number | null;
+  postHidden: boolean | null;
+};
+
+export type StoryForReview = ReporterEarning & {
+  reporterName: string;
+  trustScore: number | null;
+  postType: string | null;
+  postBody: string;
+  postDeleted: boolean;
+};
+
+export type ReporterPayout = {
+  id: string;
+  reporterId: string;
+  reporterName: string | null;
+  amountPaise: number;
+  upiVpa: string | null;
+  reference: string;
+  note: string | null;
+  paidAt: string;
+};
+
+export type PayableReporter = {
+  reporterId: string;
+  name: string;
+  district: string;
+  upiVpa: string | null;
+  upiName: string | null;
+  amountPaise: number;
+  items: number;
+  oldest: string | null;
+};
+
+type EarningTotal = { paise: number; count: number };
+
+export type MyEarnings = {
+  isReporter: boolean;
+  hasUpi: boolean;
+  settings: PayoutSettings;
+  totals: { pending: EarningTotal; approved: EarningTotal; paid: EarningTotal; rejected: EarningTotal };
+  earnings: ReporterEarning[];
+  payouts: ReporterPayout[];
 };
 
 type RetentionPoint = { eligible: number; rate: number | null };
@@ -464,7 +591,7 @@ export const api = {
       circleId?: string;
     },
   ) =>
-    request<{ post: Post }>("/posts", {
+    request<{ post: Post; held?: boolean }>("/posts", {
       method: "POST",
       headers: authHeaders(token),
       body: JSON.stringify(body),
@@ -539,6 +666,22 @@ export const api = {
       throw new Error(errorMessage(data, "Upload failed"));
     }
     return data as { url: string; file: string; kind: "image" | "video"; mime?: string };
+  },
+
+  uploadVoice: async (token: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(`${apiBaseUrl()}/uploads/voice`, {
+      method: "POST",
+      credentials: "include",
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(errorMessage(data, "Upload failed"));
+    }
+    return data as { url: string; file: string; kind: "audio" };
   },
 
   uploadChatFile: async (token: string, file: File) => {
@@ -880,6 +1023,156 @@ export const api = {
     }>(`/jobs/${jobId}/applications`, {
       headers: authHeaders(token),
     }),
+
+  localAds: (district: string) =>
+    request<{ ads: LocalAd[] }>(`/ads?${new URLSearchParams({ district })}`),
+
+  adEvent: (id: string, event: "impression" | "click") =>
+    request<void>(`/ads/${encodeURIComponent(id)}/${event}`, { method: "POST" }),
+
+  adPlans: (token: string) => request<AdPlans>("/ads/plans", { headers: authHeaders(token) }),
+
+  myAds: (token: string) => request<{ ads: OwnAd[] }>("/ads/mine", { headers: authHeaders(token) }),
+
+  createAd: (
+    token: string,
+    body: {
+      businessName: string;
+      headline: string;
+      body: string;
+      imageUrl?: string;
+      ctaKind: AdCtaKind;
+      ctaValue?: string;
+      days: number;
+    },
+  ) =>
+    request<{
+      ad: OwnAd;
+      payment: { upiVpa: string; upiName: string; upiQrUrl: string; note: string };
+    }>("/ads", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  submitAdPayment: (token: string, id: string, reference: string) =>
+    request<{ ad: OwnAd }>(`/ads/${encodeURIComponent(id)}/payment`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ reference }),
+    }),
+
+  cancelAd: (token: string, id: string) =>
+    request<{ ad: OwnAd }>(`/ads/${encodeURIComponent(id)}/cancel`, {
+      method: "POST",
+      headers: authHeaders(token),
+    }),
+
+  adminAds: (token: string, filter: "review" | "running" | "ended") =>
+    request<{ ads: OwnAd[]; settings: AdSettings }>(`/ads/admin/list?filter=${filter}`, {
+      headers: authHeaders(token),
+    }),
+
+  reviewAd: (token: string, id: string, decision: "approve" | "reject", note?: string) =>
+    request<{ ad: OwnAd }>(`/ads/admin/${encodeURIComponent(id)}/review`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ decision, ...(note ? { note } : {}) }),
+    }),
+
+  stopAd: (token: string, id: string) =>
+    request<{ ad: OwnAd }>(`/ads/admin/${encodeURIComponent(id)}/stop`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({}),
+    }),
+
+  updateAdSettings: (
+    token: string,
+    body: { pricePerDayRupees?: number; upiVpa?: string; upiName?: string },
+  ) =>
+    request<{ settings: AdSettings }>("/ads/admin/settings", {
+      method: "PUT",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  uploadAdQr: (token: string, dataUrl: string) =>
+    request<{ settings: AdSettings }>("/ads/admin/settings/qr", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ dataUrl }),
+    }),
+
+  removeAdQr: (token: string) =>
+    request<{ settings: AdSettings }>("/ads/admin/settings/qr", {
+      method: "DELETE",
+      headers: authHeaders(token),
+    }),
+
+  myEarnings: (token: string) =>
+    request<MyEarnings>("/earnings/me", { headers: authHeaders(token) }),
+
+  storiesForReview: (token: string) =>
+    request<{ items: StoryForReview[] }>("/earnings/review", { headers: authHeaders(token) }),
+
+  reviewStory: (token: string, id: string, decision: "approve" | "reject", note?: string) =>
+    request<{ earning: ReporterEarning }>(`/earnings/review/${encodeURIComponent(id)}`, {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ decision, ...(note ? { note } : {}) }),
+    }),
+
+  payableReporters: (token: string) =>
+    request<{ reporters: PayableReporter[]; payouts: ReporterPayout[]; settings: PayoutSettings }>(
+      "/earnings/payable",
+      { headers: authHeaders(token) },
+    ),
+
+  markPayoutPaid: (
+    token: string,
+    body: { reporterId: string; expectedPaise: number; reference: string; note?: string },
+  ) =>
+    request<{ payout: ReporterPayout }>("/earnings/payouts", {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  updatePayoutSettings: (
+    token: string,
+    body: {
+      storyRupees?: number;
+      viewsBonusRupees?: number;
+      minPayoutRupees?: number;
+      viewsBonusThreshold?: number;
+    },
+  ) =>
+    request<{ settings: PayoutSettings }>("/earnings/settings", {
+      method: "PUT",
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    }),
+
+  localWeather: (
+    district: string,
+    state?: string,
+    near?: { village?: string; mandal?: string },
+  ) => {
+    const params = new URLSearchParams({ district });
+    if (state) params.set("state", state);
+    if (near?.village) params.set("village", near.village);
+    if (near?.mandal) params.set("mandal", near.mandal);
+    return request<{ weather: LocalWeather }>(`/local/weather?${params}`);
+  },
+
+  localMandi: (district: string, state?: string) => {
+    const params = new URLSearchParams({ district });
+    if (state) params.set("state", state);
+    return request<{ configured: boolean; scope: "district" | "state"; records: MandiPrice[] }>(
+      `/local/mandi?${params}`,
+    );
+  },
 
   alerts: (
     token: string | null | undefined,
@@ -1319,6 +1612,7 @@ export const api = {
         authorName: string;
         authorPhone: string;
         latestReason?: string | null;
+        autoFlag?: string | null;
       }>;
       nextCursor?: string | null;
       hasMore?: boolean;

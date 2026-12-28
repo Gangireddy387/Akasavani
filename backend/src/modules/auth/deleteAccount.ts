@@ -1,13 +1,11 @@
 import fs from "fs/promises";
 import path from "path";
-import { fileURLToPath } from "url";
 import { query } from "../../shared/database/postgres.js";
+import { removeUploads } from "../../shared/media/removeUploads.js";
 import { closeDirectChatsForUser } from "../chat/abandonedChats.js";
 import { rememberRemovedAccount } from "./removedAccounts.js";
 import { revokeAllRefreshTokensForUser } from "../../shared/auth/refreshTokens.js";
 import { getIdPhotoFile, pressIdDir } from "../press/press.service.js";
-
-const uploadsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../data/uploads");
 
 const MEDIA_QUERIES = [
   `SELECT avatar AS url FROM users WHERE id = $1`,
@@ -98,7 +96,7 @@ export async function deleteUserAccount(userId: string) {
   const deleted = await query(`DELETE FROM users WHERE id = $1`, [userId]);
   if (!deleted.rowCount) return false;
 
-  await Promise.all(uploads.map((name) => removeQuietly(path.join(uploadsDir, name))));
+  await removeUploads(uploads);
   if (pressPhoto) {
     await removeQuietly(path.join(pressIdDir, path.basename(pressPhoto)));
   }

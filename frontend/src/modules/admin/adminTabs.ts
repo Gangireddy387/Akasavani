@@ -103,6 +103,19 @@ export const ADMIN_TABS: {
     subtitleKey: "auditDeskHint",
   },
   {
+    id: "payouts",
+    labelKey: "adminPayouts",
+    titleKey: "adminPayouts",
+    subtitleKey: "payoutsDeskHint",
+  },
+  {
+    id: "ads",
+    labelKey: "adminAds",
+    titleKey: "adminAds",
+    subtitleKey: "adsDeskHint",
+    superAdminOnly: true,
+  },
+  {
     id: "insights",
     labelKey: "adminInsights",
     titleKey: "adminInsights",
@@ -126,6 +139,8 @@ export function readAdminTab(): AdminTab {
     h === "members" ||
     h === "team" ||
     h === "audit" ||
+    h === "payouts" ||
+    h === "ads" ||
     h === "insights" ||
     h === "jobs"
   ) {

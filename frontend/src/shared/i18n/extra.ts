@@ -86,7 +86,7 @@ export const extra = {
     backToLogin: "Back to login",
     landingTitle: "Local news. Whole India.",
     landingBody:
-      "Hyperlocal feed, circles, civic reports, jobs, and events — in English, Telugu, and Hindi. Built for every district, not one region alone.",
+      "Hyperlocal feed, circles, civic reports, jobs, and events — in 7 Indian languages. Built for every district, not one region alone.",
     landingFeedTitle: "Hyperlocal feed",
     landingFeedBody: "Village → mandal → district news, live, and trusted local reports.",
     landingCirclesTitle: "Circles & community",

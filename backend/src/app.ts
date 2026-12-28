@@ -2,8 +2,6 @@ import compression from "compression";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import path from "path";
-import { fileURLToPath } from "url";
 import { ZodError } from "zod";
 import { env } from "./config/env.js";
 import { registerModules } from "./modules/index.js";
@@ -11,10 +9,8 @@ import { logger, requestContextMiddleware } from "./shared/logging/logger.js";
 import { captureException } from "./shared/logging/sentry.js";
 import { apiRateLimit } from "./shared/middleware/rateLimit.js";
 import { uploadGuard } from "./shared/middleware/uploadGuard.js";
+import { serveUploads } from "./shared/media/serveUploads.js";
 import { signJsonMediaPayload } from "./shared/security/signJsonMedia.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const uploadsPath = path.resolve(__dirname, "../data/uploads");
 
 export function createApp() {
   const app = express();
@@ -22,6 +18,9 @@ export function createApp() {
   app.disable("x-powered-by");
   if (env.trustProxy > 0) {
     app.set("trust proxy", env.trustProxy);
+  } else if (!env.isProd) {
+    // The Next.js dev server proxies /api from localhost with X-Forwarded-For.
+    app.set("trust proxy", "loopback");
   }
   app.use(requestContextMiddleware);
   app.use(
@@ -73,21 +72,8 @@ export function createApp() {
     next();
   });
 
-  app.use(
-    "/uploads",
-    uploadGuard,
-    express.static(uploadsPath, {
-      fallthrough: false,
-      // Long cache for CDN origin-pull / browsers (filenames are content-unique)
-      maxAge: env.isProd || env.cdnBaseUrl ? "7d" : 0,
-      setHeaders(res) {
-        res.setHeader("Cache-Control", "public, max-age=604800, immutable");
-        if (env.cdnBaseUrl) {
-          res.setHeader("Access-Control-Allow-Origin", "*");
-        }
-      },
-    }),
-  );
+  // Filenames are content-unique, so CDN origin-pull and browsers can cache forever.
+  app.get("/uploads/*", uploadGuard, serveUploads);
 
   registerModules(app);
 

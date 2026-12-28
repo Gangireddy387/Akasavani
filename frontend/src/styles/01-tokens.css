@@ -59,7 +59,8 @@ html[data-appearance="coastal"] {
   --mist: var(--surface-variant);
   --line: var(--outline);
 
-  --font-indic: var(--font-telugu), var(--font-devanagari);
+  --font-indic: var(--font-telugu), var(--font-devanagari), var(--font-tamil), var(--font-kannada),
+    var(--font-bengali);
   --font-display: var(--font-fraunces), var(--font-indic), Georgia, serif;
   --font-body: var(--font-jakarta), var(--font-indic), "Segoe UI", system-ui, sans-serif;
 

@@ -8,6 +8,10 @@ const BRANDS: Record<Locale, string> = {
   en: dict.en.brand,
   te: dict.te.brand,
   hi: dict.hi.brand,
+  ta: "ஆகாசவாணி",
+  kn: "ಆಕಾಶವಾಣಿ",
+  mr: "आकाशवाणी",
+  bn: "আকাশবাণী",
 };
 
 /** Brand mark + localized wordmark for the active language. */

@@ -2,6 +2,7 @@ import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { nanoid } from "nanoid";
 import { z } from "zod";
+import { LOCALES } from "../../shared/types/models.js";
 import { writeAuditEvent } from "../../shared/audit/writeAuditEvent.js";
 import { query } from "../../shared/database/postgres.js";
 import { mapCivic, mapJob, mapLiveSession, mapUser } from "../../shared/database/mappers.js";
@@ -429,7 +430,7 @@ const createReporterSchema = z.object({
   district: z.string().min(2).max(80).optional(),
   mandal: z.string().max(80).optional().default(""),
   village: z.string().max(80).optional().default(""),
-  language: z.enum(["en", "te", "hi"]).optional().default("en"),
+  language: z.enum(LOCALES).optional().default("en"),
   role: z.enum(ASSIGNABLE_ROLES).optional().default("reporter"),
 });
 
@@ -513,6 +514,9 @@ const roleSchema = z.object({
   role: z.enum(["citizen", "reporter", "admin", "politician"]),
 });
 
+/** Posts the filter held (and nobody has restored) sort above everything user-reported. */
+const REPORT_RANK = `(COALESCE(p.report_count, 0) + CASE WHEN p.auto_flag IS NOT NULL THEN 100000 ELSE 0 END)`;
+
 router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
   const actor = await requireManager(req, res);
   if (!actor) return;
@@ -529,9 +533,9 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
   ) {
     params.push(cursor.c, cursor.t, cursor.i);
     cursorSql = ` AND (
-      COALESCE(p.report_count, 0) < $1
-      OR (COALESCE(p.report_count, 0) = $1 AND p.created_at < $2::timestamptz)
-      OR (COALESCE(p.report_count, 0) = $1 AND p.created_at = $2::timestamptz AND p.id < $3)
+      ${REPORT_RANK} < $1
+      OR (${REPORT_RANK} = $1 AND p.created_at < $2::timestamptz)
+      OR (${REPORT_RANK} = $1 AND p.created_at = $2::timestamptz AND p.id < $3)
     )`;
   }
   const scoped = scopeSql(actor, "p.district", params);
@@ -544,6 +548,8 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
        p.media_url,
        p.district,
        p.report_count,
+       p.auto_flag,
+       ${REPORT_RANK} AS report_rank,
        p.hidden,
        p.created_at AS post_created_at,
        u.name AS author_name,
@@ -559,10 +565,10 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
        ) AS latest_reason
      FROM posts p
      JOIN users u ON u.id = p.author_id
-     WHERE (p.report_count > 0 OR EXISTS (
+     WHERE (p.report_count > 0 OR p.auto_flag IS NOT NULL OR EXISTS (
        SELECT 1 FROM post_reports pr WHERE pr.post_id = p.id
      ))${cursorSql}${scoped}
-     ORDER BY COALESCE(p.report_count, 0) DESC, p.created_at DESC, p.id DESC
+     ORDER BY ${REPORT_RANK} DESC, p.created_at DESC, p.id DESC
      LIMIT $${params.length}`,
     params,
   );
@@ -575,6 +581,8 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
     mediaUrl: r.media_url ? String(r.media_url) : null,
     district: String(r.district),
     reportCount: Number(r.report_count || r.reports || 0),
+    rank: Number(r.report_rank || 0),
+    autoFlag: r.auto_flag ? String(r.auto_flag) : null,
     hidden: Boolean(r.hidden),
     createdAt: new Date(String(r.post_created_at)).toISOString(),
     authorName: String(r.author_name),
@@ -582,12 +590,12 @@ router.get("/reports", requireAuth, async (req: AuthRequest, res) => {
     latestReason: r.latest_reason ? String(r.latest_reason) : null,
   }));
   const page = pageOpaqueResult(mapped, limit, (row) => ({
-    c: row.reportCount,
+    c: row.rank,
     t: row.createdAt,
     i: row.id,
   }));
   res.json({
-    reports: page.items.map(({ id: _id, ...report }) => report),
+    reports: page.items.map(({ id: _id, rank: _rank, ...report }) => report),
     nextCursor: page.nextCursor,
     hasMore: page.hasMore,
   });

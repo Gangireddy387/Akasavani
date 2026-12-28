@@ -2,12 +2,7 @@
 
 import type { Locale } from "@/shared/types/models";
 import { t } from "@/shared/i18n/translations";
-
-const OPTIONS: { code: Locale; short: string; label: string }[] = [
-  { code: "en", short: "EN", label: "English" },
-  { code: "te", short: "తె", label: "తెలుగు" },
-  { code: "hi", short: "हि", label: "हिन्दी" },
-];
+import { LOCALE_OPTIONS } from "@/shared/i18n/locales";
 
 export function LanguageSwitch({
   locale,
@@ -24,13 +19,14 @@ export function LanguageSwitch({
       role="radiogroup"
       aria-label={t(locale, "language")}
     >
-      {OPTIONS.map((opt) => (
+      {LOCALE_OPTIONS.map((opt) => (
         <button
           key={opt.code}
           type="button"
           role="radio"
           aria-checked={locale === opt.code}
           aria-label={opt.label}
+          title={opt.label}
           className={`lang-switch-btn ${locale === opt.code ? "is-on" : ""}`}
           onClick={() => onChange(opt.code)}
         >

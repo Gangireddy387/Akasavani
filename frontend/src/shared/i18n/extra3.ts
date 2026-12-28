@@ -65,5 +65,14 @@ export const extra3 = {
 
     privacyAnalytics:
       "Usage analytics: we record which screens are opened and actions such as sign-ups, posts and shares, with a random browser ID, your district and the platform (web or Android). This stays on our own servers, is never sold, and is only used to improve Akasavani. On the Android app, a notification token is sent through Firebase Cloud Messaging so we can deliver alerts; signing out removes it.",
+
+    dataSaver: "Data saver",
+    dataSaverHint:
+      "Loads smaller photos and doesn't preload videos. Tap a photo to see it in full quality.",
+    dataSaverAuto: "Auto",
+    dataSaverOn: "On",
+    dataSaverOff: "Off",
+    dataSaverAutoHint: "Auto turns on for 2G/3G or when your phone's data saver is on.",
+    dataSaverActiveNow: "Data saver is on now.",
   },
 };

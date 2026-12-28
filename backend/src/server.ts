@@ -95,4 +95,13 @@ server.listen(env.port, "0.0.0.0", () => {
   void import("./shared/notifications/districtDigest.js").then(({ startDistrictDigestScheduler }) => {
     startDistrictDigestScheduler();
   });
+  console.log(
+    `Media storage: ${env.s3.configured ? `S3 bucket ${env.s3.bucket} → ${env.s3.publicBaseUrl}` : "local disk (set S3_* to use object storage)"}`,
+  );
+  void import("./shared/media/videoPipeline.js").then(({ resumePendingTranscodes }) =>
+    resumePendingTranscodes(),
+  );
+  void import("./modules/earnings/earnings.service.js").then(({ startViewBonusSweep }) =>
+    startViewBonusSweep(),
+  );
 });

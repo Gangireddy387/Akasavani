@@ -30,6 +30,8 @@ const LISTS: { titleKey: DictKey; items: Item[] }[] = [
       { id: "events", glyph: "events" },
       { id: "circles", glyph: "circles" },
       { id: "audit", glyph: "audit" },
+      { id: "payouts", glyph: "payouts" },
+      { id: "ads", glyph: "ads" },
       { id: "insights", glyph: "insights" },
     ],
   },
