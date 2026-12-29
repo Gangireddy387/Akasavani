@@ -2,6 +2,8 @@ import { Button, Card, Chip, EmptyState, MediaGallery, Panel } from "@/shared/co
 import { t, tf } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import type { PendingJob } from "../types";
+import { LinkedText } from "@/shared/components/LinkedText";
+import { LinkActions } from "@/shared/components/LinkActions";
 
 type Props = {
   locale: Locale;
@@ -62,11 +64,11 @@ export function AdminJobsTab({
                     {job.company}
                     {job.salary ? ` · ${job.salary}` : ""} · {job.location.district}
                   </p>
-                  <p className="meta !mt-0">
-                    {job.posterName || t(locale, "userFallback")}
-                    {job.posterPhone ? ` · ${job.posterPhone}` : ""}
-                  </p>
-                  <p className="body-text line-clamp-3">{job.description}</p>
+                  <p className="meta !mt-0">{job.posterName || t(locale, "userFallback")}</p>
+                  {job.posterPhone ? (
+                    <LinkActions locale={locale} value={job.posterPhone} kind="phone" />
+                  ) : null}
+                  <LinkedText className="body-text line-clamp-3" text={job.description} />
                   <div className="admin-report-actions mt-auto pt-2">
                     <Button
                       type="button"

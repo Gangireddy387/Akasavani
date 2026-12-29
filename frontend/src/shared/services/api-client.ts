@@ -196,13 +196,24 @@ export type AnalyticsSummary = {
     signupStarted: number;
     registered: number;
     approved: number;
+    accountsRegistered?: number;
+    accountsApproved?: number;
     pendingNow: number;
     avgApprovalMinutes: number | null;
   };
   retention: { d1: RetentionPoint; d7: RetentionPoint; d30: RetentionPoint };
+  visitors?: number;
+  events?: number;
+  districtVisitors?: number;
   platforms: Array<{ platform: string; visitors: number }>;
   topEvents: Array<{ name: string; count: number }>;
   districts: Array<{ district: string; visitors: number }>;
+  shares?: {
+    clicks: number;
+    visits: number;
+    clickPeople: number;
+    visitPeople: number;
+  };
 };
 
 export const REFRESH_TOKEN_STORAGE_KEY = "akasavani_refresh";

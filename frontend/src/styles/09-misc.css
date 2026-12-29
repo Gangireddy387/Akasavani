@@ -318,7 +318,7 @@ html[data-scheme="dark"] .admin-person-badges .admin-trust-pill.is-verified {
 
 .admin-person-contact li {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.55rem;
   min-width: 0;
 }
@@ -1212,6 +1212,86 @@ html[data-scheme="dark"] .app-header-live.is-live {
   border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
   color: var(--primary);
   background: transparent;
+}
+
+.share-landing .link-actions {
+  margin-top: 0.9rem;
+}
+
+.linked-text-url {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.12em;
+  word-break: break-word;
+}
+
+.link-actions {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.link-actions-value {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.link-actions-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.link-actions-btn {
+  min-height: 2rem;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, var(--outline));
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: var(--fs-xs);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.link-actions-btn.is-open {
+  background: color-mix(in srgb, var(--primary-container) 70%, var(--surface));
+}
+
+.share-link-panel {
+  width: min(24rem, 100%);
+}
+
+.share-link-item {
+  margin: 0.7rem 0 0;
+  font-weight: 750;
+}
+
+.share-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.admin-person-contact .link-actions {
+  margin-top: 0;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-people-table .link-actions {
+  margin-top: 0.2rem;
+}
+
+.admin-people-table .admin-person-id .link-actions {
+  margin-top: 0.15rem;
 }
 
 /* --- Local services hub --- */

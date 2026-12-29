@@ -13,7 +13,6 @@ import { getDeviceLocation } from "@/shared/utils/geolocation";
 import { canManageReporters } from "@/shared/utils/roles";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
 import { promptSignIn } from "@/shared/guest/signInPrompt";
-import { track } from "@/shared/analytics/analytics";
 import { submitErrorMessage } from "@/shared/moderation/moderationError";
 import {
   Banner,
@@ -39,6 +38,7 @@ import { localVoiceChip, trustBadgeLabel } from "@/shared/utils/trustBadge";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { useDataSaver } from "@/shared/media/dataSaver";
 import { ReadAloudButton } from "@/shared/voice/ReadAloudButton";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 const TYPE_TONE: Record<string, string> = {
   news: "var(--tone-news)",
@@ -397,7 +397,6 @@ function PostCardView({
   }
 
   async function sharePost() {
-    track("share_click", { module: "post", district: post.location.district || null });
     const result = await shareAkasavaniItem({
       module: "post",
       id: post.id,
@@ -407,6 +406,7 @@ function PostCardView({
       mandal: post.location.mandal,
       place: place || post.location.district,
     });
+    if (result === "sheet") return;
     if (result === "shared" || result === "whatsapp") setStatus(t(locale, "sharedOnWhatsApp"));
     else if (result === "copied") setStatus(t(locale, "copiedDistrictLink"));
     else if (result === "unavailable") setStatus(t(locale, "shareUnavailable"));
@@ -1176,7 +1176,7 @@ function PostCardView({
       <h3 className="card-title mt-2.5">
         {post.title}
       </h3>
-      <p className="body-text !mt-2 whitespace-pre-wrap">{post.body}</p>
+      <LinkedText className="body-text !mt-2 whitespace-pre-wrap" text={post.body} />
       {audioSrc && <audio className="post-voice-note mt-3" src={audioSrc} controls preload="none" />}
       <ReadAloudButton text={readAloudText} languageHint={post.language} locale={locale} className="mt-2" />
       {videoSrc && (

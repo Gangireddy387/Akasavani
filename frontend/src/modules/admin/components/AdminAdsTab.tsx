@@ -9,6 +9,8 @@ import type { Locale } from "@/shared/types/models";
 import { formatRupees } from "@/shared/utils/upi";
 import { AD_STATUS, adDate, adDisplayStatus } from "@/shared/ads/adStatus";
 import { SponsoredCard } from "@/shared/ads/SponsoredCard";
+import { adCtaHref } from "@/shared/ads/sponsored";
+import { LinkActions } from "@/shared/components/LinkActions";
 
 type Filter = "review" | "running" | "ended";
 
@@ -182,6 +184,15 @@ export function AdminAdsTab({ locale, token }: { locale: Locale; token: string }
               <li key={ad.id} className="ads-admin-card">
                 <SponsoredCard ad={ad} locale={locale} preview />
                 <div className="ads-admin-side">
+                  {ad.ctaValue && ad.ctaKind !== "none" ? (
+                    <LinkActions
+                      locale={locale}
+                      value={ad.ctaValue}
+                      href={adCtaHref(ad) || ad.ctaValue}
+                      kind={ad.ctaKind === "whatsapp" ? "whatsapp" : ad.ctaKind === "call" ? "phone" : "url"}
+                      label={ad.ctaKind === "link" ? ad.ctaValue : undefined}
+                    />
+                  ) : null}
                   <div className="ads-admin-meta">
                     <span className="meta">
                       {ad.advertiserName || "—"} · {ad.district}

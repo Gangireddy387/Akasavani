@@ -23,6 +23,7 @@ export const CLIENT_EVENTS = [
   "signin_prompt",
   "signup_started",
   "share_click",
+  "share_visit",
   "push_permission",
   "push_opened",
   "app_link_opened",
@@ -106,7 +107,7 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
   }
   const days = Math.min(90, Math.max(1, Math.floor(Number(req.query.days) || 30)));
 
-  const [active, daily, funnel, retention, platforms, topEvents, districts] = await Promise.all([
+  const [active, daily, funnel, retention, platforms, topEvents, districts, shares, totals] = await Promise.all([
     query(
       `SELECT
          COUNT(DISTINCT ${ACTOR}) FILTER (WHERE created_at >= NOW() - INTERVAL '1 day')::int AS dau,
@@ -144,19 +145,71 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
     ),
     query(
       `WITH ev AS (
-         SELECT * FROM analytics_events WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')
+         SELECT * FROM analytics_events
+         WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')
+       ),
+       entered AS (
+         SELECT DISTINCT anon_id
+         FROM ev
+         WHERE platform <> 'server'
+           AND anon_id IS NOT NULL
+           AND user_id IS NULL
+           AND (
+             name = 'app_open'
+             OR (name = 'page_view' AND (path = '/' OR path LIKE '/app%' OR path = '/share'))
+           )
+       ),
+       guest AS (
+         SELECT DISTINCT e.anon_id
+         FROM ev e
+         JOIN entered n ON n.anon_id = e.anon_id
+         WHERE e.name = 'page_view' AND e.user_id IS NULL AND e.path LIKE '/app%'
+       ),
+       signup AS (
+         SELECT DISTINCT e.anon_id
+         FROM ev e
+         JOIN guest g ON g.anon_id = e.anon_id
+         WHERE e.name = 'signup_started'
+       ),
+       linked AS (
+         SELECT DISTINCT anon_id, user_id
+         FROM analytics_events
+         WHERE anon_id IS NOT NULL AND user_id IS NOT NULL
+       ),
+       registered AS (
+         SELECT DISTINCT u.id
+         FROM signup s
+         JOIN linked l ON l.anon_id = s.anon_id
+         JOIN users u ON u.id = l.user_id
+         WHERE u.created_at >= NOW() - ($1::int * INTERVAL '1 day')
+           AND u.role <> 'super_admin'
+         UNION
+         SELECT DISTINCT e.user_id
+         FROM ev e
+         JOIN signup s ON s.anon_id = e.anon_id
+         JOIN users u ON u.id = e.user_id
+         WHERE e.name = 'account_registered'
+           AND e.user_id IS NOT NULL
+           AND u.created_at >= NOW() - ($1::int * INTERVAL '1 day')
+           AND u.role <> 'super_admin'
+       ),
+       approved AS (
+         SELECT r.id
+         FROM registered r
+         JOIN users u ON u.id = r.id
+         WHERE COALESCE(u.account_status, 'approved') = 'approved'
        )
        SELECT
-         (SELECT COUNT(DISTINCT anon_id) FROM ev
-           WHERE name = 'page_view' AND path = '/')::int AS landing,
-         (SELECT COUNT(DISTINCT anon_id) FROM ev
-           WHERE name = 'page_view' AND user_id IS NULL AND path LIKE '/app%')::int AS guest_browse,
-         (SELECT COUNT(DISTINCT anon_id) FROM ev WHERE name = 'signup_started')::int AS signup_started,
+         (SELECT COUNT(*) FROM entered)::int AS landing,
+         (SELECT COUNT(*) FROM guest)::int AS guest_browse,
+         (SELECT COUNT(*) FROM signup)::int AS signup_started,
+         (SELECT COUNT(*) FROM registered)::int AS registered,
+         (SELECT COUNT(*) FROM approved)::int AS approved,
          (SELECT COUNT(*) FROM users
-           WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') AND role <> 'super_admin')::int AS registered,
+           WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') AND role <> 'super_admin')::int AS accounts_registered,
          (SELECT COUNT(*) FROM users
            WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') AND role <> 'super_admin'
-             AND COALESCE(account_status, 'approved') = 'approved')::int AS approved,
+             AND COALESCE(account_status, 'approved') = 'approved')::int AS accounts_approved,
          (SELECT COUNT(*) FROM users WHERE account_status = 'pending')::int AS pending_now,
          (SELECT ROUND(AVG((props->>'waitMinutes')::numeric))::int FROM ev
            WHERE name = 'account_approved' AND props ? 'waitMinutes') AS avg_approval_minutes`,
@@ -172,23 +225,63 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
        SELECT
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '1 day')::int AS d1_eligible,
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '1 day' AND EXISTS (
-           SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.platform <> 'server'
-             AND e.created_at >= c.created_at + INTERVAL '1 day'))::int AS d1_returned,
+           SELECT 1 FROM analytics_events e
+           WHERE e.platform <> 'server'
+             AND e.created_at >= c.created_at + INTERVAL '1 day'
+             AND (
+               e.user_id = c.id
+               OR e.anon_id IN (
+                 SELECT x.anon_id FROM analytics_events x
+                 WHERE x.user_id = c.id AND x.anon_id IS NOT NULL
+               )
+             )))::int AS d1_returned,
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '7 days')::int AS d7_eligible,
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '7 days' AND EXISTS (
-           SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.platform <> 'server'
-             AND e.created_at >= c.created_at + INTERVAL '7 days'))::int AS d7_returned,
+           SELECT 1 FROM analytics_events e
+           WHERE e.platform <> 'server'
+             AND e.created_at >= c.created_at + INTERVAL '7 days'
+             AND (
+               e.user_id = c.id
+               OR e.anon_id IN (
+                 SELECT x.anon_id FROM analytics_events x
+                 WHERE x.user_id = c.id AND x.anon_id IS NOT NULL
+               )
+             )))::int AS d7_returned,
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '30 days')::int AS d30_eligible,
          COUNT(*) FILTER (WHERE c.created_at <= NOW() - INTERVAL '30 days' AND EXISTS (
-           SELECT 1 FROM analytics_events e WHERE e.user_id = c.id AND e.platform <> 'server'
-             AND e.created_at >= c.created_at + INTERVAL '30 days'))::int AS d30_returned
+           SELECT 1 FROM analytics_events e
+           WHERE e.platform <> 'server'
+             AND e.created_at >= c.created_at + INTERVAL '30 days'
+             AND (
+               e.user_id = c.id
+               OR e.anon_id IN (
+                 SELECT x.anon_id FROM analytics_events x
+                 WHERE x.user_id = c.id AND x.anon_id IS NOT NULL
+               )
+             )))::int AS d30_returned
        FROM cohort c`,
     ),
     query(
-      `SELECT platform, COUNT(DISTINCT ${ACTOR})::int AS visitors
-       FROM analytics_events
-       WHERE platform <> 'server' AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
-       GROUP BY platform ORDER BY visitors DESC`,
+      `WITH acts AS (
+         SELECT ${ACTOR} AS actor,
+                platform,
+                COUNT(*)::int AS n,
+                MAX(created_at) AS last_at
+         FROM analytics_events
+         WHERE platform <> 'server'
+           AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
+           AND ${ACTOR} IS NOT NULL
+         GROUP BY 1, 2
+       ),
+       picked AS (
+         SELECT DISTINCT ON (actor) actor, platform
+         FROM acts
+         ORDER BY actor, n DESC, last_at DESC, platform
+       )
+       SELECT platform, COUNT(*)::int AS visitors
+       FROM picked
+       GROUP BY platform
+       ORDER BY visitors DESC`,
       [days],
     ),
     query(
@@ -199,11 +292,49 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
       [days],
     ),
     query(
-      `SELECT district, COUNT(DISTINCT ${ACTOR})::int AS visitors
+      `WITH acts AS (
+         SELECT ${ACTOR} AS actor,
+                btrim(district) AS district,
+                COUNT(*)::int AS n,
+                MAX(created_at) AS last_at
+         FROM analytics_events
+         WHERE platform <> 'server'
+           AND district IS NOT NULL AND btrim(district) <> ''
+           AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
+           AND ${ACTOR} IS NOT NULL
+         GROUP BY 1, 2
+       ),
+       picked AS (
+         SELECT DISTINCT ON (actor) actor, district
+         FROM acts
+         ORDER BY actor, n DESC, last_at DESC, district
+       )
+       SELECT district, COUNT(*)::int AS visitors
+       FROM picked
+       GROUP BY district
+       ORDER BY visitors DESC
+       LIMIT 10`,
+      [days],
+    ),
+    query(
+      `SELECT
+         COUNT(*) FILTER (WHERE name = 'share_click')::int AS clicks,
+         COUNT(*) FILTER (WHERE name = 'page_view' AND path = '/share')::int AS visits,
+         COUNT(DISTINCT ${ACTOR}) FILTER (WHERE name = 'share_click')::int AS click_people,
+         COUNT(DISTINCT ${ACTOR}) FILTER (WHERE name = 'page_view' AND path = '/share')::int AS visit_people
        FROM analytics_events
-       WHERE platform <> 'server' AND district IS NOT NULL AND btrim(district) <> ''
-         AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
-       GROUP BY district ORDER BY visitors DESC LIMIT 10`,
+       WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
+      [days],
+    ),
+    query(
+      `SELECT
+         COUNT(DISTINCT ${ACTOR}) FILTER (WHERE platform <> 'server')::int AS visitors,
+         COUNT(*)::int AS events,
+         COUNT(DISTINCT ${ACTOR}) FILTER (
+           WHERE platform <> 'server' AND district IS NOT NULL AND btrim(district) <> ''
+         )::int AS district_visitors
+       FROM analytics_events
+       WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day')`,
       [days],
     ),
   ]);
@@ -213,6 +344,7 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
   const r = retention.rows[0] || {};
   const rate = (returned: number, eligible: number) =>
     eligible > 0 ? Math.round((returned / eligible) * 1000) / 10 : null;
+  const t = totals.rows[0] || {};
 
   res.json({
     days,
@@ -231,6 +363,8 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
       signupStarted: f.signup_started ?? 0,
       registered: f.registered ?? 0,
       approved: f.approved ?? 0,
+      accountsRegistered: f.accounts_registered ?? 0,
+      accountsApproved: f.accounts_approved ?? 0,
       pendingNow: f.pending_now ?? 0,
       avgApprovalMinutes: f.avg_approval_minutes ?? null,
     },
@@ -251,9 +385,18 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
         rate: rate(r.d30_returned ?? 0, r.d30_eligible ?? 0),
       },
     },
+    visitors: t.visitors ?? 0,
+    events: t.events ?? 0,
+    districtVisitors: t.district_visitors ?? 0,
     platforms: platforms.rows,
     topEvents: topEvents.rows,
     districts: districts.rows,
+    shares: {
+      clicks: shares.rows[0]?.clicks ?? 0,
+      visits: shares.rows[0]?.visits ?? 0,
+      clickPeople: shares.rows[0]?.click_people ?? 0,
+      visitPeople: shares.rows[0]?.visit_people ?? 0,
+    },
   });
 });
 

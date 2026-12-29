@@ -15,6 +15,7 @@ import { SentryRegister } from "@/shared/observability/SentryRegister";
 import { PwaRegister } from "@/shared/pwa/PwaRegister";
 import { AnalyticsRegister } from "@/shared/analytics/AnalyticsRegister";
 import { NativeBridge } from "@/shared/native/NativeBridge";
+import { ShareLinkHost } from "@/shared/components/ShareLinkHost";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -87,6 +88,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <SentryRegister />
               <AnalyticsRegister />
               <NativeBridge />
+              <ShareLinkHost />
               {children}
             </RealtimeProvider>
           </AuthProvider>

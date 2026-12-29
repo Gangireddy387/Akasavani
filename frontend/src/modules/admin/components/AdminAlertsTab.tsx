@@ -1,6 +1,7 @@
 import { Button, Card, Chip, EmptyState, Panel } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 export type AdminAlert = {
   id: string;
@@ -68,7 +69,7 @@ export function AdminAlertsTab({ locale, alerts, busyId, onHidden, onDelete, onR
                 ) : null}
               </div>
               <h3 className="card-title mt-2">{alert.title}</h3>
-              <p className="body-text line-clamp-3">{alert.body}</p>
+              <LinkedText className="body-text line-clamp-3" text={alert.body} />
               <p className="meta">
                 {alert.authorName || t(locale, "desk")}
                 {alert.location.district ? ` · ${alert.location.district}` : ""}

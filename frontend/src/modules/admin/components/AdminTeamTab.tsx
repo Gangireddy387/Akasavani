@@ -3,6 +3,7 @@ import { Button, EmptyState, Panel, SearchField, Select, TextField } from "@/sha
 import { t, tf } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import { roleLabel } from "@/shared/utils/roles";
+import { LinkActions } from "@/shared/components/LinkActions";
 import type { User } from "../types";
 import {
   AdminUserProfile,
@@ -155,7 +156,11 @@ export function AdminTeamTab({
           <path d={CONTACT_ICONS[kind]} />
         </svg>
         <span className="chat-visually-hidden">{t(locale, kind)}: </span>
-        <span>{value || `${t(locale, kind)}: ${t(locale, "teamMissing")}`}</span>
+        {value ? (
+          <LinkActions locale={locale} value={value} kind={kind === "phone" ? "phone" : "email"} />
+        ) : (
+          <span>{`${t(locale, kind)}: ${t(locale, "teamMissing")}`}</span>
+        )}
       </li>
     );
   }
@@ -327,12 +332,22 @@ export function AdminTeamTab({
                           <PersonAvatar user={u} />
                           <div className="min-w-0">
                             <strong>{u.name}</strong>
-                            <span>{u.email}</span>
+                            {u.email ? (
+                              <LinkActions locale={locale} value={u.email} kind="email" />
+                            ) : (
+                              <span>{missing}</span>
+                            )}
                             {requestNote(u)}
                           </div>
                         </div>
                       </td>
-                      <td>{u.phone || missing}</td>
+                      <td>
+                        {u.phone ? (
+                          <LinkActions locale={locale} value={u.phone} kind="phone" />
+                        ) : (
+                          missing
+                        )}
+                      </td>
                       <td>{placeOf(u) || missing}</td>
                       <td>
                         <PersonBadges user={u} locale={locale} />

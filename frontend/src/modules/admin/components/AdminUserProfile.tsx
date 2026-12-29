@@ -7,6 +7,7 @@ import { api } from "@/shared/services/api-client";
 import type { Locale } from "@/shared/types/models";
 import { resolveMediaUrl } from "@/shared/utils/mediaUrl";
 import { roleLabel } from "@/shared/utils/roles";
+import { LinkActions } from "@/shared/components/LinkActions";
 import type { User } from "../types";
 
 
@@ -212,8 +213,8 @@ export function AdminUserProfile({
 
   const rows: [string, ReactNode][] = [
     ...(user.avatar ? [] : [[t(locale, "photo"), missing] as [string, ReactNode]]),
-    [t(locale, "phone"), user.phone ? <a href={`tel:${user.phone}`}>{user.phone}</a> : missing],
-    [t(locale, "email"), user.email ? <a href={`mailto:${user.email}`}>{user.email}</a> : missing],
+    [t(locale, "phone"), user.phone ? <LinkActions locale={locale} value={user.phone} kind="phone" /> : missing],
+    [t(locale, "email"), user.email ? <LinkActions locale={locale} value={user.email} kind="email" /> : missing],
     [t(locale, "about"), user.bio || missing],
     [t(locale, "village"), user.location.village || missing],
     [t(locale, "mandal"), user.location.mandal || missing],

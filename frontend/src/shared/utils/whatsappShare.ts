@@ -1,6 +1,7 @@
 import { isLocale } from "@/shared/i18n/locales";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { track } from "@/shared/analytics/analytics";
 
 export type ShareModule =
   | "post"
@@ -9,6 +10,15 @@ export type ShareModule =
   | "alert"
   | "classified"
   | "civic";
+
+export type ShareLinkDetail = {
+  title: string;
+  text: string;
+  url: string;
+  module: ShareModule;
+};
+
+export const SHARE_LINK_EVENT = "akasavani-share-link";
 
 const MODULE_PATH: Record<ShareModule, string> = {
   post: "/app",
@@ -35,7 +45,7 @@ function shareLocale(): Locale {
 }
 
 /** Build a WhatsApp share URL (works on mobile + desktop wa.me). */
-function whatsappShareUrl(text: string) {
+export function whatsappShareUrl(text: string) {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -68,7 +78,7 @@ export function districtBrandLine(
  * Public share landing URL (WhatsApp-friendly) with district branding params.
  * Opens `/share` which deep-links into the app module.
  */
-function buildDistrictDeepLink(opts: {
+export function buildDistrictDeepLink(opts: {
   module: ShareModule;
   id: string;
   district?: string | null;
@@ -130,7 +140,7 @@ function buildListingShareText(opts: {
   return lines.join("\n").trim();
 }
 
-/** One-shot: build branded text + deep link, then share via WhatsApp / Web Share. */
+/** One-shot: build branded text + visit link, then open the copy/open sheet. */
 export async function shareAkasavaniItem(opts: {
   module: ShareModule;
   id: string;
@@ -139,7 +149,7 @@ export async function shareAkasavaniItem(opts: {
   district?: string | null;
   mandal?: string | null;
   place?: string | null;
-}): Promise<"shared" | "whatsapp" | "copied" | "cancelled" | "unavailable"> {
+}): Promise<"shared" | "whatsapp" | "copied" | "cancelled" | "unavailable" | "sheet"> {
   const url = buildDistrictDeepLink({
     module: opts.module,
     id: opts.id,
@@ -155,11 +165,21 @@ export async function shareAkasavaniItem(opts: {
     module: opts.module,
     url,
   });
-  return shareWithWhatsApp({ title: opts.title, text, url });
+  track("share_click", { module: opts.module, district: opts.district || null });
+  const detail: ShareLinkDetail = { title: opts.title, text, url, module: opts.module };
+  if (typeof window !== "undefined") {
+    const event = new CustomEvent<ShareLinkDetail>(SHARE_LINK_EVENT, {
+      detail,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+    if (event.defaultPrevented) return "sheet";
+  }
+  return shareOnWhatsApp(detail);
 }
 
-/** Prefer Web Share, then WhatsApp, then clipboard. */
-async function shareWithWhatsApp(opts: {
+/** Send the prepared share text through the system sheet or WhatsApp. */
+export async function shareOnWhatsApp(opts: {
   title: string;
   text: string;
   url?: string;

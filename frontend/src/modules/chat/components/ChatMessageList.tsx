@@ -8,6 +8,7 @@ import { resolveMediaUrl as assetUrl } from "@/shared/utils/mediaUrl";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import type { AttachPreviewState } from "./ChatAttachmentPreview";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 function MessageActions({
   locale,
@@ -252,7 +253,7 @@ export function ChatMessageList({
                         : t(locale, "tapToOpen")}
                   </em>
                 </button>
-                {m.body ? <p>{m.body}</p> : null}
+                {m.body ? <LinkedText text={m.body} /> : null}
               </>
             ) : (
               <>
@@ -318,7 +319,7 @@ export function ChatMessageList({
                       <span>{m.attachmentName || t(locale, "openFile")}</span>
                     </button>
                   )}
-                {m.body ? <p>{m.body}</p> : null}
+                {m.body ? <LinkedText text={m.body} /> : null}
               </>
             )}
             <span className="chat-bubble-meta">

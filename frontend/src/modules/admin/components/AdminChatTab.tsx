@@ -1,6 +1,7 @@
 import { Button, Card, Chip, EmptyState, Panel } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 export type AdminChatReport = {
   id: string;
@@ -46,9 +47,13 @@ export function AdminChatTab({ locale, reports, busyId, onHide, onRefresh }: Pro
                 <Chip tone="primary">{report.reason || t(locale, "spamScam")}</Chip>
                 {report.deleted ? <Chip tone="error">{t(locale, "hidden")}</Chip> : null}
               </div>
-              <p className="body-text mt-2 line-clamp-4">
-                {report.deleted ? t(locale, "messageDeleted") : report.body || t(locale, "attachment")}
-              </p>
+              {report.deleted || !report.body ? (
+                <p className="body-text mt-2 line-clamp-4">
+                  {report.deleted ? t(locale, "messageDeleted") : t(locale, "attachment")}
+                </p>
+              ) : (
+                <LinkedText className="body-text mt-2 line-clamp-4" text={report.body} />
+              )}
               <p className="meta">
                 {report.senderName || t(locale, "memberFallback")} · {t(locale, "report")}{" "}
                 {report.reporterName || ""}

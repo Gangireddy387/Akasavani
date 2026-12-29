@@ -31,6 +31,7 @@ import {
   TextArea,
   TextField,
 } from "@/shared/components/ui";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 function eventMedia(event: { mediaUrls?: string[]; mediaUrl?: string }) {
   return event.mediaUrls?.length
@@ -60,6 +61,7 @@ async function shareListing(
     mandal: event.location.mandal,
     place: event.location.village || event.location.district,
   });
+  if (result === "sheet") return "";
   if (result === "shared" || result === "whatsapp") return t(locale, "sharedOnWhatsApp");
   if (result === "copied") return t(locale, "copiedDistrictLink");
   return "";
@@ -102,7 +104,7 @@ function EventCardBody({
           <p className="meta">{[venue, place].filter(Boolean).join(" · ")}</p>
         )}
         {description && (
-          <p className={`body-text ${expanded ? "" : "line-clamp-3"}`}>{description}</p>
+          <LinkedText className={`body-text ${expanded ? "" : "line-clamp-3"}`} text={description} />
         )}
       </div>
     </>

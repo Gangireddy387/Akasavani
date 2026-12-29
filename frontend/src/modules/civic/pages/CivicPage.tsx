@@ -28,6 +28,7 @@ import {
   TextField,
   Toast,
 } from "@/shared/components/ui";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 const categoryValues = ["roads", "water", "electricity", "sanitation", "safety", "other"] as const;
 const statusValues = ["open", "in_progress", "resolved", "closed"] as const;
@@ -96,7 +97,7 @@ function CivicCardBody({
         </div>
         <h2 className="card-title mt-2.5">{title || t(locale, "untitledReport")}</h2>
         {description && (
-          <p className={`body-text ${expanded ? "" : "line-clamp-3"}`}>{description}</p>
+          <LinkedText className={`body-text ${expanded ? "" : "line-clamp-3"}`} text={description} />
         )}
         {place && <p className="meta">{place}</p>}
         {reporterName && <p className="meta">{tf(locale, "reportedBy", { name: reporterName })}</p>}
@@ -552,7 +553,7 @@ export default function CivicPage() {
                                 ? ` · ${civicStatusLabel(locale, item.status)}`
                                 : ""}
                             </p>
-                            <p className="body-text">{item.body}</p>
+                            <LinkedText className="body-text" text={item.body} />
                             <MediaGallery
                               urls={
                                 item.mediaUrls?.length

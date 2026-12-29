@@ -1,6 +1,7 @@
 import { Button, Card, Chip, EmptyState, Panel } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 export type AdminEvent = {
   id: string;
@@ -56,7 +57,7 @@ export function AdminEventsTab({ locale, events, busyId, onHidden, onDelete, onR
                 </Chip>
               </div>
               <h3 className="card-title mt-2">{event.title}</h3>
-              <p className="body-text line-clamp-3">{event.description}</p>
+              <LinkedText className="body-text line-clamp-3" text={event.description} />
               <p className="meta">
                 {event.organizerName || t(locale, "desk")}
                 {event.venue ? ` · ${event.venue}` : ""}

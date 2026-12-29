@@ -12,6 +12,7 @@ import { canManageReporters, canPostAlerts } from "@/shared/utils/roles";
 import { useServiceBoardShareDeepLink } from "@/shared/hooks/useServiceBoard";
 import { MissingDistrictPrompt } from "@/shared/components/MissingDistrictPrompt";
 import { shareAkasavaniItem } from "@/shared/utils/whatsappShare";
+import { LinkedText } from "@/shared/components/LinkedText";
 import {
   Banner,
   Button,
@@ -350,7 +351,7 @@ export default function AlertsPage() {
               <h3>
                 {a.title}
               </h3>
-              <p>{a.body}</p>
+              <LinkedText text={a.body} />
               <p className="meta">
                 {[a.location.village, a.location.mandal, a.location.district]
                   .filter(Boolean)

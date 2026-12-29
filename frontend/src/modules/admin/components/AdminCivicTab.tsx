@@ -2,6 +2,7 @@ import { Button, Card, Chip, EmptyState, MediaGallery, Panel, Select } from "@/s
 import { t } from "@/shared/i18n/translations";
 import type { CivicReport } from "@/shared/types/models";
 import type { Locale } from "@/shared/types/models";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 type Props = {
   locale: Locale;
@@ -54,7 +55,7 @@ export function AdminCivicTab({ locale, reports, busyId, onStatus, onRefresh }: 
                   </Chip>
                 </div>
                 <h3 className="card-title mt-2">{report.title}</h3>
-                <p className="body-text line-clamp-3">{report.description}</p>
+                <LinkedText className="body-text line-clamp-3" text={report.description} />
                 <p className="meta">
                   {report.reporterName || t(locale, "resident")}
                   {report.location?.district ? ` · ${report.location.district}` : ""}

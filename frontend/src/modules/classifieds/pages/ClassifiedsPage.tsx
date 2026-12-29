@@ -29,6 +29,7 @@ import {
   TextArea,
   TextField,
 } from "@/shared/components/ui";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 type Classified = {
   id: string;
@@ -587,7 +588,7 @@ export default function ClassifiedsPage() {
                     </h3>
                     {item.price && <p className="classified-price">₹ {item.price}</p>}
                   </div>
-                  <p className="body-text line-clamp-3">{item.description}</p>
+                  <LinkedText className="body-text line-clamp-3" text={item.description} />
                   <p className="meta !mt-0">
                     {[item.location.village, item.location.mandal, item.location.district]
                       .filter(Boolean)

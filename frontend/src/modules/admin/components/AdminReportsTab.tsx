@@ -2,6 +2,7 @@ import { Badge, Button, Chip, EmptyState, MediaGallery, Panel } from "@/shared/c
 import { t, tf } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
 import { autoFlagReasons } from "@/shared/moderation/moderationError";
+import { LinkedText } from "@/shared/components/LinkedText";
 import type { ReportedPost } from "../types";
 
 export type PendingAppeal = {
@@ -47,7 +48,7 @@ export function AdminReportsTab({
             <div key={appeal.id} className="admin-report-row">
               <p className="admin-report-title">{appeal.title}</p>
               <p className="meta !mt-0">{appeal.authorName}</p>
-              <p className="body-text">{appeal.body}</p>
+              <LinkedText className="body-text" text={appeal.body} />
               {onAppeal && (
                 <div className="admin-report-actions">
                   <Button type="button" size="sm" onClick={() => onAppeal(appeal.id, "accept")}>
@@ -98,7 +99,7 @@ export function AdminReportsTab({
                   minute: "2-digit",
                 })}
               </p>
-              <p className="body-text !mt-1 line-clamp-2">{r.body}</p>
+              <LinkedText className="body-text !mt-1 line-clamp-2" text={r.body} />
               {r.autoFlag && (
                 <p className="meta !mt-1">
                   {tf(locale, "autoHeldReasons", { reasons: autoFlagReasons(locale, r.autoFlag) })}

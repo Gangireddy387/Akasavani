@@ -1,6 +1,7 @@
 import { Button, Card, Chip, EmptyState, Panel } from "@/shared/components/ui";
 import { t } from "@/shared/i18n/translations";
 import type { Locale } from "@/shared/types/models";
+import { LinkedText } from "@/shared/components/LinkedText";
 
 export type PendingClassified = {
   id: string;
@@ -58,7 +59,7 @@ export function AdminClassifiedsTab({ locale, pending, flags, busyId, onReview, 
                 </Chip>
                 <h3 className="card-title mt-2">{item.title}</h3>
                 {item.price && <p className="meta">₹ {item.price}</p>}
-                <p className="body-text line-clamp-3">{item.description}</p>
+                <LinkedText className="body-text line-clamp-3" text={item.description} />
                 <p className="meta">
                   {item.posterName || t(locale, "seller")}
                   {item.location?.district ? ` · ${item.location.district}` : ""}

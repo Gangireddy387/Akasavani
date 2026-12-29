@@ -96,7 +96,27 @@ describe("analytics summary", () => {
     expect(res.body.daily).toHaveLength(7);
     expect(res.body.active).toHaveProperty("dau");
     expect(res.body.funnel).toHaveProperty("pendingNow");
+    expect(res.body.funnel.guestBrowse).toBeLessThanOrEqual(res.body.funnel.landing);
+    expect(res.body.funnel.signupStarted).toBeLessThanOrEqual(res.body.funnel.guestBrowse);
+    expect(res.body.funnel.registered).toBeLessThanOrEqual(res.body.funnel.signupStarted);
+    expect(res.body.funnel.approved).toBeLessThanOrEqual(res.body.funnel.registered);
+    expect(res.body.funnel).toHaveProperty("accountsRegistered");
+    expect(res.body).toHaveProperty("visitors");
+    expect(res.body).toHaveProperty("events");
+    expect(res.body).toHaveProperty("districtVisitors");
+    const platformVisitors = (res.body.platforms as Array<{ visitors: number }>).reduce(
+      (sum, row) => sum + row.visitors,
+      0,
+    );
+    expect(platformVisitors).toBe(res.body.visitors);
+    const districtVisitors = (res.body.districts as Array<{ visitors: number }>).reduce(
+      (sum, row) => sum + row.visitors,
+      0,
+    );
+    expect(districtVisitors).toBeLessThanOrEqual(res.body.districtVisitors);
     expect(res.body.retention.d7).toHaveProperty("eligible");
     expect(res.body.retention.d7).toHaveProperty("returned");
+    expect(res.body.shares).toHaveProperty("clicks");
+    expect(res.body.shares).toHaveProperty("visits");
   });
 });

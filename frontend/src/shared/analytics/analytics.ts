@@ -13,6 +13,7 @@ export type AnalyticsEventName =
   | "signin_prompt"
   | "signup_started"
   | "share_click"
+  | "share_visit"
   | "push_permission"
   | "push_opened"
   | "app_link_opened";

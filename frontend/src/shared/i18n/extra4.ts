@@ -173,6 +173,19 @@ const en = {
   weatherHint: "Today and the next few days in your district",
   mandiHint: "Today's crop prices at nearby markets",
   browseAsGuest: "Just looking? Browse as a guest",
+  linkCopy: "Copy",
+  linkCopied: "Copied",
+  linkOpen: "Open",
+  linkOpenWhatsApp: "Open WhatsApp",
+  linkCall: "Call",
+  shareLinkTitle: "Share link",
+  shareLinkHint: "Copy this visit link, open it to review what people will see, or send it on WhatsApp.",
+  insightsShares: "Share links",
+  insightsSharesHint: "Shares are times someone created a visit link. Share visits are times someone opened that link.",
+  insightsShareClicks: "Shares",
+  insightsShareVisits: "Share visits",
+  insightsShareClicksHint: "{n} people shared in this range",
+  insightsShareVisitsHint: "{n} people opened a share link",
 };
 
 type Keys = keyof typeof en;
@@ -348,6 +361,19 @@ const te: Record<Keys, string> = {
   weatherHint: "మీ జిల్లాలో ఈరోజు, రాబోయే రోజుల వాతావరణం",
   mandiHint: "సమీప మార్కెట్లలో ఈరోజు పంట ధరలు",
   browseAsGuest: "చూడాలనుకుంటున్నారా? అతిథిగా చూడండి",
+  linkCopy: "కాపీ",
+  linkCopied: "కాపీ అయింది",
+  linkOpen: "తెరువు",
+  linkOpenWhatsApp: "వాట్సాప్ తెరువు",
+  linkCall: "కాల్",
+  shareLinkTitle: "షేర్ లింక్",
+  shareLinkHint: "ఈ విజిట్ లింక్‌ను కాపీ చేయండి, ప్రజలు ఏమి చూస్తారో సమీక్షించడానికి తెరవండి, లేదా వాట్సాప్‌లో పంపండి.",
+  insightsShares: "షేర్ లింక్‌లు",
+  insightsSharesHint: "షేర్‌లు అంటే ఎవరైనా విజిట్ లింక్ సృష్టించిన సార్లు. షేర్ విజిట్‌లు అంటే ఆ లింక్ తెరిచిన సార్లు.",
+  insightsShareClicks: "షేర్‌లు",
+  insightsShareVisits: "షేర్ విజిట్‌లు",
+  insightsShareClicksHint: "ఈ కాలంలో {n} మంది షేర్ చేశారు",
+  insightsShareVisitsHint: "{n} మంది షేర్ లింక్ తెరిచారు",
 };
 
 const hi: Record<Keys, string> = {
@@ -521,6 +547,19 @@ const hi: Record<Keys, string> = {
   weatherHint: "आपके ज़िले में आज और अगले कुछ दिनों का मौसम",
   mandiHint: "पास की मंडियों में आज के फ़सल भाव",
   browseAsGuest: "बस देखना है? मेहमान के रूप में देखें",
+  linkCopy: "कॉपी",
+  linkCopied: "कॉपी हो गया",
+  linkOpen: "खोलें",
+  linkOpenWhatsApp: "व्हाट्सऐप खोलें",
+  linkCall: "कॉल",
+  shareLinkTitle: "शेयर लिंक",
+  shareLinkHint: "इस विज़िट लिंक को कॉपी करें, लोग क्या देखेंगे उसकी समीक्षा के लिए खोलें, या व्हाट्सऐप पर भेजें।",
+  insightsShares: "शेयर लिंक",
+  insightsSharesHint: "शेयर यानी किसी ने विज़िट लिंक बनाया। शेयर विज़िट यानी किसी ने वह लिंक खोला।",
+  insightsShareClicks: "शेयर",
+  insightsShareVisits: "शेयर विज़िट",
+  insightsShareClicksHint: "इस अवधि में {n} लोगों ने शेयर किया",
+  insightsShareVisitsHint: "{n} लोगों ने शेयर लिंक खोला",
 };
 
 const ta: Record<Keys, string> = {
@@ -694,6 +733,19 @@ const ta: Record<Keys, string> = {
   weatherHint: "உங்கள் மாவட்டத்தில் இன்றும் அடுத்த சில நாட்களும் வானிலை",
   mandiHint: "அருகிலுள்ள சந்தைகளில் இன்றைய பயிர் விலைகள்",
   browseAsGuest: "சும்மா பார்க்கவா? விருந்தினராகப் பாருங்கள்",
+  linkCopy: "நகலெடு",
+  linkCopied: "நகலெடுக்கப்பட்டது",
+  linkOpen: "திற",
+  linkOpenWhatsApp: "WhatsApp திற",
+  linkCall: "அழை",
+  shareLinkTitle: "பகிர்வு இணைப்பு",
+  shareLinkHint: "இந்த வருகை இணைப்பை நகலெடுக்கவும், மக்கள் என்ன பார்ப்பார்கள் என மதிப்பாய்வு செய்ய திறக்கவும், அல்லது WhatsApp-இல் அனுப்பவும்.",
+  insightsShares: "பகிர்வு இணைப்புகள்",
+  insightsSharesHint: "பகிர்வு என்பது யாராவது வருகை இணைப்பை உருவாக்கிய முறை. பகிர்வு வருகை என்பது அந்த இணைப்பைத் திறந்த முறை.",
+  insightsShareClicks: "பகிர்வுகள்",
+  insightsShareVisits: "பகிர்வு வருகைகள்",
+  insightsShareClicksHint: "இந்தக் காலத்தில் {n} பேர் பகிர்ந்தனர்",
+  insightsShareVisitsHint: "{n} பேர் பகிர்வு இணைப்பைத் திறந்தனர்",
 };
 
 const kn: Record<Keys, string> = {
@@ -867,6 +919,19 @@ const kn: Record<Keys, string> = {
   weatherHint: "ನಿಮ್ಮ ಜಿಲ್ಲೆಯಲ್ಲಿ ಇಂದು ಮತ್ತು ಮುಂದಿನ ಕೆಲವು ದಿನಗಳ ಹವಾಮಾನ",
   mandiHint: "ಹತ್ತಿರದ ಮಾರುಕಟ್ಟೆಗಳಲ್ಲಿ ಇಂದಿನ ಬೆಳೆ ಬೆಲೆಗಳು",
   browseAsGuest: "ಸುಮ್ಮನೆ ನೋಡಬೇಕೆ? ಅತಿಥಿಯಾಗಿ ನೋಡಿ",
+  linkCopy: "ನಕಲಿಸಿ",
+  linkCopied: "ನಕಲಾಗಿದೆ",
+  linkOpen: "ತೆರೆಯಿರಿ",
+  linkOpenWhatsApp: "WhatsApp ತೆರೆಯಿರಿ",
+  linkCall: "ಕರೆ",
+  shareLinkTitle: "ಹಂಚಿಕೆ ಲಿಂಕ್",
+  shareLinkHint: "ಈ ಭೇಟಿ ಲಿಂಕ್ ನಕಲಿಸಿ, ಜನರು ಏನು ನೋಡುತ್ತಾರೆಂದು ಪರಿಶೀಲಿಸಲು ತೆರೆಯಿರಿ, ಅಥವಾ WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಿ.",
+  insightsShares: "ಹಂಚಿಕೆ ಲಿಂಕ್‌ಗಳು",
+  insightsSharesHint: "ಹಂಚಿಕೆ ಎಂದರೆ ಯಾರಾದರೂ ಭೇಟಿ ಲಿಂಕ್ ರಚಿಸಿದ ಬಾರಿ. ಹಂಚಿಕೆ ಭೇಟಿ ಎಂದರೆ ಆ ಲಿಂಕ್ ತೆರೆದ ಬಾರಿ.",
+  insightsShareClicks: "ಹಂಚಿಕೆಗಳು",
+  insightsShareVisits: "ಹಂಚಿಕೆ ಭೇಟಿಗಳು",
+  insightsShareClicksHint: "ಈ ಅವಧಿಯಲ್ಲಿ {n} ಜನ ಹಂಚಿಕೊಂಡರು",
+  insightsShareVisitsHint: "{n} ಜನ ಹಂಚಿಕೆ ಲಿಂಕ್ ತೆರೆದರು",
 };
 
 const mr: Record<Keys, string> = {
@@ -1040,6 +1105,19 @@ const mr: Record<Keys, string> = {
   weatherHint: "तुमच्या जिल्ह्यात आज आणि पुढील काही दिवसांचे हवामान",
   mandiHint: "जवळच्या बाजारांतील आजचे पिकांचे भाव",
   browseAsGuest: "फक्त पाहायचे आहे? पाहुणे म्हणून पाहा",
+  linkCopy: "कॉपी",
+  linkCopied: "कॉपी झाले",
+  linkOpen: "उघडा",
+  linkOpenWhatsApp: "WhatsApp उघडा",
+  linkCall: "कॉल",
+  shareLinkTitle: "शेअर लिंक",
+  shareLinkHint: "हा भेट लिंक कॉपी करा, लोक काय पाहतील ते तपासण्यासाठी उघडा, किंवा WhatsApp वर पाठवा.",
+  insightsShares: "शेअर लिंक्स",
+  insightsSharesHint: "शेअर म्हणजे कोणीतरी भेट लिंक तयार केले. शेअर भेट म्हणजे तो लिंक उघडला.",
+  insightsShareClicks: "शेअर्स",
+  insightsShareVisits: "शेअर भेटी",
+  insightsShareClicksHint: "या कालावधीत {n} लोकांनी शेअर केले",
+  insightsShareVisitsHint: "{n} लोकांनी शेअर लिंक उघडला",
 };
 
 const bn: Record<Keys, string> = {
@@ -1213,6 +1291,19 @@ const bn: Record<Keys, string> = {
   weatherHint: "আপনার জেলায় আজ ও আগামী কয়েক দিনের আবহাওয়া",
   mandiHint: "কাছের বাজারে আজকের ফসলের দাম",
   browseAsGuest: "শুধু দেখতে চান? অতিথি হিসেবে দেখুন",
+  linkCopy: "কপি",
+  linkCopied: "কপি হয়েছে",
+  linkOpen: "খুলুন",
+  linkOpenWhatsApp: "WhatsApp খুলুন",
+  linkCall: "কল",
+  shareLinkTitle: "শেয়ার লিঙ্ক",
+  shareLinkHint: "এই ভিজিট লিঙ্ক কপি করুন, মানুষ কী দেখবে তা পর্যালোচনা করতে খুলুন, অথবা WhatsApp-এ পাঠান।",
+  insightsShares: "শেয়ার লিঙ্ক",
+  insightsSharesHint: "শেয়ার মানে কেউ ভিজিট লিঙ্ক তৈরি করেছে। শেয়ার ভিজিট মানে সেই লিঙ্ক খোলা হয়েছে।",
+  insightsShareClicks: "শেয়ার",
+  insightsShareVisits: "শেয়ার ভিজিট",
+  insightsShareClicksHint: "এই সময়ে {n} জন শেয়ার করেছেন",
+  insightsShareVisitsHint: "{n} জন শেয়ার লিঙ্ক খুলেছেন",
 };
 
 export const extra4 = { en, te, hi, ta, kn, mr, bn };

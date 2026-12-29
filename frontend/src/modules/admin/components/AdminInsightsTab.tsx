@@ -5,6 +5,7 @@ import { Banner, Button, Panel, Skeleton } from "@/shared/components/ui";
 import { t, tf, type DictKey } from "@/shared/i18n/translations";
 import { api, type AnalyticsSummary } from "@/shared/services/api-client";
 import type { Locale } from "@/shared/types/models";
+import { formatPercent, formatRate } from "@/shared/utils/percent";
 
 type Props = {
   locale: Locale;
@@ -26,18 +27,10 @@ const FUNNEL_HINTS: Record<
   insightsApproved: "insightsApprovedHint",
 };
 
-function pct(rate: number | null) {
-  return rate == null ? "—" : `${Math.round(rate)}%`;
-}
-
-function share(part: number, whole: number) {
-  return whole > 0 ? `${Math.round((part / whole) * 100)}%` : "—";
-}
-
-/** Continuation from the previous join step. Hide rates above 100% — those counts are not a subset. */
+/** Continuation from the previous join step. Nested counts never exceed the row above. */
 function continuedRate(current: number, previous: number) {
-  if (previous <= 0 || current > previous) return null;
-  return Math.round((current / previous) * 100);
+  if (previous <= 0) return null;
+  return (Math.min(current, previous) / previous) * 100;
 }
 
 function waitLabel(locale: Locale, minutes: number | null) {
@@ -77,12 +70,13 @@ function Stat({
 function BarList({
   rows,
   empty,
+  total,
 }: {
   rows: { key: string; label: string; value: number }[];
   empty: string;
+  total: number;
 }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  const total = rows.reduce((sum, row) => sum + row.value, 0);
   if (!rows.length) return <p className="meta">{empty}</p>;
   return (
     <ul className="insights-bars">
@@ -95,7 +89,7 @@ function BarList({
             <span style={{ width: `${(row.value / max) * 100}%` }} />
           </span>
           <strong>{row.value}</strong>
-          <em>{share(row.value, total)}</em>
+          <em>{formatPercent(row.value, total)}</em>
         </li>
       ))}
     </ul>
@@ -145,8 +139,12 @@ export function AdminInsightsTab({ locale, token }: Props) {
       ]
     : [];
   const maxFunnel = Math.max(1, ...funnelSteps.map((step) => step.value));
-  const funnelHasGap = funnelSteps.some((step, i) => i > 0 && step.value > funnelSteps[i - 1].value);
   const maxDaily = Math.max(1, ...(data?.daily || []).map((d) => d.visitors));
+  const accountsRegistered = funnel?.accountsRegistered ?? funnel?.registered ?? 0;
+  const accountsApproved = funnel?.accountsApproved ?? funnel?.approved ?? 0;
+  const visitorTotal = data?.visitors ?? 0;
+  const eventTotal = data?.events ?? 0;
+  const districtVisitorTotal = data?.districtVisitors ?? visitorTotal;
   const period = useMemo(() => {
     const rows = data?.daily || [];
     return rows.reduce(
@@ -219,6 +217,23 @@ export function AdminInsightsTab({ locale, token }: Props) {
           </section>
 
           <section className="insights-section">
+            <h3 className="insights-heading">{t(locale, "insightsShares")}</h3>
+            <p className="meta insights-section-hint">{t(locale, "insightsSharesHint")}</p>
+            <div className="insights-stats">
+              <Stat
+                label={t(locale, "insightsShareClicks")}
+                value={data.shares?.clicks ?? 0}
+                hint={tf(locale, "insightsShareClicksHint", { n: data.shares?.clickPeople ?? 0 })}
+              />
+              <Stat
+                label={t(locale, "insightsShareVisits")}
+                value={data.shares?.visits ?? 0}
+                hint={tf(locale, "insightsShareVisitsHint", { n: data.shares?.visitPeople ?? 0 })}
+              />
+            </div>
+          </section>
+
+          <section className="insights-section">
             <h3 className="insights-heading">{t(locale, "insightsActive")}</h3>
             <p className="meta insights-section-hint">{t(locale, "insightsActiveHint")}</p>
             <div className="insights-stats">
@@ -239,7 +254,7 @@ export function AdminInsightsTab({ locale, token }: Props) {
               />
               <Stat
                 label={t(locale, "insightsStickiness")}
-                value={share(data.active.dau, data.active.mau)}
+                value={formatPercent(data.active.dau, data.active.mau)}
                 hint={t(locale, "insightsStickinessHint")}
               />
             </div>
@@ -263,13 +278,13 @@ export function AdminInsightsTab({ locale, token }: Props) {
                     ? t(locale, "insightsFunnelStart")
                     : continued == null
                       ? "—"
-                      : `${continued}%`;
+                      : formatRate(continued);
                 const continuedTitle =
                   i === 0
                     ? t(locale, "insightsFunnelStartHint")
                     : continued == null
                       ? t(locale, "insightsFunnelGapHint")
-                      : tf(locale, "insightsFunnelContinuedHint", { n: continued });
+                      : tf(locale, "insightsFunnelContinuedHint", { n: formatRate(continued).replace("%", "") });
                 return (
                   <li key={step.key}>
                     <span className="insights-funnel-step">
@@ -287,7 +302,6 @@ export function AdminInsightsTab({ locale, token }: Props) {
                 );
               })}
             </ol>
-            {funnelHasGap ? <p className="meta insights-funnel-hint">{t(locale, "insightsFunnelGapHint")}</p> : null}
             <div className="insights-stats">
               <Stat
                 label={t(locale, "insightsAvgApproval")}
@@ -296,8 +310,11 @@ export function AdminInsightsTab({ locale, token }: Props) {
               />
               <Stat
                 label={t(locale, "insightsApproved")}
-                value={funnel?.approved ?? 0}
-                hint={tf(locale, "insightsApprovedOf", { n: funnel?.registered ?? 0 })}
+                value={formatPercent(accountsApproved, accountsRegistered)}
+                hint={tf(locale, "insightsApprovedOf", {
+                  approved: accountsApproved,
+                  n: accountsRegistered,
+                })}
               />
             </div>
           </section>
@@ -312,7 +329,7 @@ export function AdminInsightsTab({ locale, token }: Props) {
                   <Stat
                     key={key}
                     label={t(locale, key === "d1" ? "insightsD1" : key === "d7" ? "insightsD7" : "insightsD30")}
-                    value={pct(point.rate)}
+                    value={formatPercent(point.returned ?? 0, point.eligible)}
                     hint={tf(locale, "insightsReturnedOf", {
                       returned: point.returned ?? 0,
                       eligible: point.eligible,
@@ -393,8 +410,10 @@ export function AdminInsightsTab({ locale, token }: Props) {
           <div className="insights-split">
             <section className="insights-section">
               <h3 className="insights-heading">{t(locale, "insightsPlatforms")}</h3>
+              <p className="meta insights-section-hint">{t(locale, "insightsPlatformsHint")}</p>
               <BarList
                 empty={t(locale, "insightsNoData")}
+                total={visitorTotal}
                 rows={data.platforms.map((p) => ({
                   key: p.platform,
                   label: p.platform.replace(/^\w/, (ch) => ch.toUpperCase()),
@@ -404,8 +423,10 @@ export function AdminInsightsTab({ locale, token }: Props) {
             </section>
             <section className="insights-section">
               <h3 className="insights-heading">{t(locale, "insightsDistricts")}</h3>
+              <p className="meta insights-section-hint">{t(locale, "insightsDistrictsHint")}</p>
               <BarList
                 empty={t(locale, "insightsNoData")}
+                total={districtVisitorTotal}
                 rows={data.districts.map((d) => ({
                   key: d.district,
                   label: d.district,
@@ -415,8 +436,10 @@ export function AdminInsightsTab({ locale, token }: Props) {
             </section>
             <section className="insights-section">
               <h3 className="insights-heading">{t(locale, "insightsTopEvents")}</h3>
+              <p className="meta insights-section-hint">{t(locale, "insightsTopEventsHint")}</p>
               <BarList
                 empty={t(locale, "insightsNoData")}
+                total={eventTotal}
                 rows={data.topEvents.map((e) => ({ key: e.name, label: eventLabel(e.name), value: e.count }))}
               />
             </section>
@@ -436,7 +459,7 @@ function DayDetail({ locale, day }: { locale: Locale; day: DailyRow }) {
         <Stat
           label={t(locale, "insightsMembers")}
           value={day.members}
-          hint={tf(locale, "insightsGuestsN", { n: Math.max(0, day.visitors - day.members) })}
+          hint={`${formatPercent(day.members, day.visitors)} · ${tf(locale, "insightsGuestsN", { n: Math.max(0, day.visitors - day.members) })}`}
         />
         <Stat label={t(locale, "insightsSignups")} value={day.signups} />
         <Stat label={t(locale, "insightsPosts")} value={day.posts} />

@@ -3,6 +3,7 @@
 import "@/styles/09-misc.css";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import {
   buildAppDeepPath,
   districtBrandLine,
@@ -10,6 +11,8 @@ import {
 } from "@/shared/utils/whatsappShare";
 import { useAuth } from "@/shared/providers/AuthProvider";
 import { t } from "@/shared/i18n/translations";
+import { track } from "@/shared/analytics/analytics";
+import { LinkActions } from "@/shared/components/LinkActions";
 
 const MODULES = new Set<ShareModule>([
   "post",
@@ -44,6 +47,15 @@ export function ShareLanding({
     ? buildAppDeepPath({ module: shareModule, id, district: district || null })
     : "/app";
   const place = [mandal, district].filter(Boolean).join(" · ");
+  const [visitUrl, setVisitUrl] = useState("");
+
+  useEffect(() => {
+    setVisitUrl(window.location.href);
+    track("share_visit", {
+      module: shareModule,
+      district: district || null,
+    });
+  }, [shareModule, district]);
 
   return (
     <main className="share-landing">
@@ -54,6 +66,7 @@ export function ShareLanding({
         <p className="share-landing-copy">
           {t(locale, "shareLandingCopy")}
         </p>
+        {visitUrl ? <LinkActions locale={locale} value={visitUrl} kind="url" /> : null}
         <div className="share-landing-actions">
           <Link
             href={href}
