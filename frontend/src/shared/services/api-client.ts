@@ -177,7 +177,7 @@ export type MyEarnings = {
   payouts: ReporterPayout[];
 };
 
-type RetentionPoint = { eligible: number; rate: number | null };
+type RetentionPoint = { eligible: number; returned?: number; rate: number | null };
 
 export type AnalyticsSummary = {
   days: number;

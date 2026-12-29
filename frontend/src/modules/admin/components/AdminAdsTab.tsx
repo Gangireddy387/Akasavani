@@ -136,14 +136,14 @@ export function AdminAdsTab({ locale, token }: { locale: Locale; token: string }
   }
 
   return (
-    <Panel id="ads" className="admin-section">
+    <Panel id="ads" className="admin-section admin-money">
       <div className="panel-head">
         <h2 className="section-label">{t(locale, "adminAds")}</h2>
         <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
           {t(locale, "refresh")}
         </Button>
       </div>
-      <p className="meta !mt-0">{t(locale, "adsDeskHint")}</p>
+      <p className="meta admin-desk-hint">{t(locale, "adsDeskHint")}</p>
 
       <div className="ads-filters" role="tablist">
         {FILTERS.map((item) => (
@@ -175,59 +175,65 @@ export function AdminAdsTab({ locale, token }: { locale: Locale; token: string }
       {ads === null && !error ? <Skeleton lines={4} className="mt-3" /> : null}
       {ads && ads.length === 0 ? <EmptyState className="mt-3" title={t(locale, "adNoneToShow")} /> : null}
       {ads && ads.length > 0 ? (
-        <ul className="payout-list">
+        <ul className="ads-admin-list">
           {ads.map((ad) => {
             const shown = adDisplayStatus(ad);
             return (
-              <li key={ad.id} className="payout-row ads-admin-row">
-                <div className="payout-row-main">
-                  <SponsoredCard ad={ad} locale={locale} preview />
-                  <span className="meta">
-                    {ad.advertiserName || "—"} · {ad.district} ·{" "}
-                    {tf(locale, "adPlanDays", { days: ad.days, amount: formatRupees(ad.amountPaise) })}
-                  </span>
-                  {ad.paymentRef ? (
+              <li key={ad.id} className="ads-admin-card">
+                <SponsoredCard ad={ad} locale={locale} preview />
+                <div className="ads-admin-side">
+                  <div className="ads-admin-meta">
                     <span className="meta">
-                      {tf(locale, "adPaidRef", { amount: formatRupees(ad.amountPaise), ref: ad.paymentRef })}
+                      {ad.advertiserName || "—"} · {ad.district}
                     </span>
-                  ) : null}
-                  {ad.status === "active" ? (
                     <span className="meta">
-                      {tf(locale, "adStats", { views: ad.impressions, clicks: ad.clicks })}
-                      {ad.endsAt ? ` · ${tf(locale, "adEndsOn", { date: adDate(ad.endsAt) })}` : ""}
+                      {tf(locale, "adPlanDays", { days: ad.days, amount: formatRupees(ad.amountPaise) })}
                     </span>
-                  ) : null}
-                  {ad.reviewNote ? <span className="meta ads-note">{ad.reviewNote}</span> : null}
-                </div>
-                <div className="payout-row-actions">
-                  <Chip tone={AD_STATUS[shown].tone}>{t(locale, AD_STATUS[shown].key)}</Chip>
-                  {ad.status === "pending_review" ? (
-                    <>
-                      <Button type="button" size="sm" disabled={busy === ad.id} onClick={() => void act(ad, "approve")}>
-                        {t(locale, "adApprove")}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy === ad.id}
-                        onClick={() => void act(ad, "reject")}
-                      >
-                        {t(locale, "adReject")}
-                      </Button>
-                    </>
-                  ) : null}
-                  {shown === "active" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="danger"
-                      disabled={busy === ad.id}
-                      onClick={() => void act(ad, "stop")}
-                    >
-                      {t(locale, "adStop")}
-                    </Button>
-                  ) : null}
+                    {ad.paymentRef ? (
+                      <span className="meta">
+                        {tf(locale, "adPaidRef", { amount: formatRupees(ad.amountPaise), ref: ad.paymentRef })}
+                      </span>
+                    ) : null}
+                    {ad.status === "active" ? (
+                      <span className="meta">
+                        {tf(locale, "adStats", { views: ad.impressions, clicks: ad.clicks })}
+                        {ad.endsAt ? ` · ${tf(locale, "adEndsOn", { date: adDate(ad.endsAt) })}` : ""}
+                      </span>
+                    ) : null}
+                    {ad.reviewNote ? <span className="meta ads-note">{ad.reviewNote}</span> : null}
+                  </div>
+                  <div className="ads-admin-foot">
+                    <Chip tone={AD_STATUS[shown].tone}>{t(locale, AD_STATUS[shown].key)}</Chip>
+                    <div className="payout-row-actions">
+                      {ad.status === "pending_review" ? (
+                        <>
+                          <Button type="button" size="sm" disabled={busy === ad.id} onClick={() => void act(ad, "approve")}>
+                            {t(locale, "adApprove")}
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy === ad.id}
+                            onClick={() => void act(ad, "reject")}
+                          >
+                            {t(locale, "adReject")}
+                          </Button>
+                        </>
+                      ) : null}
+                      {shown === "active" ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="danger"
+                          disabled={busy === ad.id}
+                          onClick={() => void act(ad, "stop")}
+                        >
+                          {t(locale, "adStop")}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
               </li>
             );
@@ -236,60 +242,67 @@ export function AdminAdsTab({ locale, token }: { locale: Locale; token: string }
       ) : null}
 
       {form ? (
-        <form className="payout-rates" onSubmit={saveSettings}>
+        <form className="payout-rates admin-settings-card" onSubmit={saveSettings}>
           <h2 className="section-label">{t(locale, "adSettingsTitle")}</h2>
           {!qrUrl && !form.upiVpa.trim() ? (
             <Banner tone="warning">{t(locale, "adNeedPaymentSetup")}</Banner>
           ) : null}
-          <div className="ads-qr-admin">
-            <h3 className="section-label">{t(locale, "adUpiQr")}</h3>
-            <p className="meta !mt-0">{t(locale, "adUpiQrHint")}</p>
-            {qrUrl ? <SafeImage src={qrUrl} alt={t(locale, "adUpiQr")} className="ads-qr-img" full /> : null}
-            <div className="ads-qr-actions">
-              <label className={`ads-qr-upload${busy === "qr" ? " is-busy" : ""}`}>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="sr-only"
-                  disabled={busy === "qr"}
-                  onChange={(e) => void onQrFile(e)}
-                />
-                {t(locale, qrUrl ? "adReplaceQr" : "adUploadQr")}
-              </label>
-              {qrUrl ? (
-                <Button type="button" size="sm" variant="ghost" disabled={busy === "qr"} onClick={() => void removeQr()}>
-                  {t(locale, "adRemoveQr")}
-                </Button>
-              ) : null}
+          <div className="ads-settings-layout">
+            <div className="ads-qr-admin">
+              <h3 className="section-label">{t(locale, "adUpiQr")}</h3>
+              <p className="meta admin-desk-hint">{t(locale, "adUpiQrHint")}</p>
+              <div className="ads-qr-row">
+                {qrUrl ? <SafeImage src={qrUrl} alt={t(locale, "adUpiQr")} className="ads-qr-img" full /> : null}
+                <div className="ads-qr-actions">
+                  <label className={`ads-qr-upload${busy === "qr" ? " is-busy" : ""}`}>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="sr-only"
+                      disabled={busy === "qr"}
+                      onChange={(e) => void onQrFile(e)}
+                    />
+                    {t(locale, qrUrl ? "adReplaceQr" : "adUploadQr")}
+                  </label>
+                  {qrUrl ? (
+                    <Button type="button" size="sm" variant="ghost" disabled={busy === "qr"} onClick={() => void removeQr()}>
+                      {t(locale, "adRemoveQr")}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            <div className="payout-rates-grid ads-settings-fields">
+              <TextField
+                size="sm"
+                type="number"
+                min={0}
+                step="1"
+                label={t(locale, "adPricePerDay")}
+                value={form.price}
+                onChange={(e) => setForm({ ...form, price: e.target.value })}
+              />
+              <TextField
+                size="sm"
+                label={t(locale, "adUpiName")}
+                value={form.upiName}
+                onChange={(e) => setForm({ ...form, upiName: e.target.value })}
+              />
+              <TextField
+                size="sm"
+                className="ads-settings-span"
+                label={t(locale, "adUpiIdOptional")}
+                value={form.upiVpa}
+                placeholder="business@upi"
+                onChange={(e) => setForm({ ...form, upiVpa: e.target.value })}
+              />
             </div>
           </div>
-          <div className="payout-rates-grid">
-            <TextField
-              size="sm"
-              type="number"
-              min={0}
-              step="1"
-              label={t(locale, "adPricePerDay")}
-              value={form.price}
-              onChange={(e) => setForm({ ...form, price: e.target.value })}
-            />
-            <TextField
-              size="sm"
-              label={t(locale, "adUpiIdOptional")}
-              value={form.upiVpa}
-              placeholder="business@upi"
-              onChange={(e) => setForm({ ...form, upiVpa: e.target.value })}
-            />
-            <TextField
-              size="sm"
-              label={t(locale, "adUpiName")}
-              value={form.upiName}
-              onChange={(e) => setForm({ ...form, upiName: e.target.value })}
-            />
+          <div className="admin-settings-actions">
+            <Button type="submit" size="sm" disabled={busy === "settings"}>
+              {t(locale, "adSaveSettings")}
+            </Button>
           </div>
-          <Button type="submit" size="sm" disabled={busy === "settings"}>
-            {t(locale, "saveRates")}
-          </Button>
         </form>
       ) : null}
     </Panel>

@@ -235,9 +235,21 @@ router.get("/summary", requireAuth, async (req: AuthRequest, res) => {
       avgApprovalMinutes: f.avg_approval_minutes ?? null,
     },
     retention: {
-      d1: { eligible: r.d1_eligible ?? 0, rate: rate(r.d1_returned ?? 0, r.d1_eligible ?? 0) },
-      d7: { eligible: r.d7_eligible ?? 0, rate: rate(r.d7_returned ?? 0, r.d7_eligible ?? 0) },
-      d30: { eligible: r.d30_eligible ?? 0, rate: rate(r.d30_returned ?? 0, r.d30_eligible ?? 0) },
+      d1: {
+        eligible: r.d1_eligible ?? 0,
+        returned: r.d1_returned ?? 0,
+        rate: rate(r.d1_returned ?? 0, r.d1_eligible ?? 0),
+      },
+      d7: {
+        eligible: r.d7_eligible ?? 0,
+        returned: r.d7_returned ?? 0,
+        rate: rate(r.d7_returned ?? 0, r.d7_eligible ?? 0),
+      },
+      d30: {
+        eligible: r.d30_eligible ?? 0,
+        returned: r.d30_returned ?? 0,
+        rate: rate(r.d30_returned ?? 0, r.d30_eligible ?? 0),
+      },
     },
     platforms: platforms.rows,
     topEvents: topEvents.rows,

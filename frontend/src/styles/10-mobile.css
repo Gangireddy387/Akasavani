@@ -1235,6 +1235,68 @@
     align-items: center;
   }
 
+  .app-shell .admin-desk .insights-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .app-shell .admin-desk .insights-range {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .app-shell .admin-desk .insights-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .app-shell .admin-desk .insights-funnel-head,
+  .app-shell .admin-desk .insights-funnel li {
+    grid-template-columns: minmax(0, 1fr) 2.8rem 5.1rem;
+  }
+
+  .app-shell .admin-desk .insights-bars li {
+    grid-template-columns: minmax(0, 1fr) 2.2rem 2.6rem;
+  }
+
+  .app-shell .admin-desk .insights-bars .insights-bar-track {
+    display: none;
+  }
+
+  .app-shell .admin-desk .insights-funnel-head span:nth-child(2) {
+    display: none;
+  }
+
+  .app-shell .admin-desk .payout-row:has(.payout-row-actions) .payout-row-side,
+  .app-shell .admin-desk .ads-admin-foot .payout-row-actions {
+    width: 100%;
+  }
+
+  .app-shell .admin-desk .payout-row:not(:has(.payout-row-actions)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .app-shell .admin-desk .payout-row:not(:has(.payout-row-actions)) .payout-row-side {
+    width: auto;
+    justify-items: end;
+  }
+
+  .app-shell .admin-desk .ads-settings-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .app-shell .admin-desk .insights-funnel .insights-bar-track {
+    display: none;
+  }
+
+  .app-shell .admin-desk .insights-table td {
+    grid-template-columns: 6.25rem minmax(0, 1fr);
+  }
+
+  .app-shell .admin-desk .insights-table td:not(:first-child) {
+    text-align: left;
+  }
+
   .app-shell .admin-desk .panel-head > button {
     flex-shrink: 0;
   }

@@ -127,14 +127,14 @@ export function AdminPayoutsTab({ locale, token, isSuperAdmin }: Props) {
   }
 
   return (
-    <Panel id="payouts" className="admin-section">
+    <Panel id="payouts" className="admin-section admin-money">
       <div className="panel-head">
         <h2 className="section-label">{t(locale, "storiesToReview")}</h2>
         <Button type="button" size="sm" variant="ghost" onClick={() => void load()}>
           {t(locale, "refresh")}
         </Button>
       </div>
-      <p className="meta !mt-0">{t(locale, "payoutsDeskHint")}</p>
+      <p className="meta admin-desk-hint">{t(locale, "payoutsDeskHint")}</p>
       {error ? (
         <Banner tone="danger" className="mt-2">
           {error}
@@ -162,24 +162,27 @@ export function AdminPayoutsTab({ locale, token, isSuperAdmin }: Props) {
                 </span>
                 {story.postBody ? <p className="body-text payout-excerpt">{story.postBody}</p> : null}
               </div>
-              <div className="payout-row-actions">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busy === story.id || story.postDeleted || Boolean(story.postHidden)}
-                  onClick={() => void review(story, "approve")}
-                >
-                  {tf(locale, "approveForPay", { amount: formatRupees(story.amountPaise) })}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy === story.id}
-                  onClick={() => void review(story, "reject")}
-                >
-                  {t(locale, "rejectForPay")}
-                </Button>
+              <div className="payout-row-side">
+                <span className="payout-amount">{formatRupees(story.amountPaise)}</span>
+                <div className="payout-row-actions">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy === story.id || story.postDeleted || Boolean(story.postHidden)}
+                    onClick={() => void review(story, "approve")}
+                  >
+                    {tf(locale, "approveForPay", { amount: formatRupees(story.amountPaise) })}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy === story.id}
+                    onClick={() => void review(story, "reject")}
+                  >
+                    {t(locale, "rejectForPay")}
+                  </Button>
+                </div>
               </div>
             </li>
           ))}
@@ -187,62 +190,65 @@ export function AdminPayoutsTab({ locale, token, isSuperAdmin }: Props) {
       ) : null}
 
       {isSuperAdmin ? (
-        <>
-          <h2 className="section-label mt-6">{t(locale, "readyToPay")}</h2>
-          {payable.length === 0 ? (
-            <p className="meta">{t(locale, "nothingToPay")}</p>
-          ) : (
-            <ul className="payout-list">
-              {payable.map((row) => {
-                const belowMin = settings ? row.amountPaise < settings.minPayoutPaise : false;
-                return (
-                  <li key={row.reporterId} className="payout-row">
-                    <div className="payout-row-main">
-                      <strong>
-                        {row.name} · {formatRupees(row.amountPaise)}
-                      </strong>
-                      <span className="meta">
-                        {row.district} · {tf(locale, "itemsCount", { n: row.items })} ·{" "}
-                        {row.upiVpa || t(locale, "noUpiId")}
-                      </span>
-                      {belowMin && settings ? (
+        <div className="admin-desk-stack">
+          <section className="admin-desk-block">
+            <h2 className="section-label">{t(locale, "readyToPay")}</h2>
+            {payable.length === 0 ? (
+              <p className="meta">{t(locale, "nothingToPay")}</p>
+            ) : (
+              <ul className="payout-list">
+                {payable.map((row) => {
+                  const belowMin = settings ? row.amountPaise < settings.minPayoutPaise : false;
+                  return (
+                    <li key={row.reporterId} className="payout-row">
+                      <div className="payout-row-main">
+                        <strong>{row.name}</strong>
                         <span className="meta">
-                          {tf(locale, "belowMinimum", { amount: formatRupees(settings.minPayoutPaise) })}
+                          {row.district} · {tf(locale, "itemsCount", { n: row.items })} ·{" "}
+                          {row.upiVpa || t(locale, "noUpiId")}
                         </span>
-                      ) : null}
-                    </div>
-                    <div className="payout-row-actions">
-                      {row.upiVpa ? (
-                        <a
-                          className="payout-upi-link"
-                          href={buildUpiPayUrl({
-                            vpa: row.upiVpa,
-                            payee: row.upiName || row.name || "Reporter",
-                            amount: row.amountPaise / 100,
-                            note: "Akasavani reporter payout",
-                          })}
-                        >
-                          {tf(locale, "payViaUpi", { amount: formatRupees(row.amountPaise) })}
-                        </a>
-                      ) : null}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === row.reporterId}
-                        onClick={() => void markPaid(row)}
-                      >
-                        {t(locale, "markPaid")}
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                        {belowMin && settings ? (
+                          <span className="meta">
+                            {tf(locale, "belowMinimum", { amount: formatRupees(settings.minPayoutPaise) })}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="payout-row-side">
+                        <span className="payout-amount">{formatRupees(row.amountPaise)}</span>
+                        <div className="payout-row-actions">
+                          {row.upiVpa ? (
+                            <a
+                              className="payout-upi-link"
+                              href={buildUpiPayUrl({
+                                vpa: row.upiVpa,
+                                payee: row.upiName || row.name || "Reporter",
+                                amount: row.amountPaise / 100,
+                                note: "Akasavani reporter payout",
+                              })}
+                            >
+                              {tf(locale, "payViaUpi", { amount: formatRupees(row.amountPaise) })}
+                            </a>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy === row.reporterId}
+                            onClick={() => void markPaid(row)}
+                          >
+                            {t(locale, "markPaid")}
+                          </Button>
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           {rates ? (
-            <form className="payout-rates" onSubmit={saveRates}>
+            <form className="payout-rates admin-settings-card" onSubmit={saveRates}>
               <h2 className="section-label">{t(locale, "payoutRates")}</h2>
               <div className="payout-rates-grid">
                 <TextField
@@ -282,34 +288,37 @@ export function AdminPayoutsTab({ locale, token, isSuperAdmin }: Props) {
                   onChange={(e) => setRates({ ...rates, minimum: e.target.value })}
                 />
               </div>
-              <Button type="submit" size="sm" disabled={busy === "rates"}>
-                {t(locale, "saveRates")}
-              </Button>
+              <div className="admin-settings-actions">
+                <Button type="submit" size="sm" disabled={busy === "rates"}>
+                  {t(locale, "saveRates")}
+                </Button>
+              </div>
             </form>
           ) : null}
 
           {payouts.length > 0 ? (
-            <>
-              <h2 className="section-label mt-6">{t(locale, "recentPayouts")}</h2>
+            <section className="admin-desk-block">
+              <h2 className="section-label">{t(locale, "recentPayouts")}</h2>
               <ul className="payout-list">
                 {payouts.map((payout) => (
                   <li key={payout.id} className="payout-row">
                     <div className="payout-row-main">
-                      <strong>
-                        {payout.reporterName || "—"} · {formatRupees(payout.amountPaise)}
-                      </strong>
+                      <strong>{payout.reporterName || "—"}</strong>
                       <span className="meta">
                         {new Date(payout.paidAt).toLocaleDateString()} ·{" "}
                         {tf(locale, "payoutRef", { ref: payout.reference })}
                         {payout.upiVpa ? ` · ${payout.upiVpa}` : ""}
                       </span>
                     </div>
+                    <div className="payout-row-side">
+                      <span className="payout-amount">{formatRupees(payout.amountPaise)}</span>
+                    </div>
                   </li>
                 ))}
               </ul>
-            </>
+            </section>
           ) : null}
-        </>
+        </div>
       ) : null}
     </Panel>
   );

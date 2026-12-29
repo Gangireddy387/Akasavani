@@ -69,7 +69,7 @@ export function AdminHub({ locale, loading, counts, onOpen, isSuperAdmin }: Prop
               className={`admin-hub-tile ${!loading && count > 0 ? "has-work" : ""}`}
               onClick={() => onOpen(id)}
             >
-              <span className="services-hub-icon" aria-hidden>
+              <span className={`services-hub-icon is-${glyph}`} aria-hidden>
                 <BottomNavIcon name={glyph} />
               </span>
               <strong>{loading ? "…" : count}</strong>
@@ -92,7 +92,7 @@ export function AdminHub({ locale, loading, counts, onOpen, isSuperAdmin }: Prop
                   className="services-hub-row admin-hub-row"
                   onClick={() => onOpen(id)}
                 >
-                  <span className="services-hub-icon" aria-hidden>
+                  <span className={`services-hub-icon is-${glyph}`} aria-hidden>
                     <BottomNavIcon name={glyph} />
                   </span>
                   <span className="admin-hub-label">{labelOf(id, locale)}</span>

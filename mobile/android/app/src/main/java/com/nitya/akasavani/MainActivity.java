@@ -14,16 +14,20 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import android.graphics.drawable.ColorDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
+import java.util.Locale;
+import org.json.JSONObject;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -36,6 +40,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
+import com.getcapacitor.community.speechrecognition.SpeechRecognition;
+import com.getcapacitor.community.tts.TextToSpeechPlugin;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "Akasavani";
@@ -54,14 +60,93 @@ public class MainActivity extends BridgeActivity {
     private int barTop;
     private int barBottom;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private android.speech.tts.TextToSpeech deviceTts;
+    private volatile boolean deviceTtsReady;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(TextToSpeechPlugin.class);
+        registerPlugin(SpeechRecognition.class);
         super.onCreate(savedInstanceState);
+        installNativeTtsBridge();
         watchPageErrors();
         fitSystemBars();
         showSplashOverlay();
         watchNetwork();
+    }
+
+    /** Direct engine for Listen when the WebView has no speechSynthesis and the JS plugin is missing. */
+    private void installNativeTtsBridge() {
+        WebView webView = this.bridge != null ? this.bridge.getWebView() : null;
+        if (webView == null) return;
+        deviceTts = new android.speech.tts.TextToSpeech(this, (status) -> {
+            deviceTtsReady = status == android.speech.tts.TextToSpeech.SUCCESS;
+        });
+        webView.addJavascriptInterface(new NativeTtsBridge(), "AkasavaniNativeTts");
+    }
+
+    private void notifyNativeTts(String callbackId, boolean ok) {
+        WebView webView = this.bridge != null ? this.bridge.getWebView() : null;
+        if (webView == null) return;
+        String js =
+            "window.__akasavaniNativeTtsResult&&window.__akasavaniNativeTtsResult(" +
+            JSONObject.quote(callbackId) +
+            "," +
+            ok +
+            ")";
+        webView.post(() -> webView.evaluateJavascript(js, null));
+    }
+
+    private final class NativeTtsBridge {
+        @JavascriptInterface
+        public boolean available() {
+            return deviceTtsReady && deviceTts != null;
+        }
+
+        @JavascriptInterface
+        public void speak(String text, String lang, String callbackId) {
+            final String spoken = text == null ? "" : text;
+            final String requested = lang == null || lang.isEmpty() ? "en-IN" : lang;
+            final String id = callbackId == null ? "" : callbackId;
+            runOnUiThread(() -> {
+                if (deviceTts == null || !deviceTtsReady || spoken.trim().isEmpty()) {
+                    notifyNativeTts(id, spoken.trim().isEmpty());
+                    return;
+                }
+                Locale locale = Locale.forLanguageTag(requested);
+                int available = deviceTts.isLanguageAvailable(locale);
+                if (available < android.speech.tts.TextToSpeech.LANG_AVAILABLE) {
+                    locale = Locale.forLanguageTag("en-IN");
+                }
+                deviceTts.setLanguage(locale);
+                deviceTts.setSpeechRate(0.95f);
+                deviceTts.setOnUtteranceProgressListener(
+                    new UtteranceProgressListener() {
+                        @Override
+                        public void onStart(String utteranceId) {}
+
+                        @Override
+                        public void onDone(String utteranceId) {
+                            notifyNativeTts(id, true);
+                        }
+
+                        @Override
+                        public void onError(String utteranceId) {
+                            notifyNativeTts(id, false);
+                        }
+                    }
+                );
+                int started = deviceTts.speak(spoken, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id);
+                if (started != android.speech.tts.TextToSpeech.SUCCESS) notifyNativeTts(id, false);
+            });
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            runOnUiThread(() -> {
+                if (deviceTts != null) deviceTts.stop();
+            });
+        }
     }
 
     /** Main-frame failures (server down, untrusted certificate, 5xx) go to the splash instead of the WebView error page. */
@@ -352,6 +437,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         splashHandler.removeCallbacksAndMessages(null);
+        if (deviceTts != null) {
+            deviceTts.stop();
+            deviceTts.shutdown();
+            deviceTts = null;
+            deviceTtsReady = false;
+        }
         ConnectivityManager manager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         if (manager != null && networkCallback != null) {
             try {

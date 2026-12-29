@@ -46,10 +46,38 @@ export function speechLocale(text: string, hint?: string | null): Locale {
 type NativeTts = {
   speak: (opts: { text: string; lang: string; rate?: number; category?: string }) => Promise<void>;
   stop: () => Promise<void>;
+  isLanguageSupported?: (opts: { lang: string }) => Promise<{ supported: boolean }>;
 };
 
+type DeviceTts = {
+  available: () => boolean;
+  speak: (text: string, lang: string, callbackId: string) => void;
+  stop: () => void;
+};
+
+function errorText(err: unknown): string {
+  if (err && typeof err === "object" && "message" in err) return String((err as { message: unknown }).message);
+  return String(err ?? "");
+}
+
+function deviceTts(): DeviceTts | null {
+  if (typeof window === "undefined") return null;
+  const bridge = (window as unknown as { AkasavaniNativeTts?: DeviceTts }).AkasavaniNativeTts;
+  return bridge && typeof bridge.speak === "function" ? bridge : null;
+}
+
+async function nativePluginReady(name: string): Promise<boolean> {
+  if (!isNativeShell()) return false;
+  try {
+    const { Capacitor } = await import("@capacitor/core");
+    return Capacitor.isPluginAvailable(name);
+  } catch {
+    return false;
+  }
+}
+
 async function nativeTts(): Promise<NativeTts | null> {
-  if (!isNativeShell()) return null;
+  if (!(await nativePluginReady("TextToSpeech"))) return null;
   try {
     const mod = await import("@capacitor-community/text-to-speech");
     return mod.TextToSpeech as unknown as NativeTts;
@@ -59,7 +87,8 @@ async function nativeTts(): Promise<NativeTts | null> {
 }
 
 export function canSpeak(): boolean {
-  return isNativeShell() || (typeof window !== "undefined" && "speechSynthesis" in window);
+  if (typeof window === "undefined") return false;
+  return isNativeShell() || Boolean(deviceTts()) || "speechSynthesis" in window;
 }
 
 function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
@@ -71,14 +100,69 @@ function pickVoice(lang: string): SpeechSynthesisVoice | undefined {
   );
 }
 
-/** Speak text aloud; resolves when finished or stopped. */
-export async function speak(text: string, locale: Locale): Promise<void> {
-  const lang = bcp47(locale);
-  const native = await nativeTts();
-  if (native) {
-    await native.speak({ text, lang, rate: 0.95, category: "playback" });
-    return;
+async function speakLangs(native: NativeTts, lang: string): Promise<string[]> {
+  const wanted = [lang, lang.split("-")[0], "en-IN", "en-US"].filter(
+    (value, index, all) => value && all.indexOf(value) === index,
+  );
+  if (!native.isLanguageSupported) return wanted;
+  const supported: string[] = [];
+  for (const candidate of wanted) {
+    try {
+      if ((await native.isLanguageSupported({ lang: candidate })).supported) supported.push(candidate);
+    } catch {
+      /* plugin missing the check: try the language anyway */
+      supported.push(candidate);
+    }
   }
+  return supported.length ? supported : wanted;
+}
+
+async function speakWithPlugin(native: NativeTts, text: string, lang: string): Promise<void> {
+  const langs = await speakLangs(native, lang);
+  let lastError: unknown;
+  for (const candidate of langs) {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try {
+        await native.speak({ text, lang: candidate, rate: 0.95, category: "playback" });
+        return;
+      } catch (err) {
+        lastError = err;
+        const message = errorText(err).toLowerCase();
+        if (message.includes("not yet initialized") || message.includes("unavailable")) {
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          continue;
+        }
+        break;
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("unsupported");
+}
+
+function speakWithDevice(bridge: DeviceTts, text: string, lang: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const callbackId = `tts-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const finish = (ok: boolean) => {
+      const current = window as unknown as { __akasavaniNativeTtsResult?: (id: string, ok: boolean) => void };
+      if (current.__akasavaniNativeTtsResult === onResult) delete current.__akasavaniNativeTtsResult;
+      if (ok) resolve();
+      else reject(new Error("unsupported"));
+    };
+    const onResult = (id: string, ok: boolean) => {
+      if (id === callbackId) finish(ok);
+    };
+    (window as unknown as { __akasavaniNativeTtsResult?: (id: string, ok: boolean) => void }).__akasavaniNativeTtsResult =
+      onResult;
+    try {
+      bridge.speak(text, lang, callbackId);
+    } catch (err) {
+      finish(false);
+      if (err instanceof Error) reject(err);
+    }
+  });
+}
+
+async function speakInBrowser(text: string, lang: string): Promise<void> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     throw new Error("unsupported");
   }
@@ -96,11 +180,42 @@ export async function speak(text: string, locale: Locale): Promise<void> {
   });
 }
 
-export async function stopSpeaking(): Promise<void> {
+/** Speak text aloud; resolves when finished or stopped. */
+export async function speak(text: string, locale: Locale): Promise<void> {
+  const lang = bcp47(locale);
   const native = await nativeTts();
   if (native) {
-    await native.stop().catch(() => undefined);
-    return;
+    try {
+      await speakWithPlugin(native, text, lang);
+      return;
+    } catch {
+      /* Older app builds can miss the Capacitor plugin; keep going. */
+    }
+  }
+  const bridge = deviceTts();
+  if (bridge) {
+    try {
+      for (let attempt = 0; attempt < 12 && !bridge.available(); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (bridge.available()) {
+        await speakWithDevice(bridge, text, lang);
+        return;
+      }
+    } catch {
+      /* device engine not ready yet */
+    }
+  }
+  await speakInBrowser(text, lang);
+}
+
+export async function stopSpeaking(): Promise<void> {
+  const native = await nativeTts();
+  if (native) await native.stop().catch(() => undefined);
+  try {
+    deviceTts()?.stop();
+  } catch {
+    /* bridge missing on older app builds */
   }
   if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
 }
@@ -145,7 +260,7 @@ export async function startDictation(opts: {
 }): Promise<() => void> {
   const lang = bcp47(opts.locale);
 
-  if (isNativeShell()) {
+  if (isNativeShell() && (await nativePluginReady("SpeechRecognition"))) {
     try {
       const { SpeechRecognition } = await import("@capacitor-community/speech-recognition");
       const { available } = await SpeechRecognition.available();

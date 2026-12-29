@@ -97,5 +97,6 @@ describe("analytics summary", () => {
     expect(res.body.active).toHaveProperty("dau");
     expect(res.body.funnel).toHaveProperty("pendingNow");
     expect(res.body.retention.d7).toHaveProperty("eligible");
+    expect(res.body.retention.d7).toHaveProperty("returned");
   });
 });
