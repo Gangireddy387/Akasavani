@@ -1,5 +1,6 @@
 function configuredApiUrl() {
-  return (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+  const raw = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api").replace(/\/$/, "");
+  return /\/api$/i.test(raw) ? raw : `${raw}/api`;
 }
 
 function isLocalHost(hostname: string) {

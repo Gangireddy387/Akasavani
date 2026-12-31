@@ -85,7 +85,11 @@ server.listen(env.port, "0.0.0.0", () => {
   const scheme = useHttps ? "https" : "http";
   console.log(`Akasavani API running on ${scheme}://localhost:${env.port}`);
   console.log(`Socket.IO ready on ${scheme}://localhost:${env.port}`);
-  console.log(`Postgres DB: ${env.db.name}@${env.db.host}:${env.db.port}`);
+  console.log(
+    process.env.DATABASE_URL
+      ? "Postgres DB: managed DATABASE_URL"
+      : `Postgres DB: ${env.db.name}@${env.db.host}:${env.db.port}`,
+  );
   if (env.redisUrl) {
     console.log(`Feed cache Redis: ${env.redisUrl} (TTL ${env.feedCacheTtlSec}s)`);
     void import("./shared/cache/redis.js").then(({ getRedis }) => getRedis());

@@ -1,5 +1,6 @@
 import pg from "pg";
 import { env } from "../../config/env.js";
+import { pgConfig } from "./pgConfig.js";
 
 const { Pool } = pg;
 
@@ -14,11 +15,7 @@ const connectionTimeoutMillis = Math.max(
 );
 
 export const pool = new Pool({
-  database: env.db.name,
-  user: env.db.user,
-  password: env.db.password,
-  host: env.db.host,
-  port: env.db.port,
+  ...pgConfig(),
   max: poolMax,
   idleTimeoutMillis,
   connectionTimeoutMillis,

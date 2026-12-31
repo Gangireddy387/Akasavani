@@ -4,11 +4,16 @@ import path from "path";
 import { fileURLToPath } from "url";
 import pg from "pg";
 import { env } from "../../config/env.js";
+import { pgConfig, usesManagedDatabase } from "./pgConfig.js";
 
 const { Client } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 async function ensureDatabase() {
+  if (usesManagedDatabase()) {
+    console.log("Using the managed DATABASE_URL database");
+    return;
+  }
   const admin = new Client({
     user: env.db.user,
     password: env.db.password,
@@ -31,13 +36,7 @@ async function ensureDatabase() {
 }
 
 async function runSchema() {
-  const client = new Client({
-    user: env.db.user,
-    password: env.db.password,
-    host: env.db.host,
-    port: env.db.port,
-    database: env.db.name,
-  });
+  const client = new Client(pgConfig());
 
   await client.connect();
 
@@ -94,7 +93,7 @@ async function runSchema() {
   }
 
   await client.end();
-  console.log(`Schema applied on ${env.db.name}`);
+  console.log(`Schema applied on ${usesManagedDatabase() ? "managed database" : env.db.name}`);
 }
 
 async function main() {

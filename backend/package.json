@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "start:render": "node scripts/render-start.mjs",
     "migrate": "tsx src/shared/database/migrate.ts",
     "seed": "tsx src/seed/seed-database.ts",
     "create-admin": "tsx src/seed/create-super-admin.ts",
